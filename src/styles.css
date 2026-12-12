@@ -20,6 +20,12 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
+/* iPhone home screen apps place fixed bars against the bottom of the page when the
+   page is shorter than the screen, which left a large gap under the tab bar on short
+   screens. Making every page at least screen height keeps the bar on the real bottom. */
+html { height: 100%; }
+body, #root { min-height: 100%; }
+.app { min-height: 100vh; min-height: 100lvh; }
 body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
 button, input, select, textarea { font: inherit; color: inherit; }
 /* No double tap zoom or 300 ms delay on taps; visible press feedback. */
