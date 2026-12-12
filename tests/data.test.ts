@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { db } from '../src/lib/db';
+import { buildBackup, parseBackup, restoreBackup, BackupError } from '../src/lib/backup';
+import { finishWorkout, makeEntry, nextInProgram, restAfterSet, startWorkout, toggleSupersetWithNext, saveWorkout } from '../src/lib/workouts';
+import type { Template, Workout } from '../src/lib/types';
+
+beforeEach(async () => {
+  await Promise.all(db.tables.map((t) => t.clear()));
+});
+
+const tpl = (over: Partial<Template> = {}): Template => ({
+  id: 't1', name: 'Day 1', notes: '', createdAt: '2026-01-01', updatedAt: '2026-01-01',
+  items: [
+    { id: 'i1', exerciseId: 'lib:a', restSec: 120, supersetId: null, notes: '', target: '3 x 1-6', sets: [{ reps: 5, weightKg: null, rpe: null, type: 'normal' }] },
+    { id: 'i2', exerciseId: 'lib:b', restSec: 60, supersetId: 'g', notes: '', sets: [{ reps: 12, weightKg: 20, rpe: null, type: 'normal' }] },
+    { id: 'i3', exerciseId: 'lib:c', restSec: 60, supersetId: 'g', notes: '', sets: [{ reps: 12, weightKg: null, rpe: null, type: 'normal' }] }
+  ],
+  ...over
+});
+
+describe('workouts', () => {
+  it('starts from a template with fresh superset ids and carries the target', async () => {
+    const w = await startWorkout(tpl());
+    expect(w.entries).toHaveLength(3);
+    expect(w.entries[0].target).toBe('3 x 1-6');
+    expect(w.entries[1].supersetId).toBeTruthy();
+    expect(w.entries[1].supersetId).not.toBe('g');
+    expect(w.entries[1].supersetId).toBe(w.entries[2].supersetId);
+  });
+
+  it('rests only after the last exercise of a superset', async () => {
+    const w = await startWorkout(tpl());
+    expect(restAfterSet(w, w.entries[0].id)).toBe(120);
+    expect(restAfterSet(w, w.entries[1].id)).toBe(0);
+    expect(restAfterSet(w, w.entries[2].id)).toBe(60);
+  });
+
+  it('links and unlinks supersets', async () => {
+    const w: Workout = await startWorkout();
+    w.entries.push(await makeEntry('lib:a'), await makeEntry('lib:b'), await makeEntry('lib:c'));
+    toggleSupersetWithNext(w, 0);
+    toggleSupersetWithNext(w, 1);
+    expect(new Set(w.entries.map((e) => e.supersetId)).size).toBe(1);
+    toggleSupersetWithNext(w, 1);
+    expect(w.entries[0].supersetId).toBe(w.entries[1].supersetId);
+    expect(w.entries[2].supersetId).toBeNull();
+  });
+
+  it('autofills new entries from the last finished session', async () => {
+    const w = await startWorkout();
+    w.entries.push({ ...(await makeEntry('lib:a')), sets: [{ id: 's', type: 'normal', weightKg: 80, reps: 5, rpe: 8, done: true, completedAt: null }] });
+    await finishWorkout(await saveWorkout(w), true);
+    const next = await makeEntry('lib:a');
+    expect(next.sets).toHaveLength(1);
+    expect(next.sets[0]).toMatchObject({ weightKg: 80, reps: 5, done: false, rpe: null });
+  });
+
+  it('suggests the next template in a program and wraps round', async () => {
+    const t1 = tpl({ id: 'p1', program: 'P', programOrder: 1 });
+    const t2 = tpl({ id: 'p2', program: 'P', programOrder: 2 });
+    expect(nextInProgram([t2, t1], [], 'P')?.id).toBe('p1');
+    const done = (id: string, day: number) => ({ id: id + day, templateId: id, startedAt: `2026-01-0${day}`, endedAt: 'x' }) as Workout;
+    expect(nextInProgram([t1, t2], [done('p1', 1)], 'P')?.id).toBe('p2');
+    expect(nextInProgram([t1, t2], [done('p1', 1), done('p2', 2)], 'P')?.id).toBe('p1');
+  });
+});
+
+describe('backup', () => {
+  it('round trips everything and merges without duplicates', async () => {
+    await db.templates.put(tpl());
+    const w = await startWorkout(tpl());
+    w.entries[0].sets[0] = { ...w.entries[0].sets[0], weightKg: 100, reps: 5, done: true };
+    await finishWorkout(w, true);
+    const file = parseBackup(JSON.stringify(await buildBackup()));
+    expect(file.counts).toEqual({ customExercises: 0, templates: 1, workouts: 1 });
+
+    const r = await restoreBackup(file, 'merge');
+    expect(r).toEqual({ added: 0, updated: 0, unchanged: 2 });
+    await db.workouts.clear();
+    const r2 = await restoreBackup(file, 'merge');
+    expect(r2.added).toBe(1);
+    expect((await db.workouts.toArray())[0].entries[0].sets[0].weightKg).toBe(100);
+  });
+
+  it('replace clears local data first and keeps a restore point', async () => {
+    await db.templates.put(tpl({ id: 'old' }));
+    const file = parseBackup(JSON.stringify({ format: 'repwell-backup', version: 1, data: { templates: [tpl({ id: 'new' })] } }));
+    const before = await db.snapshots.count();
+    await restoreBackup(file, 'replace');
+    expect((await db.templates.toArray()).map((t) => t.id)).toEqual(['new']);
+    expect(await db.snapshots.count()).toBe(before + 1);
+  });
+
+  it('rejects files that are not Repwell backups, with plain messages', () => {
+    expect(() => parseBackup('not json')).toThrow(BackupError);
+    expect(() => parseBackup('{"format":"other"}')).toThrow('not a Repwell backup');
+    expect(() => parseBackup('{"format":"repwell-backup","version":99}')).toThrow('newer version');
+    expect(() => parseBackup('{"format":"repwell-backup","version":1,"data":{"workouts":[{"name":"x"}]}}')).toThrow(BackupError);
+  });
+});

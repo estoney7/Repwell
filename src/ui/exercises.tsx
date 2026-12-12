@@ -1,0 +1,282 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../lib/db';
+import { newId, nowIso } from '../lib/ids';
+import { imageUrl, normaliseName } from '../lib/library';
+import { epley1RM, formatWeight, isWorkingSet, recordsFor } from '../lib/calc';
+import type { Exercise } from '../lib/types';
+import { fmtDate, Icon, Sheet, titleCase, useExercises, useSettings } from './common';
+import { EQUIPMENT, MUSCLES, searchExercises } from './exercisePicker';
+
+export function CustomExerciseForm({ initial, initialName = '', onSaved }: { initial?: Exercise; initialName?: string; onSaved: (e: Exercise) => void }) {
+  const { all } = useExercises();
+  const [name, setName] = useState(initial?.name ?? initialName);
+  const [equipment, setEquipment] = useState(initial?.equipment ?? 'barbell');
+  const [primary, setPrimary] = useState(initial?.primaryMuscles[0] ?? 'chest');
+  const [secondary, setSecondary] = useState<string[]>(initial?.secondaryMuscles ?? []);
+  const [notes, setNotes] = useState(initial?.notes ?? '');
+  const dupe = useMemo(() => {
+    const n = normaliseName(name);
+    return n ? all.find((e) => e.id !== initial?.id && normaliseName(e.name) === n) : undefined;
+  }, [name, all, initial]);
+
+  const save = async () => {
+    const ex: Exercise = {
+      id: initial?.id ?? newId(),
+      name: name.trim(),
+      category: 'strength',
+      equipment,
+      primaryMuscles: [primary],
+      secondaryMuscles: secondary.filter((m) => m !== primary),
+      instructions: initial?.instructions ?? [],
+      images: initial?.images ?? [],
+      source: 'custom',
+      notes,
+      createdAt: initial?.createdAt ?? nowIso(),
+      updatedAt: nowIso()
+    };
+    await db.customExercises.put(ex);
+    onSaved(ex);
+  };
+
+  return (
+    <div className="form">
+      <label>
+        Name
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Landmine press" />
+      </label>
+      {dupe && <p className="warn small">There is already an exercise called "{dupe.name}". You can still save this one.</p>}
+      <label>
+        Equipment
+        <select value={equipment} onChange={(e) => setEquipment(e.target.value)}>
+          {EQUIPMENT.map((m) => (
+            <option key={m} value={m}>{titleCase(m)}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Main muscle
+        <select value={primary} onChange={(e) => setPrimary(e.target.value)}>
+          {MUSCLES.map((m) => (
+            <option key={m} value={m}>{titleCase(m)}</option>
+          ))}
+        </select>
+      </label>
+      <fieldset>
+        <legend>Also works</legend>
+        <div className="chips wrap">
+          {MUSCLES.filter((m) => m !== primary).map((m) => (
+            <button
+              type="button"
+              key={m}
+              className={`chip ${secondary.includes(m) ? 'on' : ''}`}
+              onClick={() => setSecondary((s) => (s.includes(m) ? s.filter((x) => x !== m) : [...s, m]))}
+            >
+              {titleCase(m)}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <label>
+        Notes
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="Seat height, grip, cues" />
+      </label>
+      <button className="btn primary block" disabled={!name.trim()} onClick={save}>
+        Save exercise
+      </button>
+    </div>
+  );
+}
+
+function Pictures({ images, name }: { images: string[]; name: string }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (images.length < 2) return;
+    const t = setInterval(() => setI((x) => (x + 1) % images.length), 1200);
+    return () => clearInterval(t);
+  }, [images.length]);
+  if (!images.length) return null;
+  return <img className="ex-img" src={imageUrl(images[i])} alt={`${name}, position ${i + 1}`} loading="lazy" />;
+}
+
+function TrendChart({ points, unit }: { points: { t: number; v: number }[]; unit: string }) {
+  if (points.length < 2) return null;
+  const W = 320, H = 120, P = 8;
+  const xs = points.map((p) => p.t), ys = points.map((p) => p.v);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const sx = (t: number) => P + ((t - x0) / (x1 - x0 || 1)) * (W - 2 * P);
+  const sy = (v: number) => H - P - ((v - y0) / (y1 - y0 || 1)) * (H - 2 * P);
+  const d = points.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join(' ');
+  return (
+    <figure className="chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Estimated 1RM trend, ${points.length} sessions`}>
+        <path d={d} fill="none" stroke="var(--accent)" strokeWidth={2} />
+        {points.map((p) => (
+          <circle key={p.t} cx={sx(p.t)} cy={sy(p.v)} r={3} fill="var(--accent)" />
+        ))}
+      </svg>
+      <figcaption className="muted small">
+        Best estimated 1RM per session, {Math.round(y0)} to {Math.round(y1)} {unit}
+      </figcaption>
+    </figure>
+  );
+}
+
+export function ExerciseDetail({ id, onClose }: { id: string; onClose: () => void }) {
+  const { byId } = useExercises();
+  const { unit } = useSettings();
+  const ex = byId.get(id);
+  const [editing, setEditing] = useState(false);
+  const workouts = useLiveQuery(() => db.workouts.orderBy('startedAt').reverse().toArray(), []) ?? [];
+  const finished = workouts.filter((w) => w.endedAt);
+  const sessions = finished
+    .map((w) => ({ w, entries: w.entries.filter((e) => e.exerciseId === id) }))
+    .filter((x) => x.entries.some((e) => e.sets.some(isWorkingSet)));
+  const rec = recordsFor(id, finished);
+  const conv = (kg: number) => Number(formatWeight(kg, unit));
+  const trend = sessions
+    .map(({ w, entries }) => {
+      let best = 0;
+      for (const e of entries) for (const s of e.sets) if (isWorkingSet(s)) best = Math.max(best, epley1RM(s.weightKg, s.reps) ?? 0);
+      return { t: new Date(w.startedAt).getTime(), v: conv(best) };
+    })
+    .filter((p) => p.v > 0)
+    .reverse();
+
+  if (!ex) return null;
+  if (editing)
+    return (
+      <Sheet title="Edit exercise" onClose={() => setEditing(false)}>
+        <CustomExerciseForm initial={ex} onSaved={() => setEditing(false)} />
+      </Sheet>
+    );
+
+  return (
+    <Sheet
+      title={ex.name}
+      onClose={onClose}
+      actions={ex.source === 'custom' && <button className="btn small" onClick={() => setEditing(true)}>Edit</button>}
+    >
+      <Pictures images={ex.images} name={ex.name} />
+      <p className="muted">
+        {titleCase(ex.primaryMuscles.join(', '))}
+        {ex.secondaryMuscles.length ? `, also ${ex.secondaryMuscles.join(', ')}` : ''} · {titleCase(ex.equipment)}
+      </p>
+      {ex.notes && <p>{ex.notes}</p>}
+      <h3>Records</h3>
+      {rec.heaviestKg == null ? (
+        <p className="muted">No working sets logged yet.</p>
+      ) : (
+        <div className="stats">
+          <div><span className="muted small">Heaviest</span><strong>{formatWeight(rec.heaviestKg, unit)} {unit}</strong></div>
+          <div><span className="muted small">Est. 1RM</span><strong>{formatWeight(rec.best1RMKg, unit)} {unit}</strong></div>
+          <div><span className="muted small">Best set</span><strong>{formatWeight(rec.bestSetVolumeKg, unit)} {unit}</strong></div>
+        </div>
+      )}
+      <p className="muted small">Estimated 1RM uses the Epley formula: weight x (1 + reps / 30). Warmup sets are not counted.</p>
+      <TrendChart points={trend} unit={unit} />
+      {sessions.length > 0 && <h3>History</h3>}
+      {sessions.slice(0, 30).map(({ w, entries }) => (
+        <div key={w.id} className="card">
+          <div className="muted small">{fmtDate(w.startedAt, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })} · {w.name}</div>
+          {entries.flatMap((e) =>
+            e.sets.filter((s) => s.done).map((s, i) => (
+              <div key={s.id} className="set-line">
+                <span className="muted">{s.type === 'warmup' ? 'W' : i + 1}</span>
+                <span>{s.weightKg != null ? `${formatWeight(s.weightKg, unit)} ${unit}` : 'Body weight'} x {s.reps ?? 0}</span>
+                {s.rpe != null && <span className="muted">RPE {s.rpe}</span>}
+              </div>
+            ))
+          )}
+        </div>
+      ))}
+      {ex.instructions.length > 0 && (
+        <>
+          <h3>How to</h3>
+          <ol className="instructions">
+            {ex.instructions.map((s, i) => (
+              <li key={i}>{s}</li>
+            ))}
+          </ol>
+        </>
+      )}
+      {ex.source === 'custom' && (
+        <button
+          className="btn block danger-text"
+          onClick={async () => {
+            await db.customExercises.put({ ...ex, archived: !ex.archived, updatedAt: nowIso() });
+            onClose();
+          }}
+        >
+          {ex.archived ? 'Restore exercise' : 'Hide exercise (history is kept)'}
+        </button>
+      )}
+      {ex.source === 'library' && <p className="muted small">Exercise description and photos: Free Exercise DB, public domain.</p>}
+    </Sheet>
+  );
+}
+
+export function ExercisesScreen() {
+  const { all } = useExercises();
+  const [q, setQ] = useState('');
+  const [muscle, setMuscle] = useState('');
+  const [equipment, setEquipment] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [onlyCustom, setOnlyCustom] = useState(false);
+  const results = useMemo(
+    () => searchExercises(all, q, muscle, equipment).filter((e) => !onlyCustom || e.source === 'custom').sort((a, b) => (q.trim() ? 0 : a.name.localeCompare(b.name))),
+    [all, q, muscle, equipment, onlyCustom]
+  );
+  return (
+    <section>
+      <header className="screen-head">
+        <h1>Exercises</h1>
+        <button className="btn small" onClick={() => setCreating(true)}>
+          <Icon name="plus" size={16} /> New
+        </button>
+      </header>
+      <div className="search">
+        <Icon name="search" size={18} />
+        <input type="search" placeholder={`Search ${all.length} exercises`} value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      <div className="filters">
+        <select value={muscle} onChange={(e) => setMuscle(e.target.value)} aria-label="Muscle">
+          <option value="">All muscles</option>
+          {MUSCLES.map((m) => (
+            <option key={m} value={m}>{titleCase(m)}</option>
+          ))}
+        </select>
+        <select value={equipment} onChange={(e) => setEquipment(e.target.value)} aria-label="Equipment">
+          <option value="">All equipment</option>
+          {EQUIPMENT.map((m) => (
+            <option key={m} value={m}>{titleCase(m)}</option>
+          ))}
+        </select>
+        <button className={`chip ${onlyCustom ? 'on' : ''}`} onClick={() => setOnlyCustom(!onlyCustom)}>Mine</button>
+      </div>
+      <ul className="list">
+        {results.slice(0, 200).map((e) => (
+          <li key={e.id}>
+            <button className="row" onClick={() => setOpen(e.id)}>
+              <div className="grow">
+                <div>{e.name}</div>
+                <div className="muted small">
+                  {titleCase(e.primaryMuscles.join(', ') || 'other')} · {titleCase(e.equipment)}
+                  {e.source === 'custom' ? ' · Custom' : ''}
+                </div>
+              </div>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {results.length > 200 && <p className="muted small center">Showing 200 of {results.length}. Search to narrow it down.</p>}
+      {open && <ExerciseDetail id={open} onClose={() => setOpen(null)} />}
+      {creating && (
+        <Sheet title="New exercise" onClose={() => setCreating(false)}>
+          <CustomExerciseForm initialName={q} onSaved={() => setCreating(false)} />
+        </Sheet>
+      )}
+    </section>
+  );
+}

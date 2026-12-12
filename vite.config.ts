@@ -1,0 +1,44 @@
+/// <reference types="vitest" />
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+
+// base './' lets the built app run from any folder (GitHub Pages, a subpath, or locally).
+export default defineConfig({
+  base: './',
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      manifest: {
+        name: 'Repwell',
+        short_name: 'Repwell',
+        description: 'Strength workout tracker',
+        theme_color: '#111418',
+        background_color: '#111418',
+        display: 'standalone',
+        start_url: './',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' }
+        ]
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,json}'],
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        runtimeCaching: [
+          {
+            // Exercise photos from the public domain Free Exercise DB, cached after first view.
+            urlPattern: /^https:\/\/raw\.githubusercontent\.com\/yuhonas\/free-exercise-db\//,
+            handler: 'CacheFirst',
+            options: { cacheName: 'exercise-images', expiration: { maxEntries: 2000 } }
+          }
+        ]
+      }
+    })
+  ],
+  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '2.0.0') },
+  test: { environment: 'node', setupFiles: ['tests/setup.ts'] }
+});

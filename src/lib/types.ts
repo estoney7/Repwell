@@ -1,0 +1,108 @@
+// Core data model. Every stored record has a permanent id (UUID, or "lib:..." for
+// library exercises) so backups, imports and any future sync never duplicate data.
+// Weights are always stored in kilograms; the unit setting only changes display.
+
+export type Unit = 'kg' | 'lb';
+export type SetType = 'normal' | 'warmup' | 'drop' | 'failure';
+
+export interface Exercise {
+  id: string;
+  name: string;
+  category: string;
+  equipment: string;
+  primaryMuscles: string[];
+  secondaryMuscles: string[];
+  instructions: string[];
+  images: string[];
+  source: 'library' | 'custom';
+  notes?: string;
+  archived?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface TemplateSet {
+  reps: number | null;
+  weightKg: number | null;
+  rpe: number | null;
+  type: SetType;
+}
+
+export interface TemplateItem {
+  id: string;
+  exerciseId: string;
+  restSec: number;
+  /** Items sharing a supersetId are done back to back, resting after the last one. */
+  supersetId: string | null;
+  notes: string;
+  /** Free text target shown while lifting, e.g. "3 x 1-6, rest 2-5 min". */
+  target?: string;
+  sets: TemplateSet[];
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  notes: string;
+  items: TemplateItem[];
+  /** Templates in the same program run in programOrder; the app suggests the next one. */
+  program?: string;
+  programOrder?: number;
+  createdAt: string;
+  updatedAt: string;
+  archived?: boolean;
+}
+
+export interface LoggedSet {
+  id: string;
+  type: SetType;
+  weightKg: number | null;
+  reps: number | null;
+  rpe: number | null;
+  done: boolean;
+  completedAt: string | null;
+}
+
+export interface WorkoutEntry {
+  id: string;
+  exerciseId: string;
+  restSec: number;
+  supersetId: string | null;
+  notes: string;
+  target?: string;
+  sets: LoggedSet[];
+}
+
+export interface Workout {
+  id: string;
+  name: string;
+  templateId: string | null;
+  startedAt: string;
+  endedAt: string | null;
+  notes: string;
+  entries: WorkoutEntry[];
+  updatedAt: string;
+}
+
+export interface Settings {
+  id: 'settings';
+  unit: Unit;
+  defaultRestSec: number;
+  /** Smallest plate jump used to round suggestions, in the display unit. */
+  weightStep: number;
+  timerSound: boolean;
+  keepAwake: boolean;
+  lastBackupAt: string | null;
+  updatedAt: string;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  id: 'settings',
+  unit: 'lb',
+  defaultRestSec: 120,
+  weightStep: 5,
+  timerSound: true,
+  keepAwake: true,
+  lastBackupAt: null,
+  updatedAt: new Date(0).toISOString()
+};

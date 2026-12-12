@@ -1,0 +1,248 @@
+import { db, getSettings } from './db';
+import type { Exercise, LoggedSet, Settings, Template, Workout, WorkoutEntry } from './types';
+import { DEFAULT_SETTINGS } from './types';
+import { nowIso } from './ids';
+
+export const BACKUP_FORMAT = 'repwell-backup';
+export const BACKUP_VERSION = 1;
+
+export interface BackupData {
+  customExercises: Exercise[];
+  templates: Template[];
+  workouts: Workout[];
+  settings: Settings;
+}
+
+export interface BackupFile {
+  format: typeof BACKUP_FORMAT;
+  version: number;
+  exportedAt: string;
+  appVersion: string;
+  counts: { customExercises: number; templates: number; workouts: number };
+  data: BackupData;
+}
+
+export async function buildBackup(): Promise<BackupFile> {
+  const [customExercises, templates, workouts, settings] = await Promise.all([
+    db.customExercises.toArray(),
+    db.templates.toArray(),
+    db.workouts.toArray(),
+    getSettings()
+  ]);
+  return {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    exportedAt: nowIso(),
+    appVersion: __APP_VERSION__,
+    counts: { customExercises: customExercises.length, templates: templates.length, workouts: workouts.length },
+    data: { customExercises, templates, workouts, settings }
+  };
+}
+
+export class BackupError extends Error {}
+
+const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : d);
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+const SET_TYPES = ['normal', 'warmup', 'drop', 'failure'];
+const setType = (v: unknown) => (SET_TYPES.includes(v as string) ? (v as LoggedSet['type']) : 'normal');
+
+function cleanSet(s: any): LoggedSet {
+  if (!s || typeof s.id !== 'string') throw new BackupError('A set is missing its id.');
+  return {
+    id: s.id,
+    type: setType(s.type),
+    weightKg: num(s.weightKg),
+    reps: num(s.reps),
+    rpe: num(s.rpe),
+    done: Boolean(s.done),
+    completedAt: typeof s.completedAt === 'string' ? s.completedAt : null
+  };
+}
+
+function cleanEntry(e: any): WorkoutEntry {
+  if (!e || typeof e.id !== 'string' || typeof e.exerciseId !== 'string') throw new BackupError('A workout exercise is missing its id.');
+  return {
+    id: e.id,
+    exerciseId: e.exerciseId,
+    restSec: num(e.restSec) ?? DEFAULT_SETTINGS.defaultRestSec,
+    supersetId: typeof e.supersetId === 'string' ? e.supersetId : null,
+    notes: str(e.notes),
+    target: str(e.target) || undefined,
+    sets: arr(e.sets).map(cleanSet)
+  };
+}
+
+function cleanWorkout(w: any): Workout {
+  if (!w || typeof w.id !== 'string' || typeof w.startedAt !== 'string') throw new BackupError('A workout is missing its id or start time.');
+  return {
+    id: w.id,
+    name: str(w.name, 'Workout'),
+    templateId: typeof w.templateId === 'string' ? w.templateId : null,
+    startedAt: w.startedAt,
+    endedAt: typeof w.endedAt === 'string' ? w.endedAt : null,
+    notes: str(w.notes),
+    entries: arr(w.entries).map(cleanEntry),
+    updatedAt: str(w.updatedAt, w.startedAt)
+  };
+}
+
+function cleanTemplate(t: any): Template {
+  if (!t || typeof t.id !== 'string') throw new BackupError('A template is missing its id.');
+  return {
+    id: t.id,
+    name: str(t.name, 'Template'),
+    notes: str(t.notes),
+    createdAt: str(t.createdAt, nowIso()),
+    updatedAt: str(t.updatedAt, nowIso()),
+    archived: Boolean(t.archived),
+    program: str(t.program) || undefined,
+    programOrder: num(t.programOrder) ?? undefined,
+    items: arr<any>(t.items).map((i) => {
+      if (!i || typeof i.id !== 'string' || typeof i.exerciseId !== 'string') throw new BackupError('A template exercise is missing its id.');
+      return {
+        id: i.id,
+        exerciseId: i.exerciseId,
+        restSec: num(i.restSec) ?? DEFAULT_SETTINGS.defaultRestSec,
+        supersetId: typeof i.supersetId === 'string' ? i.supersetId : null,
+        notes: str(i.notes),
+        target: str(i.target) || undefined,
+        sets: arr<any>(i.sets).map((s) => ({ reps: num(s?.reps), weightKg: num(s?.weightKg), rpe: num(s?.rpe), type: setType(s?.type) }))
+      };
+    })
+  };
+}
+
+function cleanExercise(e: any): Exercise {
+  if (!e || typeof e.id !== 'string' || typeof e.name !== 'string') throw new BackupError('A custom exercise is missing its id or name.');
+  return {
+    id: e.id,
+    name: e.name,
+    category: str(e.category, 'strength'),
+    equipment: str(e.equipment, 'other'),
+    primaryMuscles: arr<string>(e.primaryMuscles).filter((m) => typeof m === 'string'),
+    secondaryMuscles: arr<string>(e.secondaryMuscles).filter((m) => typeof m === 'string'),
+    instructions: arr<string>(e.instructions).filter((m) => typeof m === 'string'),
+    images: arr<string>(e.images).filter((m) => typeof m === 'string'),
+    source: 'custom',
+    notes: str(e.notes),
+    archived: Boolean(e.archived),
+    createdAt: str(e.createdAt, nowIso()),
+    updatedAt: str(e.updatedAt, nowIso())
+  };
+}
+
+/** Parse and validate a backup file's text. Throws BackupError with a plain message. */
+export function parseBackup(text: string): BackupFile {
+  let raw: any;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new BackupError('This file is not valid JSON.');
+  }
+  if (raw?.format !== BACKUP_FORMAT) throw new BackupError('This is not a Repwell backup file.');
+  if (typeof raw.version !== 'number' || raw.version > BACKUP_VERSION)
+    throw new BackupError('This backup was made by a newer version of Repwell. Update the app first.');
+  const d = raw.data ?? {};
+  const data: BackupData = {
+    customExercises: arr(d.customExercises).map(cleanExercise),
+    templates: arr(d.templates).map(cleanTemplate),
+    workouts: arr(d.workouts).map(cleanWorkout),
+    settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}), id: 'settings' }
+  };
+  return {
+    format: BACKUP_FORMAT,
+    version: raw.version,
+    exportedAt: str(raw.exportedAt),
+    appVersion: str(raw.appVersion),
+    counts: { customExercises: data.customExercises.length, templates: data.templates.length, workouts: data.workouts.length },
+    data
+  };
+}
+
+export interface ImportResult {
+  added: number;
+  updated: number;
+  unchanged: number;
+}
+
+/**
+ * merge: records are matched by id; a record replaces the local one only if it is newer.
+ * replace: everything local is cleared first. A snapshot is always taken before either.
+ */
+export async function restoreBackup(file: BackupFile, mode: 'merge' | 'replace'): Promise<ImportResult> {
+  await takeSnapshot(`Before ${mode === 'replace' ? 'replacing with' : 'merging'} backup from ${file.exportedAt.slice(0, 10)}`);
+  const result: ImportResult = { added: 0, updated: 0, unchanged: 0 };
+  await db.transaction('rw', [db.customExercises, db.templates, db.workouts, db.settings], async () => {
+    if (mode === 'replace') {
+      await Promise.all([db.customExercises.clear(), db.templates.clear(), db.workouts.clear()]);
+      await db.settings.put(file.data.settings);
+    }
+    const tables = [
+      [db.customExercises, file.data.customExercises],
+      [db.templates, file.data.templates],
+      [db.workouts, file.data.workouts]
+    ] as const;
+    for (const [table, rows] of tables) {
+      for (const row of rows as any[]) {
+        const existing = await (table as any).get(row.id);
+        if (!existing) {
+          await (table as any).put(row);
+          result.added++;
+        } else if ((row.updatedAt ?? '') > (existing.updatedAt ?? '')) {
+          await (table as any).put(row);
+          result.updated++;
+        } else result.unchanged++;
+      }
+    }
+  });
+  return result;
+}
+
+const MAX_SNAPSHOTS = 15;
+
+/** Automatic on device restore point. Kept separate from backup files. */
+export async function takeSnapshot(reason: string): Promise<void> {
+  const b = await buildBackup();
+  await db.snapshots.add({ createdAt: b.exportedAt, reason, json: JSON.stringify(b) });
+  const count = await db.snapshots.count();
+  if (count > MAX_SNAPSHOTS) {
+    const old = await db.snapshots.orderBy('createdAt').limit(count - MAX_SNAPSHOTS).primaryKeys();
+    await db.snapshots.bulkDelete(old);
+  }
+}
+
+export function backupFileName(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `repwell-backup-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+}
+
+/** Flat CSV of every logged set, for spreadsheets. Weights in kg and lb. */
+export function workoutsToCsv(workouts: Workout[], exerciseName: (id: string) => string): string {
+  const esc = (v: unknown) => {
+    const s = v == null ? '' : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const rows = [['workout_id', 'date', 'workout', 'exercise', 'set', 'type', 'weight_kg', 'weight_lb', 'reps', 'rpe', 'done', 'superset', 'notes']];
+  const sorted = [...workouts].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  for (const w of sorted)
+    for (const e of w.entries)
+      e.sets.forEach((s, i) =>
+        rows.push([
+          w.id,
+          w.startedAt,
+          w.name,
+          exerciseName(e.exerciseId),
+          String(i + 1),
+          s.type,
+          s.weightKg == null ? '' : (Math.round(s.weightKg * 100) / 100).toString(),
+          s.weightKg == null ? '' : (Math.round((s.weightKg / 0.45359237) * 10) / 10).toString(),
+          s.reps?.toString() ?? '',
+          s.rpe?.toString() ?? '',
+          s.done ? 'yes' : 'no',
+          e.supersetId ?? '',
+          e.notes
+        ])
+      );
+  return rows.map((r) => r.map(esc).join(',')).join('\n');
+}

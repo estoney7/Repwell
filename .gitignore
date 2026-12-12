@@ -1,0 +1,7 @@
+node_modules
+dist
+*.local
+# Personal program files and backups never go in this public repository.
+private/
+*-pack.json
+repwell-backup-*.json

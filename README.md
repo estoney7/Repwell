@@ -1,0 +1,52 @@
+# Repwell
+
+A strength workout tracker built for iPhone Safari, used mid workout at the gym.
+Rebuilt from scratch in December 2026 (version 2). It is not based on the original
+ChatGPT built Repwell code, which could not be recovered.
+
+## How it works
+
+- Web app that installs to the home screen (Share, Add to Home Screen) and works with no signal.
+- All data is stored on the device in IndexedDB. Nothing is sent to a server.
+- Backups are versioned JSON files (`format: "repwell-backup"`, `version: 1`) saved with the
+  iPhone share sheet. Restore can merge (match by id, newer wins) or replace. An automatic
+  restore point is kept on the device after every workout and before every import (last 15).
+- Every record has a permanent UUID. Library exercises use `lib:<Free Exercise DB id>`.
+- Weights are stored in kilograms; the lb or kg setting only changes the display.
+
+## Calculation rules
+
+- Estimated 1RM: Epley, weight x (1 + reps / 30); a single returns the weight.
+- Working sets: ticked off, not warmups, reps above 0. Only working sets count toward
+  records and volume.
+- PRs (compared with earlier workouts only, never the first session of an exercise):
+  heaviest weight, best estimated 1RM, best single set volume (weight x reps), and most
+  reps at a given weight.
+- Supersets: exercises sharing a `supersetId` run back to back; the rest timer starts only
+  after the last exercise in the group.
+
+## Exercise library
+
+880 exercises from the Free Exercise DB by yuhonas
+(https://github.com/yuhonas/free-exercise-db), released into the public domain under the
+Unlicense. Photos load from that repository and are cached on the device after first view.
+
+## Developing
+
+    npm install
+    npm run dev      # local server
+    npm test         # unit tests (Vitest)
+    npm run build    # production build in dist/
+
+Pushing to `main` runs the tests and deploys to GitHub Pages
+(Settings, Pages, Source: GitHub Actions).
+
+Database schema changes must add a new `version()` block in `src/lib/db.ts`; never edit an
+existing one. Backup format changes must bump `BACKUP_VERSION` and keep reading older files.
+
+## Layout
+
+    src/lib/      data model, database, calculations, backup, timer (no UI)
+    src/ui/       screens and components
+    src/data/     exercise library
+    tests/        unit tests

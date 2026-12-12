@@ -1,0 +1,153 @@
+import type { LoggedSet, Unit, Workout } from './types';
+
+export const KG_PER_LB = 0.45359237;
+
+export function toDisplay(kg: number | null, unit: Unit): number | null {
+  if (kg == null) return null;
+  const v = unit === 'kg' ? kg : kg / KG_PER_LB;
+  return Math.round(v * 100) / 100;
+}
+
+export function fromDisplay(value: number | null, unit: Unit): number | null {
+  if (value == null || Number.isNaN(value)) return null;
+  return unit === 'kg' ? value : value * KG_PER_LB;
+}
+
+export function formatWeight(kg: number | null, unit: Unit): string {
+  const v = toDisplay(kg, unit);
+  if (v == null) return '';
+  return `${Number.isInteger(v) ? v : v.toFixed(1).replace(/\.0$/, '')}`;
+}
+
+/**
+ * Estimated one rep max, Epley formula: weight x (1 + reps / 30).
+ * One rep returns the weight itself. Returns null when it cannot be estimated.
+ * Estimates above about 12 reps get unreliable; the UI flags those.
+ */
+export function epley1RM(weightKg: number | null, reps: number | null): number | null {
+  if (weightKg == null || reps == null || weightKg <= 0 || reps <= 0) return null;
+  if (reps === 1) return weightKg;
+  return weightKg * (1 + reps / 30);
+}
+
+/** Sets that count toward records and volume: done, not warmups, with reps. */
+export function isWorkingSet(s: LoggedSet): boolean {
+  return s.done && s.type !== 'warmup' && (s.reps ?? 0) > 0;
+}
+
+export interface ExerciseRecords {
+  heaviestKg: number | null;
+  best1RMKg: number | null;
+  bestSetVolumeKg: number | null;
+  mostReps: number | null;
+  /** Best reps achieved at each weight (kg rounded to 0.01), for rep PRs. */
+  repsAtWeight: Map<string, number>;
+}
+
+const wKey = (kg: number) => (Math.round(kg * 100) / 100).toFixed(2);
+
+export function emptyRecords(): ExerciseRecords {
+  return { heaviestKg: null, best1RMKg: null, bestSetVolumeKg: null, mostReps: null, repsAtWeight: new Map() };
+}
+
+export function addSetToRecords(r: ExerciseRecords, s: LoggedSet): void {
+  if (!isWorkingSet(s)) return;
+  const reps = s.reps!;
+  r.mostReps = Math.max(r.mostReps ?? 0, reps);
+  if (s.weightKg != null && s.weightKg > 0) {
+    r.heaviestKg = Math.max(r.heaviestKg ?? 0, s.weightKg);
+    const e = epley1RM(s.weightKg, reps)!;
+    r.best1RMKg = Math.max(r.best1RMKg ?? 0, e);
+    r.bestSetVolumeKg = Math.max(r.bestSetVolumeKg ?? 0, s.weightKg * reps);
+    const k = wKey(s.weightKg);
+    r.repsAtWeight.set(k, Math.max(r.repsAtWeight.get(k) ?? 0, reps));
+  }
+}
+
+/** Records for one exercise across workouts, optionally excluding one workout. */
+export function recordsFor(exerciseId: string, workouts: Workout[], excludeWorkoutId?: string): ExerciseRecords {
+  const r = emptyRecords();
+  for (const w of workouts) {
+    if (w.id === excludeWorkoutId) continue;
+    for (const e of w.entries) if (e.exerciseId === exerciseId) for (const s of e.sets) addSetToRecords(r, s);
+  }
+  return r;
+}
+
+export type PRKind = 'weight' | '1rm' | 'volume' | 'reps';
+
+/** Which records a set beats, compared with prior history. First ever set is not a PR. */
+export function prsForSet(s: LoggedSet, prior: ExerciseRecords): PRKind[] {
+  if (!isWorkingSet(s) || s.weightKg == null || s.weightKg <= 0) return [];
+  if (prior.heaviestKg == null) return [];
+  const out: PRKind[] = [];
+  const eps = 1e-6;
+  if (s.weightKg > prior.heaviestKg + eps) out.push('weight');
+  const e = epley1RM(s.weightKg, s.reps)!;
+  if (prior.best1RMKg != null && e > prior.best1RMKg + eps) out.push('1rm');
+  if (prior.bestSetVolumeKg != null && s.weightKg * s.reps! > prior.bestSetVolumeKg + eps) out.push('volume');
+  const prevReps = prior.repsAtWeight.get(wKey(s.weightKg));
+  if (prevReps != null && s.reps! > prevReps) out.push('reps');
+  return out;
+}
+
+/** PRs set within one workout, evaluated set by set in order against earlier history. */
+export function prsInWorkout(w: Workout, history: Workout[]): Map<string, PRKind[]> {
+  const result = new Map<string, PRKind[]>();
+  const before = history.filter((h) => h.id !== w.id && h.startedAt < w.startedAt);
+  const running = new Map<string, ExerciseRecords>();
+  for (const e of w.entries) {
+    let r = running.get(e.exerciseId);
+    if (!r) {
+      r = recordsFor(e.exerciseId, before);
+      running.set(e.exerciseId, r);
+    }
+    for (const s of e.sets) {
+      const p = prsForSet(s, r);
+      if (p.length) result.set(s.id, p);
+      addSetToRecords(r, s);
+    }
+  }
+  return result;
+}
+
+export function workoutVolumeKg(w: Workout): number {
+  let v = 0;
+  for (const e of w.entries) for (const s of e.sets) if (isWorkingSet(s) && s.weightKg) v += s.weightKg * s.reps!;
+  return v;
+}
+
+export function workoutSetCount(w: Workout): number {
+  let n = 0;
+  for (const e of w.entries) for (const s of e.sets) if (isWorkingSet(s)) n++;
+  return n;
+}
+
+export function formatDuration(ms: number): string {
+  const totalMin = Math.max(0, Math.round(ms / 60000));
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return h ? `${h} h ${m} min` : `${m} min`;
+}
+
+export function formatClock(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Plates per side for a target barbell weight, greedy from the largest plate.
+ * Returns the plates and any remainder that could not be loaded.
+ */
+export function platesPerSide(target: number, bar: number, plates: number[]): { plates: number[]; remainder: number } {
+  let side = (target - bar) / 2;
+  const out: number[] = [];
+  if (side <= 0) return { plates: out, remainder: Math.max(0, side * 2) };
+  for (const p of [...plates].sort((a, b) => b - a)) {
+    while (side + 1e-9 >= p) {
+      out.push(p);
+      side -= p;
+    }
+  }
+  return { plates: out, remainder: Math.round(side * 2 * 1000) / 1000 };
+}
