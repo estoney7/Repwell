@@ -63,7 +63,7 @@ export function SettingsScreen() {
       <h3>About</h3>
       <div className="card">
         <ScreenCheck />
-        <p className="small">Repwell version {__APP_VERSION__}. Your data is stored only on this device, in this browser. Save backup files regularly.</p>
+        <p className="small">Repwell version {__APP_VERSION__}, built {new Date(__BUILD_TIME__).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Your data is stored only on this device, in this browser. Save backup files regularly.</p>
         <p className="small muted">
           Exercise descriptions and photos come from the Free Exercise DB (github.com/yuhonas/free-exercise-db), released into the public domain. Estimated 1RM uses the Epley formula.
         </p>
@@ -239,6 +239,7 @@ function ScreenCheck() {
     const cs = getComputedStyle(probe);
     const tabs = document.querySelector('.tabs')?.getBoundingClientRect();
     const lines = [
+      `version: ${__APP_VERSION__} (${__BUILD_TIME__.slice(0, 16)})`,
       `standalone: ${matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true}`,
       `screen: ${screen.width} x ${screen.height}`,
       `window: ${innerWidth} x ${innerHeight}`,

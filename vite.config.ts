@@ -10,6 +10,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false,
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Repwell',
@@ -28,6 +29,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,json}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        clientsClaim: true,
+        skipWaiting: true,
         runtimeCaching: [
           {
             // Exercise photos from the public domain Free Exercise DB, cached after first view.
@@ -39,6 +42,9 @@ export default defineConfig({
       }
     })
   ],
-  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '2.0.0') },
+  define: {
+    __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '2.0.0'),
+    __BUILD_TIME__: JSON.stringify(new Date().toISOString())
+  },
   test: { environment: 'node', setupFiles: ['tests/setup.ts'] }
 });
