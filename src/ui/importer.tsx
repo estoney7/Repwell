@@ -17,7 +17,7 @@ import {
   type Table
 } from '../lib/importer';
 import type { Unit, Workout } from '../lib/types';
-import { fmtDate, Sheet, useExercises, useSettings } from './common';
+import { fmtDate, plural, Sheet, useExercises, useSettings } from './common';
 import { ExercisePicker } from './exercisePicker';
 
 type Step = 'pick' | 'map' | 'exercises' | 'review' | 'done';
@@ -108,7 +108,7 @@ export function ImportWizard({ onClose }: { onClose: () => void }) {
         });
       await db.workouts.bulkPut(toAdd);
     });
-    setSummary(`Imported ${toAdd.length} workouts${customs.length ? ` and created ${customs.length} custom exercises` : ''}. A restore point was saved first.`);
+    setSummary(`Imported ${plural(toAdd.length, 'workout')}${customs.length ? ` and created ${plural(customs.length, 'custom exercise')}` : ''}. A restore point was saved first.`);
     setStep('done');
   };
 
@@ -176,7 +176,7 @@ export function ImportWizard({ onClose }: { onClose: () => void }) {
             {names.map((n) => {
               const c = choices.get(n)!;
               return (
-                <li key={n} className="row static">
+                <li key={n} className="row static stack">
                   <div className="grow">
                     <div>{n}</div>
                     <div className={`small ${c === NEW ? 'warn' : 'muted'}`}>

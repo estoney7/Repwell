@@ -22,8 +22,11 @@ function programList(templates: Template[], program: string) {
  * counts from the last workout actually done rather than from a fixed calendar.
  */
 export function planDays(schedule: Schedule, templates: Template[], workouts: Workout[], today = new Date(), days = 7): PlanDay[] {
-  if (schedule.mode === 'off' || !schedule.program) return [];
-  const list = programList(templates, schedule.program);
+  if (schedule.mode === 'off') return [];
+  // No program picked yet: use the first one there is.
+  const program = schedule.program ?? templates.filter((t) => t.program && !t.archived).sort((a, b) => a.program!.localeCompare(b.program!))[0]?.program;
+  if (!program) return [];
+  const list = programList(templates, program);
   if (!list.length) return [];
   const done = workouts
     .filter((w) => w.endedAt && w.templateId && list.some((t) => t.id === w.templateId))
@@ -32,7 +35,7 @@ export function planDays(schedule: Schedule, templates: Template[], workouts: Wo
   const t0 = startOfDay(today);
   const out: PlanDay[] = [];
 
-  let next = nextInProgram(templates, workouts, schedule.program)!;
+  let next = nextInProgram(templates, workouts, program)!;
   let idx = list.findIndex((t) => t.id === next.id);
   const advance = () => {
     idx = (idx + 1) % list.length;

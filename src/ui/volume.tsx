@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { muscleSets, weekStart } from '../lib/calc';
 import type { Workout } from '../lib/types';
-import { fmtDate, titleCase, useExercises } from './common';
+import { fmtDate, plural, titleCase, useExercises } from './common';
 
 const DAY = 86400000;
 
@@ -38,7 +38,7 @@ export function MuscleVolume({ workouts }: { workouts: Workout[] }) {
             <li key={m}>
               <div className="vol-label">
                 <span>{titleCase(m)}</span>
-                <span className="muted small">{fmt(v)} sets{a > 0 ? `, avg ${fmt(a)}` : ''}</span>
+                <span className="muted small">{plural(v, 'set')}{a > 0 ? `, avg ${fmt(a)}` : ''}</span>
               </div>
               <div className="vol-track">
                 <div className="vol-bar" style={{ width: `${(v / max) * 100}%` }} />

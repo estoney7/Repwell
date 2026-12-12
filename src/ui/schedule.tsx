@@ -34,7 +34,7 @@ export function ScheduleEditor({ programs }: { programs: string[] }) {
         <>
           <label className="inline">
             Program
-            <select value={s.program ?? ''} onChange={(e) => set({ program: e.target.value || null })}>
+            <select value={s.program ?? programs[0] ?? ''} onChange={(e) => set({ program: e.target.value || null })}>
               {programs.length === 0 && <option value="">No programs yet</option>}
               {programs.map((p) => (
                 <option key={p} value={p}>{p}</option>
@@ -80,7 +80,7 @@ export function PlanStrip({ onStart }: { onStart: (t: Template) => void }) {
   const nextTrain = plan.find((p) => p.kind === 'train');
   return (
     <div className="card">
-      <div className="muted small">{s.program}</div>
+      <div className="muted small">{s.program ?? plan.find((p) => p.template)?.template?.program}</div>
       {today.kind === 'train' && today.template && (
         <button className="btn primary block big" onClick={() => onStart(today.template!)}>
           Today: {today.template.name}

@@ -19,7 +19,7 @@ import {
   templateFromWorkout,
   toggleSupersetWithNext
 } from '../lib/workouts';
-import { exerciseName, fmtDate, Icon, NumberBox, Sheet, useExercises, useNow, useSettings } from './common';
+import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useNow, useSettings } from './common';
 import { ExercisePicker } from './exercisePicker';
 import { ExerciseDetail } from './exercises';
 import { GymSelect } from './gyms';
@@ -60,7 +60,19 @@ export function WorkoutScreen() {
   useEffect(() => {
     void activeWorkout().then((x) => setW(x ?? null));
   }, []);
-  if (w === undefined) return null;
+  // Each change of view (start, workout, summary) begins at the top of the page.
+  const view = summary ? 'summary' : w ? `w-${w.id}` : String(w);
+  useEffect(() => {
+    scrollTo(0, 0);
+  }, [view]);
+  if (w === undefined)
+    return (
+      <section className="app-loading">
+        <header className="screen-head">
+          <h1>Workout</h1>
+        </header>
+      </section>
+    );
   if (summary) return <Summary w={summary} onDone={() => setSummary(null)} />;
   if (!w) return <StartScreen onStart={setW} />;
   return (
@@ -88,7 +100,7 @@ function StartScreen({ onStart }: { onStart: (w: Workout) => void }) {
   const active = templates.filter((t) => !t.archived).sort((a, b) => (a.program ?? '~').localeCompare(b.program ?? '~') || (a.programOrder ?? 0) - (b.programOrder ?? 0) || a.name.localeCompare(b.name));
   const programs = [...new Set(active.map((t) => t.program).filter(Boolean))] as string[];
   const schedule = useSchedule();
-  const scheduled = schedule.mode !== 'off' ? schedule.program : null;
+  const scheduled = schedule.mode !== 'off' ? schedule.program ?? programs[0] ?? null : null;
   const nextUp = programs.filter((p) => p !== scheduled).map((p) => ({ p, t: nextInProgram(active, finished, p) })).filter((x) => x.t);
   return (
     <section>
@@ -226,7 +238,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       </header>
       <p className="muted small">
         Started {new Date(w.startedAt).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} · {formatDuration(now - new Date(w.startedAt).getTime())} ·{' '}
-        {workoutSetCount(w)} {workoutSetCount(w) === 1 ? 'set' : 'sets'} done
+        {plural(workoutSetCount(w), 'set')} done
       </p>
 
       {w.entries.map((entry, i) => (
@@ -342,7 +354,7 @@ function EntryCard({
 }: {
   entry: WorkoutEntry;
   workoutId: string;
-  group: { inGroup: boolean; first: boolean; last: boolean };
+  group: { inGroup: boolean; first: boolean; last: boolean; linkedNext: boolean };
   prs: Map<string, PRKind[]>;
   onOpen: () => void;
   onMenu: () => void;
@@ -363,7 +375,9 @@ function EntryCard({
         <button className="link grow left" onClick={onOpen}>
           {exerciseName(byId, entry.exerciseId)}
         </button>
-        {entry.restSec > 0 && (
+        {group.linkedNext ? (
+          <span className="muted small rest-chip">No rest, next exercise</span>
+        ) : entry.restSec > 0 && (
           <span className="muted small rest-chip">
             <Icon name="timer" size={14} /> {formatClock(entry.restSec)}
           </span>
@@ -376,7 +390,7 @@ function EntryCard({
       {entry.notes && <p className="muted small">{entry.notes}</p>}
       <div className="set-grid head">
         <span>Set</span>
-        <span>Last time</span>
+        <span>Last</span>
         <span>{unit}</span>
         <span>Reps</span>
         <span>RPE</span>
@@ -459,7 +473,7 @@ function FinishSheet({ w, onClose, onFinish, onDiscard }: { w: Workout; onClose:
   return (
     <Sheet title="Finish workout" onClose={onClose}>
       <p>
-        {done} sets done.{open > 0 ? ` ${open} sets are not ticked off and will be left out.` : ''}
+        {plural(done, 'set')} done.{open > 0 ? ` ${plural(open, 'set')} not ticked off will be left out.` : ''}
       </p>
       <button className="btn primary block big" disabled={done === 0} onClick={() => onFinish(true)}>
         Finish and save

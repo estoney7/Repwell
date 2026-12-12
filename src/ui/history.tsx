@@ -8,15 +8,15 @@ import type { Workout } from '../lib/types';
 import { MuscleVolume } from './volume';
 import { Progress } from './progress';
 import { SendToHealthButton } from './health';
-import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, Sheet, useExercises, useSettings } from './common';
+import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, useExercises, useSettings } from './common';
 
 export function HistoryScreen() {
-  const workouts = useLiveQuery(() => db.workouts.orderBy('startedAt').reverse().filter((w) => w.endedAt != null).toArray(), []);
+  const loaded = useLiveQuery(() => db.workouts.orderBy('startedAt').reverse().filter((w) => w.endedAt != null).toArray(), []);
+  const workouts = loaded ?? [];
   const { byId } = useExercises();
   const { unit } = useSettings();
   const [open, setOpen] = useState<string | null>(null);
   const [view, setView] = useState<'workouts' | 'progress' | 'muscles'>('workouts');
-  if (!workouts) return null;
   const openW = workouts.find((w) => w.id === open);
   let lastMonth = '';
   return (
@@ -30,7 +30,7 @@ export function HistoryScreen() {
         <button className={view === 'muscles' ? 'on' : ''} onClick={() => setView('muscles')}>Muscles</button>
       </div>
       {view === 'muscles' ? <MuscleVolume workouts={workouts} /> : view === 'progress' ? <Progress workouts={workouts} /> : <>
-      {workouts.length === 0 && <p className="muted">Finished workouts show up here.</p>}
+      {loaded && workouts.length === 0 && <p className="muted">Finished workouts show up here.</p>}
       <ul className="list">
         {workouts.map((w) => {
           const month = fmtDate(w.startedAt, { month: 'long', year: 'numeric' });
@@ -43,7 +43,7 @@ export function HistoryScreen() {
                 <div className="grow">
                   <div>{w.name}</div>
                   <div className="muted small">
-                    {fmtDate(w.startedAt)} · {formatDuration(new Date(w.endedAt!).getTime() - new Date(w.startedAt).getTime())} · {workoutSetCount(w)} sets ·{' '}
+                    {fmtDate(w.startedAt)} · {formatDuration(new Date(w.endedAt!).getTime() - new Date(w.startedAt).getTime())} · {plural(workoutSetCount(w), 'set')} ·{' '}
                     {formatWeight(workoutVolumeKg(w), unit)} {unit}
                   </div>
                   <div className="muted small clamp">{w.entries.map((e) => exerciseName(byId, e.exerciseId)).join(', ')}</div>

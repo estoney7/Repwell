@@ -4,7 +4,7 @@ import { db, getSettings, requestPersistentStorage } from './lib/db';
 import { loadLibrary } from './lib/library';
 import type { Exercise } from './lib/types';
 import { DEFAULT_SETTINGS } from './lib/types';
-import { ExercisesContext, SettingsContext } from './ui/common';
+import { ExercisesContext, Icon, SettingsContext, type IconName } from './ui/common';
 import { WorkoutScreen } from './ui/workout';
 import { HistoryScreen } from './ui/history';
 import { TemplatesScreen } from './ui/templates';
@@ -13,12 +13,12 @@ import { SettingsScreen } from './ui/settings';
 import { RestTimerBar } from './ui/restTimer';
 
 const TABS = [
-  { id: 'workout', label: 'Workout' },
-  { id: 'history', label: 'History' },
-  { id: 'templates', label: 'Templates' },
-  { id: 'exercises', label: 'Exercises' },
-  { id: 'settings', label: 'Settings' }
-] as const;
+  { id: 'workout', label: 'Workout', icon: 'dumbbell' },
+  { id: 'history', label: 'History', icon: 'history' },
+  { id: 'templates', label: 'Templates', icon: 'list' },
+  { id: 'exercises', label: 'Exercises', icon: 'book' },
+  { id: 'settings', label: 'Settings', icon: 'gear' }
+] as const satisfies readonly { id: string; label: string; icon: IconName }[];
 type Tab = (typeof TABS)[number]['id'];
 
 function tabFromHash(): Tab {
@@ -35,9 +35,19 @@ export function App() {
   useEffect(() => {
     void loadLibrary().then(setLibrary);
     void requestPersistentStorage();
+    // Hide the tab bar while typing so it does not sit on top of the iPhone keyboard.
+    const isField = (e: Event) => e.target instanceof HTMLElement && e.target.matches('input:not([type=checkbox]):not([type=file]), textarea');
+    const onIn = (e: Event) => isField(e) && document.body.classList.add('typing');
+    const onOut = (e: Event) => isField(e) && document.body.classList.remove('typing');
+    addEventListener('focusin', onIn);
+    addEventListener('focusout', onOut);
     const onHash = () => setTab(tabFromHash());
     addEventListener('hashchange', onHash);
-    return () => removeEventListener('hashchange', onHash);
+    return () => {
+      removeEventListener('hashchange', onHash);
+      removeEventListener('focusin', onIn);
+      removeEventListener('focusout', onOut);
+    };
   }, []);
 
   const exercises = useMemo(() => {
@@ -48,8 +58,10 @@ export function App() {
   const go = (t: Tab) => {
     history.replaceState(null, '', `#${t}`);
     setTab(t);
-    scrollTo(0, 0);
   };
+  useEffect(() => {
+    scrollTo(0, 0);
+  }, [tab]);
 
   return (
     <SettingsContext.Provider value={settings}>
@@ -64,8 +76,9 @@ export function App() {
         <RestTimerBar />
         <nav className="tabs">
           {TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)}>
-              {t.label}
+            <button key={t.id} className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+              <Icon name={t.icon} size={22} />
+              <span>{t.label}</span>
             </button>
           ))}
         </nav>

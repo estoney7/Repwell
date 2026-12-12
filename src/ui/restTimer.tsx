@@ -12,6 +12,8 @@ export function RestTimerBar() {
     if (!t) return;
     const id = setInterval(() => {
       checkDone(timerSound);
+      // Tidy away a finished timer after 30 seconds.
+      if (t.endAt < Date.now() - 30_000) stopRest();
       tick((x) => x + 1);
     }, 250);
     return () => clearInterval(id);

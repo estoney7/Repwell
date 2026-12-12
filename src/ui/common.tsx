@@ -12,12 +12,27 @@ export function exerciseName(byId: Map<string, Exercise>, id: string) {
   return byId.get(id)?.name ?? 'Unknown exercise';
 }
 
+let sheetDepth = 0;
+
 export function Sheet({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
+  // Lock the page behind the sheet. iPhone Safari ignores overflow:hidden on body,
+  // so pin the body in place and put the scroll position back afterwards.
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const y = window.scrollY;
+    const b = document.body.style;
+    const prev = { position: b.position, top: b.top, width: b.width };
+    sheetDepth++;
+    if (sheetDepth === 1) {
+      b.position = 'fixed';
+      b.top = `-${y}px`;
+      b.width = '100%';
+    }
     return () => {
-      document.body.style.overflow = prev;
+      sheetDepth--;
+      if (sheetDepth === 0) {
+        Object.assign(b, prev);
+        window.scrollTo(0, y);
+      }
     };
   }, []);
   return (
@@ -79,7 +94,8 @@ export function NumberBox({
       placeholder={placeholder}
       onFocus={(e) => {
         focused.current = true;
-        e.currentTarget.select();
+        const el = e.currentTarget;
+        requestAnimationFrame(() => el.setSelectionRange(0, el.value.length));
       }}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
@@ -93,7 +109,9 @@ export function NumberBox({
   );
 }
 
-export function Icon({ name, size = 20 }: { name: 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back'; size?: number }) {
+export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear';
+
+export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const p: Record<string, ReactNode> = {
     check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
     plus: <path d="M12 5v14M5 12h14" />,
@@ -105,7 +123,12 @@ export function Icon({ name, size = 20 }: { name: 'check' | 'plus' | 'link' | 'm
     timer: <path d="M12 8v5l3 2M9 2h6M12 22a8 8 0 1 0 0-16 8 8 0 0 0 0 16z" />,
     trophy: <path d="M8 4h8v6a4 4 0 0 1-8 0V4zM8 6H4v2a4 4 0 0 0 4 4M16 6h4v2a4 4 0 0 1-4 4M12 14v4M8 21h8" />,
     search: <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" />,
-    back: <path d="M15 5l-7 7 7 7" />
+    back: <path d="M15 5l-7 7 7 7" />,
+    dumbbell: <path d="M6 8v8M3 10v4M18 8v8M21 10v4M6 12h12" />,
+    history: <path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 8v4l3 2" />,
+    list: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
+    book: <path d="M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2V5zM4 19a2 2 0 0 1 2-2h14" />,
+    gear: <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
   };
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -121,6 +144,12 @@ export function useNow(intervalMs = 1000) {
     return () => clearInterval(t);
   }, [intervalMs]);
   return now;
+}
+
+/** "1 set", "2 sets", "1.5 sets". */
+export function plural(n: number, word: string, many = word + 's') {
+  const t = Number.isInteger(n) ? String(n) : n.toFixed(1);
+  return `${t} ${n === 1 ? word : many}`;
 }
 
 export function fmtDate(iso: string, opts: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' }) {
