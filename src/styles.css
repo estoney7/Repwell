@@ -11,7 +11,8 @@
   --danger: #ef6b6b;
   --ss: #7aa7ff;
   --radius: 12px;
-  --tabs-h: 58px;
+  --tabs-h: 54px;
+  --tabs-pad: clamp(4px, calc(env(safe-area-inset-bottom) - 12px), 22px);
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
   font-size: 16px;
@@ -42,7 +43,7 @@ p { margin: 8px 0; line-height: 1.4; }
 .app {
   max-width: 640px;
   margin: 0 auto;
-  padding: calc(env(safe-area-inset-top) + 12px) 14px calc(var(--tabs-h) + env(safe-area-inset-bottom) + 96px);
+  padding: calc(env(safe-area-inset-top) + 12px) 14px calc(var(--tabs-h) + var(--tabs-pad) + 96px);
 }
 .screen-head { display: flex; align-items: center; gap: 12px; justify-content: space-between; margin: 6px 0 12px; }
 .screen-head h1 { cursor: text; }
@@ -163,14 +164,16 @@ details summary { padding: 12px 0; cursor: pointer; }
 .tabs {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: flex;
   background: rgba(17, 20, 24, 0.96); border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  /* Native iOS tab bars let the home indicator overlap their bottom edge, so use
+     less than the full inset, and cap it in case iOS reports an oversized value. */
+  padding-bottom: var(--tabs-pad); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
 }
-.tabs button { flex: 1; min-width: 0; height: var(--tabs-h); background: none; border: 0; color: var(--muted); font-size: 0.68rem; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.tabs button { flex: 1; min-width: 0; height: var(--tabs-h); padding-top: 4px; background: none; border: 0; color: var(--muted); font-size: 0.68rem; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
 .tabs button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabs button.on { color: var(--accent); }
 
 .rest-bar {
-  position: fixed; left: 8px; right: 8px; z-index: 30; bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom) + 8px);
+  position: fixed; left: 8px; right: 8px; z-index: 30; bottom: calc(var(--tabs-h) + var(--tabs-pad) + 8px);
   max-width: 624px; margin: 0 auto; display: flex; align-items: center; gap: 6px; padding: 8px;
   background: var(--card2); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
 }
@@ -210,3 +213,4 @@ a.btn { text-decoration: none; color: inherit; }
 body.typing .tabs { display: none; }
 body.typing .rest-bar { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .app-loading { min-height: 60vh; }
+.diag { white-space: pre-wrap; background: var(--card2); padding: 8px; border-radius: 8px; font-size: 0.75rem; }

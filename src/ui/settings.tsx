@@ -62,6 +62,7 @@ export function SettingsScreen() {
 
       <h3>About</h3>
       <div className="card">
+        <ScreenCheck />
         <p className="small">Repwell version {__APP_VERSION__}. Your data is stored only on this device, in this browser. Save backup files regularly.</p>
         <p className="small muted">
           Exercise descriptions and photos come from the Free Exercise DB (github.com/yuhonas/free-exercise-db), released into the public domain. Estimated 1RM uses the Epley formula.
@@ -225,5 +226,34 @@ function OneRmCalc({ onClose }: { onClose: () => void }) {
       )}
       <p className="muted small">Epley formula: weight x (1 + reps / 30). Less reliable above about 12 reps.</p>
     </Sheet>
+  );
+}
+
+/** Measurements to send when the layout looks wrong on a particular phone. */
+function ScreenCheck() {
+  const [info, setInfo] = useState<string | null>(null);
+  const measure = () => {
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    document.body.appendChild(probe);
+    const cs = getComputedStyle(probe);
+    const tabs = document.querySelector('.tabs')?.getBoundingClientRect();
+    const lines = [
+      `standalone: ${matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true}`,
+      `screen: ${screen.width} x ${screen.height}`,
+      `window: ${innerWidth} x ${innerHeight}`,
+      `visual viewport: ${Math.round(visualViewport?.width ?? 0)} x ${Math.round(visualViewport?.height ?? 0)}, top ${Math.round(visualViewport?.offsetTop ?? 0)}`,
+      `safe area top ${cs.paddingTop}, bottom ${cs.paddingBottom}`,
+      `tab bar: top ${Math.round(tabs?.top ?? 0)}, bottom ${Math.round(tabs?.bottom ?? 0)}, height ${Math.round(tabs?.height ?? 0)}`,
+      `browser: ${navigator.userAgent.replace(/^.*?OS ([\d_]+).*$/, 'iOS $1')}`
+    ];
+    probe.remove();
+    setInfo(lines.join('\n'));
+  };
+  return (
+    <>
+      <button className="link small" onClick={measure}>Screen check</button>
+      {info && <pre className="diag small">{info}</pre>}
+    </>
   );
 }
