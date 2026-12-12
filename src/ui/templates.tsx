@@ -7,6 +7,7 @@ import { toggleSupersetWithNext } from '../lib/workouts';
 import type { Template } from '../lib/types';
 import { exerciseName, Icon, NumberBox, Sheet, useExercises, useSettings } from './common';
 import { ExercisePicker } from './exercisePicker';
+import { ScheduleEditor } from './schedule';
 
 export function TemplatesScreen() {
   const templates = (useLiveQuery(() => db.templates.orderBy('name').toArray(), []) ?? []).sort(
@@ -26,6 +27,9 @@ export function TemplatesScreen() {
           <Icon name="plus" size={16} /> New
         </button>
       </header>
+      <h3>Schedule</h3>
+      <ScheduleEditor programs={[...new Set(shown.map((t) => t.program).filter(Boolean))] as string[]} />
+      <h3>Templates</h3>
       {shown.length === 0 && <p className="muted">A template is a saved list of exercises and sets you can start in one tap.</p>}
       <ul className="list">
         {shown.map((t) => (

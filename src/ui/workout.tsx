@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSettings } from '../lib/db';
 import { nowIso } from '../lib/ids';
 import { formatClock, formatDuration, formatWeight, fromDisplay, prsInWorkout, toDisplay, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
-import { startRest, unlockAudio } from '../lib/timer';
+import { startRest, stopRest, unlockAudio } from '../lib/timer';
 import type { LoggedSet, SetType, Template, Workout, WorkoutEntry } from '../lib/types';
 import {
   activeWorkout,
@@ -23,6 +23,8 @@ import { exerciseName, fmtDate, Icon, NumberBox, Sheet, useExercises, useNow, us
 import { ExercisePicker } from './exercisePicker';
 import { ExerciseDetail } from './exercises';
 import { GymSelect } from './gyms';
+import { PlanStrip, useSchedule } from './schedule';
+import { SendToHealthButton } from './health';
 
 const RPE_OPTIONS = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 const SET_TYPES: SetType[] = ['normal', 'warmup', 'drop', 'failure'];
@@ -85,14 +87,17 @@ function StartScreen({ onStart }: { onStart: (w: Workout) => void }) {
   const start = async (t?: Template) => onStart(await startWorkout(t));
   const active = templates.filter((t) => !t.archived).sort((a, b) => (a.program ?? '~').localeCompare(b.program ?? '~') || (a.programOrder ?? 0) - (b.programOrder ?? 0) || a.name.localeCompare(b.name));
   const programs = [...new Set(active.map((t) => t.program).filter(Boolean))] as string[];
-  const nextUp = programs.map((p) => ({ p, t: nextInProgram(active, finished, p) })).filter((x) => x.t);
+  const schedule = useSchedule();
+  const scheduled = schedule.mode !== 'off' ? schedule.program : null;
+  const nextUp = programs.filter((p) => p !== scheduled).map((p) => ({ p, t: nextInProgram(active, finished, p) })).filter((x) => x.t);
   return (
     <section>
       <header className="screen-head">
         <h1>Workout</h1>
       </header>
+      <PlanStrip onStart={start} />
       <GymSelect />
-      <button className="btn primary block big" onClick={() => start()}>
+      <button className={`btn block big ${scheduled ? '' : 'primary'}`} onClick={() => start()}>
         Start empty workout
       </button>
       {last && (
@@ -310,11 +315,13 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
           onFinish={async (drop) => {
             await saving.current;
             const done = await finishWorkout(w, drop);
+            stopRest();
             onEnd(done);
           }}
           onDiscard={async () => {
             await saving.current;
             await discardWorkout(w.id);
+            stopRest();
             onEnd(null);
           }}
         />
@@ -524,6 +531,7 @@ function Summary({ w, onDone }: { w: Workout; onDone: () => void }) {
         </div>
       )}
       {saved && <p className="muted">Template saved.</p>}
+      <SendToHealthButton w={w} />
       <BackupNudge />
       <button className="btn primary block big" onClick={onDone}>
         Done

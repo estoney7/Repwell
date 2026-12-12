@@ -1,0 +1,75 @@
+import type { Schedule, Template, Workout } from './types';
+import { nextInProgram } from './workouts';
+
+export interface PlanDay {
+  date: Date;
+  kind: 'train' | 'rest' | 'done';
+  template?: Template;
+  workout?: Workout;
+}
+
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const sameDay = (a: Date, b: Date) => startOfDay(a).getTime() === startOfDay(b).getTime();
+
+function programList(templates: Template[], program: string) {
+  return templates.filter((t) => t.program === program && !t.archived).sort((a, b) => (a.programOrder ?? 0) - (b.programOrder ?? 0));
+}
+
+/**
+ * Plans the next `days` days from today. Interval mode follows the program's own
+ * advice: if a day is missed, just pick up where you left off, so the plan always
+ * counts from the last workout actually done rather than from a fixed calendar.
+ */
+export function planDays(schedule: Schedule, templates: Template[], workouts: Workout[], today = new Date(), days = 7): PlanDay[] {
+  if (schedule.mode === 'off' || !schedule.program) return [];
+  const list = programList(templates, schedule.program);
+  if (!list.length) return [];
+  const done = workouts
+    .filter((w) => w.endedAt && w.templateId && list.some((t) => t.id === w.templateId))
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const last = done[done.length - 1];
+  const t0 = startOfDay(today);
+  const out: PlanDay[] = [];
+
+  let next = nextInProgram(templates, workouts, schedule.program)!;
+  let idx = list.findIndex((t) => t.id === next.id);
+  const advance = () => {
+    idx = (idx + 1) % list.length;
+    next = list[idx];
+  };
+
+  const doneToday = last && sameDay(new Date(last.startedAt), t0) ? last : undefined;
+  let nextTrain: Date;
+  if (schedule.mode === 'interval') {
+    const gap = Math.max(1, Math.round(schedule.intervalDays));
+    nextTrain = last ? addDays(startOfDay(new Date(last.startedAt)), gap) : t0;
+    if (nextTrain < t0) nextTrain = t0;
+    for (let i = 0; i < days; i++) {
+      const d = addDays(t0, i);
+      if (i === 0 && doneToday) {
+        out.push({ date: d, kind: 'done', workout: doneToday, template: list.find((t) => t.id === doneToday.templateId) });
+        continue;
+      }
+      if (d.getTime() === nextTrain.getTime()) {
+        out.push({ date: d, kind: 'train', template: next });
+        advance();
+        nextTrain = addDays(d, gap);
+      } else out.push({ date: d, kind: 'rest' });
+    }
+  } else {
+    const wd = new Set(schedule.weekdays);
+    for (let i = 0; i < days; i++) {
+      const d = addDays(t0, i);
+      if (i === 0 && doneToday) {
+        out.push({ date: d, kind: 'done', workout: doneToday, template: list.find((t) => t.id === doneToday.templateId) });
+        continue;
+      }
+      if (wd.has(d.getDay())) {
+        out.push({ date: d, kind: 'train', template: next });
+        advance();
+      } else out.push({ date: d, kind: 'rest' });
+    }
+  }
+  return out;
+}

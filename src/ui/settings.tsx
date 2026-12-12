@@ -5,6 +5,7 @@ import { backupFileName, buildBackup, parseBackup, restoreBackup, workoutsToCsv,
 import { epley1RM, formatClock, formatWeight, platesPerSide } from '../lib/calc';
 import type { Unit } from '../lib/types';
 import { ImportWizard } from './importer';
+import { HealthSection } from './health';
 import { GymsSection, platesInUnit, useActiveGym } from './gyms';
 import { exerciseName, fmtDate, fmtTime, NumberBox, Sheet, shareOrDownload, useExercises, useSettings } from './common';
 
@@ -46,6 +47,8 @@ export function SettingsScreen() {
       </div>
 
       <GymsSection />
+
+      <HealthSection />
 
       <BackupSection />
 

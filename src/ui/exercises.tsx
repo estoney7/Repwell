@@ -99,7 +99,7 @@ function Pictures({ images, name }: { images: string[]; name: string }) {
   return <img className="ex-img" src={imageUrl(images[i])} alt={`${name}, position ${i + 1}`} loading="lazy" />;
 }
 
-function TrendChart({ points, unit }: { points: { t: number; v: number }[]; unit: string }) {
+export function TrendChart({ points, unit, label = 'Best estimated 1RM per session' }: { points: { t: number; v: number }[]; unit: string; label?: string }) {
   if (points.length < 2) return null;
   const W = 320, H = 120, P = 8;
   const xs = points.map((p) => p.t), ys = points.map((p) => p.v);
@@ -109,14 +109,14 @@ function TrendChart({ points, unit }: { points: { t: number; v: number }[]; unit
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join(' ');
   return (
     <figure className="chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Estimated 1RM trend, ${points.length} sessions`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}, ${points.length} sessions`}>
         <path d={d} fill="none" stroke="var(--accent)" strokeWidth={2} />
         {points.map((p) => (
           <circle key={p.t} cx={sx(p.t)} cy={sy(p.v)} r={3} fill="var(--accent)" />
         ))}
       </svg>
       <figcaption className="muted small">
-        Best estimated 1RM per session, {Math.round(y0)} to {Math.round(y1)} {unit}
+        {label}, {Math.round(y0)} to {Math.round(y1)} {unit}
       </figcaption>
     </figure>
   );

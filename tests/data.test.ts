@@ -98,3 +98,26 @@ describe('backup', () => {
     expect(() => parseBackup('{"format":"repwell-backup","version":1,"data":{"workouts":[{"name":"x"}]}}')).toThrow(BackupError);
   });
 });
+
+import { planDays } from '../src/lib/schedule';
+describe('schedule', () => {
+  const t = (id: string, order: number) => tpl({ id, name: id, program: 'P', programOrder: order });
+  const ts = [t('d1', 1), t('d2', 2), t('d3', 3)];
+  const done = (id: string, y: number, m: number, d: number) => ({ id: id + d, templateId: id, startedAt: new Date(y, m, d, 18).toISOString(), endedAt: 'x', entries: [] }) as unknown as Workout;
+  const today = new Date(2026, 11, 12, 9);
+
+  it('every other day from the last workout, rolling forward after a missed day', () => {
+    // Last trained 3 days ago, so today is a training day with the next workout.
+    const p = planDays({ mode: 'interval', program: 'P', intervalDays: 2, weekdays: [] }, ts, [done('d1', 2026, 11, 9)], today, 5);
+    expect(p.map((x) => x.kind + (x.template?.id ?? ''))).toEqual(['traind2', 'rest', 'traind3', 'rest', 'traind1']);
+  });
+  it('shows a rest day after training yesterday', () => {
+    const p = planDays({ mode: 'interval', program: 'P', intervalDays: 2, weekdays: [] }, ts, [done('d1', 2026, 11, 11)], today, 2);
+    expect(p.map((x) => x.kind)).toEqual(['rest', 'train']);
+  });
+  it('marks today done and follows set weekdays', () => {
+    const p = planDays({ mode: 'weekdays', program: 'P', intervalDays: 2, weekdays: [1, 3] }, ts, [done('d2', 2026, 11, 12)], today, 5);
+    // Sat 12 done, Sun rest, Mon 14 train d3, Tue rest, Wed 16 train d1
+    expect(p.map((x) => x.kind + (x.template?.id ?? ''))).toEqual(['doned2', 'rest', 'traind3', 'rest', 'traind1']);
+  });
+});

@@ -98,6 +98,17 @@ export interface GymProfile {
   updatedAt: string;
 }
 
+export interface Schedule {
+  /** off: no schedule. interval: train every N days (rolls forward if a day is missed). weekdays: fixed days. */
+  mode: 'off' | 'interval' | 'weekdays';
+  program: string | null;
+  intervalDays: number;
+  /** 0 = Sunday ... 6 = Saturday */
+  weekdays: number[];
+}
+
+export const DEFAULT_SCHEDULE: Schedule = { mode: 'off', program: null, intervalDays: 2, weekdays: [1, 3, 5] };
+
 export interface Settings {
   id: 'settings';
   unit: Unit;
@@ -108,6 +119,9 @@ export interface Settings {
   keepAwake: boolean;
   lastBackupAt: string | null;
   activeGymId: string | null;
+  schedule?: Schedule;
+  /** Name of the iPhone Shortcut that logs workouts to Apple Health; null hides the button. */
+  healthShortcut?: string | null;
   updatedAt: string;
 }
 
