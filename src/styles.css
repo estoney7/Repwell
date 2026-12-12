@@ -214,3 +214,14 @@ body.typing .tabs { display: none; }
 body.typing .rest-bar { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .app-loading { min-height: 60vh; }
 .diag { white-space: pre-wrap; background: var(--card2); padding: 8px; border-radius: 8px; font-size: 0.75rem; }
+
+/* Solid band behind the status bar and Dynamic Island so scrolled content does not show through. */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: env(safe-area-inset-top);
+  background: var(--bg);
+  z-index: 40;
+  pointer-events: none;
+}
