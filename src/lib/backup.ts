@@ -1,5 +1,5 @@
 import { db, getSettings } from './db';
-import type { Exercise, LoggedSet, Settings, Template, Workout, WorkoutEntry } from './types';
+import type { Exercise, GymProfile, LoggedSet, Settings, Template, Workout, WorkoutEntry } from './types';
 import { DEFAULT_SETTINGS } from './types';
 import { nowIso } from './ids';
 
@@ -10,6 +10,8 @@ export interface BackupData {
   customExercises: Exercise[];
   templates: Template[];
   workouts: Workout[];
+  /** Added in app 2.1; optional so older backup files still load. */
+  gyms: GymProfile[];
   settings: Settings;
 }
 
@@ -18,15 +20,16 @@ export interface BackupFile {
   version: number;
   exportedAt: string;
   appVersion: string;
-  counts: { customExercises: number; templates: number; workouts: number };
+  counts: { customExercises: number; templates: number; workouts: number; gyms?: number };
   data: BackupData;
 }
 
 export async function buildBackup(): Promise<BackupFile> {
-  const [customExercises, templates, workouts, settings] = await Promise.all([
+  const [customExercises, templates, workouts, gyms, settings] = await Promise.all([
     db.customExercises.toArray(),
     db.templates.toArray(),
     db.workouts.toArray(),
+    db.gyms.toArray(),
     getSettings()
   ]);
   return {
@@ -34,8 +37,8 @@ export async function buildBackup(): Promise<BackupFile> {
     version: BACKUP_VERSION,
     exportedAt: nowIso(),
     appVersion: __APP_VERSION__,
-    counts: { customExercises: customExercises.length, templates: templates.length, workouts: workouts.length },
-    data: { customExercises, templates, workouts, settings }
+    counts: { customExercises: customExercises.length, templates: templates.length, workouts: workouts.length, gyms: gyms.length },
+    data: { customExercises, templates, workouts, gyms, settings }
   };
 }
 
@@ -79,6 +82,7 @@ function cleanWorkout(w: any): Workout {
     id: w.id,
     name: str(w.name, 'Workout'),
     templateId: typeof w.templateId === 'string' ? w.templateId : null,
+    gymId: typeof w.gymId === 'string' ? w.gymId : null,
     startedAt: w.startedAt,
     endedAt: typeof w.endedAt === 'string' ? w.endedAt : null,
     notes: str(w.notes),
@@ -132,6 +136,20 @@ function cleanExercise(e: any): Exercise {
   };
 }
 
+function cleanGym(g: any): GymProfile {
+  if (!g || typeof g.id !== 'string') throw new BackupError('A gym profile is missing its id.');
+  return {
+    id: g.id,
+    name: str(g.name, 'Gym'),
+    equipment: arr<string>(g.equipment).filter((x) => typeof x === 'string'),
+    barKg: num(g.barKg) ?? 20,
+    platesKg: arr<number>(g.platesKg).filter((x) => typeof x === 'number' && x > 0),
+    notes: str(g.notes),
+    createdAt: str(g.createdAt, nowIso()),
+    updatedAt: str(g.updatedAt, nowIso())
+  };
+}
+
 /** Parse and validate a backup file's text. Throws BackupError with a plain message. */
 export function parseBackup(text: string): BackupFile {
   let raw: any;
@@ -148,6 +166,7 @@ export function parseBackup(text: string): BackupFile {
     customExercises: arr(d.customExercises).map(cleanExercise),
     templates: arr(d.templates).map(cleanTemplate),
     workouts: arr(d.workouts).map(cleanWorkout),
+    gyms: arr(d.gyms).map(cleanGym),
     settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}), id: 'settings' }
   };
   return {
@@ -155,7 +174,7 @@ export function parseBackup(text: string): BackupFile {
     version: raw.version,
     exportedAt: str(raw.exportedAt),
     appVersion: str(raw.appVersion),
-    counts: { customExercises: data.customExercises.length, templates: data.templates.length, workouts: data.workouts.length },
+    counts: { customExercises: data.customExercises.length, templates: data.templates.length, workouts: data.workouts.length, gyms: data.gyms.length },
     data
   };
 }
@@ -173,15 +192,16 @@ export interface ImportResult {
 export async function restoreBackup(file: BackupFile, mode: 'merge' | 'replace'): Promise<ImportResult> {
   await takeSnapshot(`Before ${mode === 'replace' ? 'replacing with' : 'merging'} backup from ${file.exportedAt.slice(0, 10)}`);
   const result: ImportResult = { added: 0, updated: 0, unchanged: 0 };
-  await db.transaction('rw', [db.customExercises, db.templates, db.workouts, db.settings], async () => {
+  await db.transaction('rw', [db.customExercises, db.templates, db.workouts, db.gyms, db.settings], async () => {
     if (mode === 'replace') {
-      await Promise.all([db.customExercises.clear(), db.templates.clear(), db.workouts.clear()]);
+      await Promise.all([db.customExercises.clear(), db.templates.clear(), db.workouts.clear(), db.gyms.clear()]);
       await db.settings.put(file.data.settings);
     }
     const tables = [
       [db.customExercises, file.data.customExercises],
       [db.templates, file.data.templates],
-      [db.workouts, file.data.workouts]
+      [db.workouts, file.data.workouts],
+      [db.gyms, file.data.gyms]
     ] as const;
     for (const [table, rows] of tables) {
       for (const row of rows as any[]) {

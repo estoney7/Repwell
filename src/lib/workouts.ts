@@ -82,6 +82,7 @@ export async function startWorkout(template?: Template): Promise<Workout> {
     id: newId(),
     name: template?.name ?? defaultWorkoutName(),
     templateId: template?.id ?? null,
+    gymId: settings.activeGymId,
     startedAt: nowIso(),
     endedAt: null,
     notes: '',

@@ -22,8 +22,20 @@ ChatGPT built Repwell code, which could not be recovered.
 - PRs (compared with earlier workouts only, never the first session of an exercise):
   heaviest weight, best estimated 1RM, best single set volume (weight x reps), and most
   reps at a given weight.
+- Muscle volume: each working set counts 1 set for every primary muscle of the exercise and
+  0.5 set for every secondary muscle, per Monday to Sunday week. Compared with the average of
+  the previous 4 weeks.
 - Supersets: exercises sharing a `supersetId` run back to back; the rest timer starts only
   after the last exercise in the group.
+
+## Importing from other apps
+
+Settings, Import from another app: CSV, TSV, flat JSON, or a ZIP holding one. Columns are
+guessed from common names (Strong and Hevy style) and confirmed by the user, exercise names
+are matched to the library (or created as custom), ids are derived from the file name and
+workout so a second import of the same file is caught as a duplicate, and a restore point
+is saved first. Exact Caliber, Strong and Hevy headers have not been verified against real
+exports yet.
 
 ## Exercise library
 

@@ -77,10 +77,24 @@ export interface Workout {
   id: string;
   name: string;
   templateId: string | null;
+  gymId?: string | null;
   startedAt: string;
   endedAt: string | null;
   notes: string;
   entries: WorkoutEntry[];
+  updatedAt: string;
+}
+
+export interface GymProfile {
+  id: string;
+  name: string;
+  /** Equipment types available, using the library's equipment names. Empty means everything. */
+  equipment: string[];
+  barKg: number;
+  /** Plate sizes available, in kg, one entry per size (stored in kg like all weights). */
+  platesKg: number[];
+  notes: string;
+  createdAt: string;
   updatedAt: string;
 }
 
@@ -93,6 +107,7 @@ export interface Settings {
   timerSound: boolean;
   keepAwake: boolean;
   lastBackupAt: string | null;
+  activeGymId: string | null;
   updatedAt: string;
 }
 
@@ -104,5 +119,6 @@ export const DEFAULT_SETTINGS: Settings = {
   timerSound: true,
   keepAwake: true,
   lastBackupAt: null,
+  activeGymId: null,
   updatedAt: new Date(0).toISOString()
 };

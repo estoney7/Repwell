@@ -57,3 +57,16 @@ describe('volume and plates', () => {
   it('loads 225 lb as two 45s per side', () => expect(platesPerSide(225, 45, [45, 35, 25, 10, 5, 2.5]).plates).toEqual([45, 45]));
   it('reports a remainder that cannot be loaded', () => expect(platesPerSide(46, 45, [45, 2.5]).remainder).toBe(1));
 });
+
+import { muscleSets, weekStart } from '../src/lib/calc';
+describe('muscle volume', () => {
+  it('counts primary as 1 and secondary as 0.5 per working set', () => {
+    const w = workout('m', 5, [set('1', 100, 5), set('2', 100, 5), set('3', 50, 10, { type: 'warmup' })]);
+    const m = muscleSets([w], () => ({ primaryMuscles: ['chest'], secondaryMuscles: ['triceps', 'shoulders'] }), new Date('2026-01-01'), new Date('2026-02-01'));
+    expect(Object.fromEntries(m)).toEqual({ chest: 2, triceps: 1, shoulders: 1 });
+  });
+  it('starts weeks on Monday', () => {
+    expect(weekStart(new Date(2026, 11, 13)).getDay()).toBe(1); // Sunday 13 Dec 2026 -> Monday 7 Dec
+    expect(weekStart(new Date(2026, 11, 13)).getDate()).toBe(7);
+  });
+});

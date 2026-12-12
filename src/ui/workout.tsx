@@ -22,6 +22,7 @@ import {
 import { exerciseName, fmtDate, Icon, NumberBox, Sheet, useExercises, useNow, useSettings } from './common';
 import { ExercisePicker } from './exercisePicker';
 import { ExerciseDetail } from './exercises';
+import { GymSelect } from './gyms';
 
 const RPE_OPTIONS = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 const SET_TYPES: SetType[] = ['normal', 'warmup', 'drop', 'failure'];
@@ -90,6 +91,7 @@ function StartScreen({ onStart }: { onStart: (w: Workout) => void }) {
       <header className="screen-head">
         <h1>Workout</h1>
       </header>
+      <GymSelect />
       <button className="btn primary block big" onClick={() => start()}>
         Start empty workout
       </button>

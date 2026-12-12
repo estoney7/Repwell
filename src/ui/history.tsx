@@ -5,6 +5,7 @@ import { formatDuration, formatWeight, fromDisplay, prsInWorkout, toDisplay, wor
 import { nowIso } from '../lib/ids';
 import { templateFromWorkout } from '../lib/workouts';
 import type { Workout } from '../lib/types';
+import { MuscleVolume } from './volume';
 import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, Sheet, useExercises, useSettings } from './common';
 
 export function HistoryScreen() {
@@ -12,6 +13,7 @@ export function HistoryScreen() {
   const { byId } = useExercises();
   const { unit } = useSettings();
   const [open, setOpen] = useState<string | null>(null);
+  const [view, setView] = useState<'workouts' | 'muscles'>('workouts');
   if (!workouts) return null;
   const openW = workouts.find((w) => w.id === open);
   let lastMonth = '';
@@ -20,6 +22,11 @@ export function HistoryScreen() {
       <header className="screen-head">
         <h1>History</h1>
       </header>
+      <div className="seg">
+        <button className={view === 'workouts' ? 'on' : ''} onClick={() => setView('workouts')}>Workouts</button>
+        <button className={view === 'muscles' ? 'on' : ''} onClick={() => setView('muscles')}>Muscle volume</button>
+      </div>
+      {view === 'muscles' ? <MuscleVolume workouts={workouts} /> : <>
       {workouts.length === 0 && <p className="muted">Finished workouts show up here.</p>}
       <ul className="list">
         {workouts.map((w) => {
@@ -43,6 +50,7 @@ export function HistoryScreen() {
           );
         })}
       </ul>
+      </>}
       {openW && <WorkoutDetail w={openW} all={workouts} onClose={() => setOpen(null)} />}
     </section>
   );

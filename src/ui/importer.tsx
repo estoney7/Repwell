@@ -1,0 +1,265 @@
+import { useMemo, useRef, useState } from 'react';
+import { db } from '../lib/db';
+import { takeSnapshot } from '../lib/backup';
+import { newId, nowIso } from '../lib/ids';
+import { formatWeight } from '../lib/calc';
+import {
+  buildWorkouts,
+  distinctExerciseNames,
+  FIELD_LABELS,
+  findDuplicates,
+  guessMapping,
+  matchExercise,
+  readImportFile,
+  type DateOrder,
+  type Field,
+  type Mapping,
+  type Table
+} from '../lib/importer';
+import type { Unit, Workout } from '../lib/types';
+import { fmtDate, Sheet, useExercises, useSettings } from './common';
+import { ExercisePicker } from './exercisePicker';
+
+type Step = 'pick' | 'map' | 'exercises' | 'review' | 'done';
+const NEW = '__new__';
+const SKIP = '__skip__';
+
+export function ImportWizard({ onClose }: { onClose: () => void }) {
+  const { all, byId } = useExercises();
+  const settings = useSettings();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [step, setStep] = useState<Step>('pick');
+  const [err, setErr] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [table, setTable] = useState<Table | null>(null);
+  const [mapping, setMapping] = useState<Mapping>({});
+  const [unit, setUnit] = useState<Unit>(settings.unit);
+  const [dateOrder, setDateOrder] = useState<DateOrder>('auto');
+  const [choices, setChoices] = useState<Map<string, string>>(new Map());
+  const [picking, setPicking] = useState<string | null>(null);
+  const [result, setResult] = useState<{ workouts: Workout[]; skippedRows: number; problems: string[]; dupes: Set<string> } | null>(null);
+  const [includeDupes, setIncludeDupes] = useState(false);
+  const [summary, setSummary] = useState('');
+
+  const pick = async (f?: File) => {
+    setErr('');
+    if (!f) return;
+    try {
+      const r = await readImportFile(f);
+      if (r.isRepwellBackup) {
+        setErr('This is a Repwell backup file. Use "Restore or import a file" under Backup instead.');
+        return;
+      }
+      if (!r.table.headers.length || !r.table.rows.length) {
+        setErr('That file has no rows to import.');
+        return;
+      }
+      setFileName(r.innerName);
+      setTable(r.table);
+      const g = guessMapping(r.table.headers);
+      setMapping(g);
+      if (g.weightKg != null && g.weight == null) setUnit('kg');
+      if (g.weightLb != null && g.weight == null) setUnit('lb');
+      setStep('map');
+    } catch (e) {
+      setErr((e as Error).message || 'Could not read that file.');
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const names = useMemo(() => (table ? distinctExerciseNames(table, mapping) : []), [table, mapping]);
+
+  const goExercises = () => {
+    const next = new Map<string, string>();
+    for (const n of names) next.set(n, choices.get(n) ?? matchExercise(n, all)?.id ?? NEW);
+    setChoices(next);
+    setStep('exercises');
+  };
+
+  const goReview = async () => {
+    // Exercises marked "new" get a placeholder id now; real custom exercises are created on import.
+    const exerciseMap = new Map<string, string>();
+    for (const [n, c] of choices) if (c !== SKIP) exerciseMap.set(n, c === NEW ? `new:${n}` : c);
+    const r = buildWorkouts(table!, { mapping, unit, dateOrder, exerciseMap, sourceLabel: fileName });
+    const existing = await db.workouts.toArray();
+    setResult({ ...r, dupes: findDuplicates(r.workouts, existing) });
+    setStep('review');
+  };
+
+  const doImport = async () => {
+    if (!result) return;
+    await takeSnapshot(`Before importing ${fileName}`);
+    const created = new Map<string, string>();
+    for (const [n, c] of choices) if (c === NEW) created.set(`new:${n}`, newId());
+    const toAdd = result.workouts
+      .filter((w) => includeDupes || !result.dupes.has(w.id))
+      .map((w) => ({ ...w, entries: w.entries.map((e) => ({ ...e, exerciseId: created.get(e.exerciseId) ?? e.exerciseId })) }));
+    const usedNew = new Set(toAdd.flatMap((w) => w.entries.map((e) => e.exerciseId)));
+    const customs = [...choices]
+      .filter(([, c]) => c === NEW)
+      .map(([n]) => ({ n, id: created.get(`new:${n}`)! }))
+      .filter((x) => usedNew.has(x.id));
+    await db.transaction('rw', [db.workouts, db.customExercises], async () => {
+      for (const { n, id } of customs)
+        await db.customExercises.put({
+          id, name: n, category: 'strength', equipment: 'other', primaryMuscles: [], secondaryMuscles: [], instructions: [], images: [], source: 'custom',
+          notes: `Created when importing ${fileName}. Set its muscles so it counts in muscle volume.`, createdAt: nowIso(), updatedAt: nowIso()
+        });
+      await db.workouts.bulkPut(toAdd);
+    });
+    setSummary(`Imported ${toAdd.length} workouts${customs.length ? ` and created ${customs.length} custom exercises` : ''}. A restore point was saved first.`);
+    setStep('done');
+  };
+
+  const setField = (f: Field, v: string) => setMapping((m) => ({ ...m, [f]: v === '' ? undefined : Number(v) }));
+  const preview = table?.rows.slice(0, 3) ?? [];
+  const cell = (r: string[], f: Field) => (mapping[f] == null ? '' : r[mapping[f]!] ?? '');
+  const canContinue = mapping.date != null && mapping.exercise != null && (mapping.reps != null || mapping.weight != null || mapping.weightKg != null || mapping.weightLb != null);
+
+  return (
+    <Sheet title="Import from another app" onClose={onClose}>
+      {step === 'pick' && (
+        <>
+          <p>Bring in workout history exported from another app. CSV, TSV, flat JSON, or a ZIP holding one of those all work.</p>
+          <p className="muted small">You will check which column is which before anything is saved. A restore point is saved first, and importing the same file twice does not duplicate workouts.</p>
+          <button className="btn primary block" onClick={() => fileRef.current?.click()}>Choose file</button>
+          <input ref={fileRef} type="file" hidden accept=".csv,.tsv,.txt,.json,.zip,text/csv,application/json,application/zip" onChange={(e) => pick(e.target.files?.[0])} />
+          {err && <p className="warn small">{err}</p>}
+        </>
+      )}
+
+      {step === 'map' && table && (
+        <>
+          <p className="small">{fileName}: {table.rows.length} rows, {table.headers.length} columns. Check each match below; the guesses come from the column names.</p>
+          {(Object.keys(FIELD_LABELS) as Field[]).map((f) => (
+            <label key={f} className="inline">
+              <span>{FIELD_LABELS[f]}{f === 'date' || f === 'exercise' ? ' *' : ''}</span>
+              <select value={mapping[f] ?? ''} onChange={(e) => setField(f, e.target.value)}>
+                <option value="">Not in file</option>
+                {table.headers.map((h, i) => (
+                  <option key={i} value={i}>{h || `Column ${i + 1}`}</option>
+                ))}
+              </select>
+            </label>
+          ))}
+          <label className="inline">
+            Weights in the file are in
+            <select value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
+              <option value="lb">lb</option>
+              <option value="kg">kg</option>
+            </select>
+          </label>
+          <label className="inline">
+            Dates like 03/04/2025 mean
+            <select value={dateOrder} onChange={(e) => setDateOrder(e.target.value as DateOrder)}>
+              <option value="auto">Work it out</option>
+              <option value="mdy">Month first (US)</option>
+              <option value="dmy">Day first</option>
+            </select>
+          </label>
+          <h3>First rows</h3>
+          {preview.map((r, i) => (
+            <div key={i} className="card small">
+              {cell(r, 'date')} · {cell(r, 'workout') || 'no workout name'} · {cell(r, 'exercise')} · {cell(r, 'weight') || cell(r, 'weightKg') || cell(r, 'weightLb') || '-'} x {cell(r, 'reps') || '-'}
+            </div>
+          ))}
+          <button className="btn primary block" disabled={!canContinue} onClick={goExercises}>Next: match exercises</button>
+          {!canContinue && <p className="muted small">Date, exercise, and reps or weight need a column.</p>}
+        </>
+      )}
+
+      {step === 'exercises' && (
+        <>
+          <p className="small">{names.length} exercise names found. Each is matched to a Repwell exercise where possible. Tap one to change it.</p>
+          <ul className="list">
+            {names.map((n) => {
+              const c = choices.get(n)!;
+              return (
+                <li key={n} className="row static">
+                  <div className="grow">
+                    <div>{n}</div>
+                    <div className={`small ${c === NEW ? 'warn' : 'muted'}`}>
+                      {c === NEW ? 'New custom exercise' : c === SKIP ? 'Skipped' : `Matched to ${byId.get(c)?.name ?? c}`}
+                    </div>
+                  </div>
+                  <select
+                    aria-label={`Match for ${n}`}
+                    value={c === NEW || c === SKIP ? c : 'match'}
+                    onChange={(e) => {
+                      if (e.target.value === 'pick') setPicking(n);
+                      else setChoices((m) => new Map(m).set(n, e.target.value === 'match' ? matchExercise(n, all)?.id ?? NEW : e.target.value));
+                    }}
+                  >
+                    {c !== NEW && c !== SKIP && <option value="match">Matched</option>}
+                    <option value="pick">Choose...</option>
+                    <option value={NEW}>Make custom</option>
+                    <option value={SKIP}>Skip</option>
+                  </select>
+                </li>
+              );
+            })}
+          </ul>
+          <button className="btn primary block" onClick={goReview}>Next: review</button>
+          <button className="btn block" onClick={() => setStep('map')}>Back</button>
+        </>
+      )}
+
+      {step === 'review' && result && (
+        <>
+          {result.problems.map((p) => <p key={p} className="warn">{p}</p>)}
+          {result.workouts.length > 0 && (
+            <>
+              <p>
+                {result.workouts.length} workouts from {fmtDate(result.workouts[0].startedAt, { year: 'numeric', month: 'short', day: 'numeric' })} to{' '}
+                {fmtDate(result.workouts[result.workouts.length - 1].startedAt, { year: 'numeric', month: 'short', day: 'numeric' })}.
+              </p>
+              {result.skippedRows > 0 && <p className="muted small">{result.skippedRows} rows were left out (no date, no exercise, skipped exercise, or no weight and reps, such as cardio).</p>}
+              {result.dupes.size > 0 && (
+                <label className="inline">
+                  {result.dupes.size} look like workouts already here. Import them anyway
+                  <input type="checkbox" checked={includeDupes} onChange={(e) => setIncludeDupes(e.target.checked)} />
+                </label>
+              )}
+              <h3>Sample</h3>
+              {result.workouts.slice(-3).map((w) => (
+                <div key={w.id} className="card small">
+                  <strong>{w.name}</strong> · {fmtDate(w.startedAt)}
+                  {w.entries.slice(0, 4).map((e) => (
+                    <div key={e.id} className="muted">
+                      {e.exerciseId.startsWith('new:') ? e.exerciseId.slice(4) : byId.get(e.exerciseId)?.name}: {e.sets.map((s) => `${s.weightKg != null ? formatWeight(s.weightKg, settings.unit) : 'BW'}x${s.reps ?? '-'}`).join(', ')}
+                    </div>
+                  ))}
+                </div>
+              ))}
+              <p className="muted small">Weights shown in {settings.unit}.</p>
+              <button className="btn primary block" onClick={doImport}>
+                Import {includeDupes ? result.workouts.length : result.workouts.length - result.dupes.size} workouts
+              </button>
+            </>
+          )}
+          <button className="btn block" onClick={() => setStep('exercises')}>Back</button>
+        </>
+      )}
+
+      {step === 'done' && (
+        <>
+          <p className="ok">{summary}</p>
+          <button className="btn primary block" onClick={onClose}>Done</button>
+        </>
+      )}
+
+      {picking && (
+        <ExercisePicker
+          single
+          title={`Match "${picking}"`}
+          onClose={() => setPicking(null)}
+          onPick={([id]) => {
+            setChoices((m) => new Map(m).set(picking, id));
+            setPicking(null);
+          }}
+        />
+      )}
+    </Sheet>
+  );
+}

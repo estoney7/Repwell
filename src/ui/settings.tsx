@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveSettings } from '../lib/db';
 import { backupFileName, buildBackup, parseBackup, restoreBackup, workoutsToCsv, BackupError, type BackupFile } from '../lib/backup';
-import { epley1RM, formatClock, platesPerSide } from '../lib/calc';
+import { epley1RM, formatClock, formatWeight, platesPerSide } from '../lib/calc';
 import type { Unit } from '../lib/types';
+import { ImportWizard } from './importer';
+import { GymsSection, platesInUnit, useActiveGym } from './gyms';
 import { exerciseName, fmtDate, fmtTime, NumberBox, Sheet, shareOrDownload, useExercises, useSettings } from './common';
 
 export function SettingsScreen() {
@@ -43,6 +45,8 @@ export function SettingsScreen() {
         <p className="muted small">Changing units only changes what you see. Everything is stored in kilograms, so nothing is lost by switching.</p>
       </div>
 
+      <GymsSection />
+
       <BackupSection />
 
       <h3>Tools</h3>
@@ -72,6 +76,7 @@ function BackupSection() {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [showSnaps, setShowSnaps] = useState(false);
+  const [importing, setImporting] = useState(false);
   const counts = useLiveQuery(async () => ({ w: await db.workouts.count(), t: await db.templates.count(), e: await db.customExercises.count() }), []);
   const snaps = useLiveQuery(() => db.snapshots.orderBy('createdAt').reverse().toArray(), []) ?? [];
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -124,6 +129,7 @@ function BackupSection() {
         <p className="muted small">On iPhone choose Save to Files, then iCloud Drive. Keep a few of these.</p>
         <button className="btn block" onClick={() => fileRef.current?.click()}>Restore or import a file</button>
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => pick(e.target.files?.[0])} />
+        <button className="btn block" onClick={() => setImporting(true)}>Import from another app</button>
         <button className="btn block" onClick={csv}>Export all sets as CSV</button>
         <button className="btn block" onClick={() => setShowSnaps(true)}>Restore points ({snaps.length})</button>
         {persisted === false && (
@@ -135,6 +141,7 @@ function BackupSection() {
         {err && <p className="warn small">{err}</p>}
       </div>
 
+      {importing && <ImportWizard onClose={() => setImporting(false)} />}
       {pending && (
         <Sheet title="Restore backup" onClose={() => setPending(null)}>
           <p>
@@ -170,9 +177,11 @@ function BackupSection() {
 
 function PlateCalc({ onClose }: { onClose: () => void }) {
   const { unit } = useSettings();
+  const gym = useActiveGym();
   const [target, setTarget] = useState<number | null>(unit === 'kg' ? 100 : 225);
-  const [bar, setBar] = useState<number | null>(unit === 'kg' ? 20 : 45);
-  const plates = unit === 'kg' ? [25, 20, 15, 10, 5, 2.5, 1.25] : [45, 35, 25, 10, 5, 2.5];
+  const [barOverride, setBar] = useState<number | null | undefined>(undefined);
+  const bar = barOverride !== undefined ? barOverride : gym ? Number(formatWeight(gym.barKg, unit)) : unit === 'kg' ? 20 : 45;
+  const plates = platesInUnit(gym, unit);
   const r = platesPerSide(target ?? 0, bar ?? 0, plates);
   return (
     <Sheet title="Plate calculator" onClose={onClose}>
@@ -182,7 +191,8 @@ function PlateCalc({ onClose }: { onClose: () => void }) {
       </div>
       <p className="big-text">{r.plates.length ? r.plates.join(' + ') : 'Just the bar'}</p>
       <p className="muted">on each side</p>
-      {r.remainder > 0 && <p className="warn small">{r.remainder} {unit} cannot be made with standard plates.</p>}
+      {r.remainder > 0 && <p className="warn small">{r.remainder} {unit} cannot be made with the plates available.</p>}
+      <p className="muted small">Plates: {plates.join(', ')} {unit}{gym ? ` (${gym.name})` : ' (standard set; add a gym in Settings to change)'}.</p>
     </Sheet>
   );
 }

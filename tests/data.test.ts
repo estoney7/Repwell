@@ -72,7 +72,7 @@ describe('backup', () => {
     w.entries[0].sets[0] = { ...w.entries[0].sets[0], weightKg: 100, reps: 5, done: true };
     await finishWorkout(w, true);
     const file = parseBackup(JSON.stringify(await buildBackup()));
-    expect(file.counts).toEqual({ customExercises: 0, templates: 1, workouts: 1 });
+    expect(file.counts).toEqual({ customExercises: 0, templates: 1, workouts: 1, gyms: 0 });
 
     const r = await restoreBackup(file, 'merge');
     expect(r).toEqual({ added: 0, updated: 0, unchanged: 2 });

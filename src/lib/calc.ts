@@ -151,3 +151,41 @@ export function platesPerSide(target: number, bar: number, plates: number[]): { 
   }
   return { plates: out, remainder: Math.round(side * 2 * 1000) / 1000 };
 }
+
+/**
+ * Muscle volume attribution: each working set counts 1 set for every primary
+ * muscle of the exercise and 0.5 set for every secondary muscle.
+ */
+export const PRIMARY_SET_WEIGHT = 1;
+export const SECONDARY_SET_WEIGHT = 0.5;
+
+export interface MuscleInfo {
+  primaryMuscles: string[];
+  secondaryMuscles: string[];
+}
+
+/** Monday 00:00 local time of the week containing d. */
+export function weekStart(d: Date): Date {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const day = (x.getDay() + 6) % 7; // Monday = 0
+  x.setDate(x.getDate() - day);
+  return x;
+}
+
+export function muscleSets(workouts: Workout[], info: (exerciseId: string) => MuscleInfo | undefined, from: Date, to: Date): Map<string, number> {
+  const out = new Map<string, number>();
+  const add = (m: string, v: number) => out.set(m, (out.get(m) ?? 0) + v);
+  for (const w of workouts) {
+    const t = new Date(w.startedAt);
+    if (!w.endedAt || t < from || t >= to) continue;
+    for (const e of w.entries) {
+      const ex = info(e.exerciseId);
+      if (!ex) continue;
+      const n = e.sets.filter(isWorkingSet).length;
+      if (!n) continue;
+      ex.primaryMuscles.forEach((m) => add(m, n * PRIMARY_SET_WEIGHT));
+      ex.secondaryMuscles.forEach((m) => add(m, n * SECONDARY_SET_WEIGHT));
+    }
+  }
+  return out;
+}

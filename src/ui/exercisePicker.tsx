@@ -4,6 +4,7 @@ import { db } from '../lib/db';
 import { normaliseName } from '../lib/library';
 import { Icon, Sheet, titleCase, useExercises } from './common';
 import { CustomExerciseForm } from './exercises';
+import { useActiveGym } from './gyms';
 
 export const MUSCLES = ['abdominals', 'abductors', 'adductors', 'biceps', 'calves', 'chest', 'forearms', 'glutes', 'hamstrings', 'lats', 'lower back', 'middle back', 'neck', 'quadriceps', 'shoulders', 'traps', 'triceps'];
 export const EQUIPMENT = ['barbell', 'dumbbell', 'cable', 'machine', 'body only', 'kettlebells', 'bands', 'e-z curl bar', 'medicine ball', 'exercise ball', 'foam roll', 'other'];
@@ -51,16 +52,19 @@ export function ExercisePicker({ title = 'Add exercises', onPick, onClose, singl
   const [muscle, setMuscle] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
+  const gym = useActiveGym();
+  const [gymOnly, setGymOnly] = useState(true);
+  const limitToGym = !!gym && gym.equipment.length > 0 && gymOnly;
 
   const results = useMemo(() => {
-    const r = searchExercises(all, q, muscle);
+    const r = searchExercises(all, q, muscle).filter((e) => !limitToGym || e.source === 'custom' || gym!.equipment.includes(e.equipment));
     const rank = (id: string) => {
       const i = recent.indexOf(id);
       return i === -1 ? 1000 : i;
     };
     if (q.trim()) return r.slice(0, 150);
     return r.sort((a, b) => rank(a.id) - rank(b.id) || (a.source === b.source ? 0 : a.source === 'custom' ? -1 : 1) || a.name.localeCompare(b.name)).slice(0, 150);
-  }, [all, q, muscle, recent]);
+  }, [all, q, muscle, recent, limitToGym, gym]);
 
   const toggle = (id: string) => {
     if (single) {
@@ -108,6 +112,12 @@ export function ExercisePicker({ title = 'Add exercises', onPick, onClose, singl
           </button>
         ))}
       </div>
+      {gym && gym.equipment.length > 0 && (
+        <label className="inline small">
+          Only equipment at {gym.name}
+          <input type="checkbox" checked={gymOnly} onChange={(e) => setGymOnly(e.target.checked)} />
+        </label>
+      )}
       {picked.length > 0 && !single && (
         <p className="muted small">Selected, in order: {picked.map((id) => byId.get(id)?.name).join(', ')}</p>
       )}
