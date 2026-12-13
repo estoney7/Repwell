@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { newId, nowIso } from '../lib/ids';
@@ -9,6 +9,8 @@ import { exerciseName, Icon, NumberBox, Sheet, useExercises, useSettings } from 
 import { ExercisePicker } from './exercisePicker';
 import { shortName } from './home';
 import { ScheduleEditor, useSchedule } from './schedule';
+import { moveItem, useDragReorder } from './reorder';
+import { dismissUndo, offerUndo } from '../lib/undo';
 
 export function TemplatesScreen() {
   const templates = (useLiveQuery(() => db.templates.orderBy('name').toArray(), []) ?? []).sort(
@@ -78,6 +80,13 @@ export function TemplatesScreen() {
 function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; defaultRest: number; onClose: () => void }) {
   const [t, setT] = useState(initial);
   const [picking, setPicking] = useState(false);
+  const [swapFor, setSwapFor] = useState<string | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const toggle = (id: string) => setExpanded((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const listRef = useRef<HTMLDivElement>(null);
+  useDragReorder(listRef, (from, to) => setT((p) => ({ ...p, items: moveItem(p.items, from, to) })));
+  useEffect(() => () => dismissUndo(), []);
   const { byId } = useExercises();
   const { unit } = useSettings();
   const edit = (fn: (d: Template) => void) =>
@@ -86,6 +95,9 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
       fn(d);
       return d;
     });
+  const menuIndex = t.items.findIndex((x) => x.id === menu);
+  const menuItem = menuIndex >= 0 ? t.items[menuIndex] : null;
+  const menuLinked = !!menuItem?.supersetId && t.items[menuIndex + 1]?.supersetId === menuItem.supersetId;
   const save = async () => {
     await db.templates.put({ ...t, updatedAt: nowIso() });
     onClose();
@@ -110,81 +122,97 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
         Notes
         <textarea rows={2} value={t.notes} onChange={(e) => edit((d) => void (d.notes = e.target.value))} />
       </label>
-      {t.items.map((item, i) => {
-        const linked = !!item.supersetId && t.items[i + 1]?.supersetId === item.supersetId;
-        const first = !!item.supersetId && t.items[i - 1]?.supersetId !== item.supersetId;
-        return (
-          <div key={item.id} className={`card ${item.supersetId ? 'superset' : ''}`}>
-            {first && <div className="ss-label">Superset</div>}
-            <div className="entry-head">
-              <strong className="grow">{exerciseName(byId, item.exerciseId)}</strong>
-              <button className="icon-btn" aria-label="Move up" disabled={i === 0} onClick={() => edit((d) => void d.items.splice(i - 1, 0, d.items.splice(i, 1)[0]))}>
-                <Icon name="up" />
-              </button>
-              <button className="icon-btn" aria-label="Move down" disabled={i === t.items.length - 1} onClick={() => edit((d) => void d.items.splice(i + 1, 0, d.items.splice(i, 1)[0]))}>
-                <Icon name="down" />
-              </button>
-              <button className="icon-btn" aria-label="Remove" onClick={() => edit((d) => void d.items.splice(i, 1))}>
-                <Icon name="trash" />
-              </button>
-            </div>
-            <input
-              className="target-input"
-              aria-label="Target"
-              placeholder="Target shown while lifting, e.g. 3 x 6-8"
-              value={item.target ?? ''}
-              onChange={(e) => edit((d) => void (d.items[i].target = e.target.value || undefined))}
-            />
-            <div className="set-grid tpl head">
-              <span>Set</span>
-              <span>Target {unit}</span>
-              <span>Reps</span>
-              <span>Warmup</span>
-            </div>
-            {item.sets.map((s, si) => (
-              <div key={si} className="set-grid tpl">
-                <span className="muted">{si + 1}</span>
-                <NumberBox
-                  label="Target weight"
-                  placeholder="Last"
-                  value={s.weightKg == null ? null : Number(formatWeight(s.weightKg, unit))}
-                  onChange={(v) => edit((d) => void (d.items[i].sets[si].weightKg = fromDisplay(v, unit)))}
-                />
-                <NumberBox label="Target reps" value={s.reps} onChange={(v) => edit((d) => void (d.items[i].sets[si].reps = v == null ? null : Math.round(v)))} />
-                <input
-                  type="checkbox"
-                  aria-label="Warmup set"
-                  checked={s.type === 'warmup'}
-                  onChange={(e) => edit((d) => void (d.items[i].sets[si].type = e.target.checked ? 'warmup' : 'normal'))}
-                />
-              </div>
-            ))}
-            <div className="entry-foot">
-              <button className="link" onClick={() => edit((d) => void d.items[i].sets.push({ ...(d.items[i].sets[d.items[i].sets.length - 1] ?? { reps: 8, weightKg: null, rpe: null }), type: 'normal' }))}>
-                <Icon name="plus" size={16} /> Add set
-              </button>
-              {item.sets.length > 1 && (
-                <button className="link muted" onClick={() => edit((d) => void d.items[i].sets.pop())}>
-                  Remove set
+      <div className="tpl-list-head">
+        <h3>Exercises</h3>
+        <span className="muted small">{t.items.length ? 'Tap to edit sets. Drag the grip to move.' : ''}</span>
+      </div>
+      <div className="tpl-list" ref={listRef}>
+        {t.items.map((item, i) => {
+          const first = !!item.supersetId && t.items[i - 1]?.supersetId !== item.supersetId;
+          const inGroup = !!item.supersetId && (t.items[i - 1]?.supersetId === item.supersetId || t.items[i + 1]?.supersetId === item.supersetId);
+          const open = expanded.has(item.id);
+          const reps = item.sets.filter((x) => x.type !== 'warmup' && x.reps != null).map((x) => x.reps);
+          const warm = item.sets.filter((x) => x.type === 'warmup').length;
+          const summary = [
+            `${item.sets.length} ${item.sets.length === 1 ? 'set' : 'sets'}`,
+            reps.length ? `${[...new Set(reps)].length === 1 ? reps[0] : reps.join(', ')} reps` : '',
+            warm ? `${warm} warm up` : '',
+            item.restSec ? `rest ${formatClock(item.restSec)}` : 'no timer'
+          ].filter(Boolean).join(' · ');
+          return (
+            <div key={item.id} className={`card tpl-item ${inGroup ? 'superset' : ''} ${open ? 'open' : ''}`}>
+              {first && inGroup && <div className="ss-label">Superset</div>}
+              <div className="tpl-item-head">
+                <button className="tpl-item-main" aria-expanded={open} onClick={() => toggle(item.id)}>
+                  <span className="tpl-num">{i + 1}</span>
+                  <span className="grow">
+                    <span className="clamp tpl-name">{exerciseName(byId, item.exerciseId)}</span>
+                    <span className="muted small clamp">{summary}</span>
+                    {item.target && <span className="target small clamp">{item.target}</span>}
+                  </span>
                 </button>
+                <button className="icon-btn" aria-label="Exercise options" onClick={() => setMenu(item.id)}>
+                  <Icon name="more" />
+                </button>
+                <span className="ro-grip" data-own-drag="" aria-label="Drag to move"><Icon name="grip" size={22} /></span>
+              </div>
+              {open && (
+                <div className="tpl-item-body">
+                  <input
+                    className="target-input"
+                    aria-label="Target"
+                    placeholder="Target shown while lifting, e.g. 3 x 6-8"
+                    value={item.target ?? ''}
+                    onChange={(e) => edit((d) => void (d.items[i].target = e.target.value || undefined))}
+                  />
+                  <div className="set-grid tpl head">
+                    <span>Set</span>
+                    <span>Target {unit}</span>
+                    <span>Reps</span>
+                    <span>Warm up</span>
+                  </div>
+                  {item.sets.map((x, si) => (
+                    <div key={si} className="set-grid tpl">
+                      <span className="muted">{si + 1}</span>
+                      <NumberBox
+                        label="Target weight"
+                        placeholder="Last"
+                        value={x.weightKg == null ? null : Number(formatWeight(x.weightKg, unit))}
+                        onChange={(v) => edit((d) => void (d.items[i].sets[si].weightKg = fromDisplay(v, unit)))}
+                      />
+                      <NumberBox label="Target reps" value={x.reps} onChange={(v) => edit((d) => void (d.items[i].sets[si].reps = v == null ? null : Math.round(v)))} />
+                      <input
+                        type="checkbox"
+                        aria-label="Warm up set"
+                        checked={x.type === 'warmup'}
+                        onChange={(e) => edit((d) => void (d.items[i].sets[si].type = e.target.checked ? 'warmup' : 'normal'))}
+                      />
+                    </div>
+                  ))}
+                  <div className="entry-foot">
+                    <button className="link" onClick={() => edit((d) => void d.items[i].sets.push({ ...(d.items[i].sets[d.items[i].sets.length - 1] ?? { reps: 8, weightKg: null, rpe: null }), type: 'normal' }))}>
+                      <Icon name="plus" size={16} /> Add set
+                    </button>
+                    {item.sets.length > 1 && (
+                      <button className="link muted" onClick={() => edit((d) => void d.items[i].sets.pop())}>
+                        Remove set
+                      </button>
+                    )}
+                  </div>
+                  <label className="inline">
+                    Rest
+                    <select value={item.restSec} onChange={(e) => edit((d) => void (d.items[i].restSec = Number(e.target.value)))}>
+                      {[0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300].map((r) => (
+                        <option key={r} value={r}>{r === 0 ? 'No timer' : formatClock(r)}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
               )}
             </div>
-            <label className="inline">
-              Rest
-              <select value={item.restSec} onChange={(e) => edit((d) => void (d.items[i].restSec = Number(e.target.value)))}>
-                {[0, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300].map((s) => (
-                  <option key={s} value={s}>{s === 0 ? 'No timer' : formatClock(s)}</option>
-                ))}
-              </select>
-            </label>
-            {i < t.items.length - 1 && (
-              <button className="link" onClick={() => edit((d) => toggleSupersetWithNext(d, i))}>
-                <Icon name="link" size={16} /> {linked ? 'Unlink from next' : 'Superset with next'}
-              </button>
-            )}
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
       <button className="btn block" onClick={() => setPicking(true)}>
         <Icon name="plus" size={18} /> Add exercises
       </button>
@@ -198,6 +226,53 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
       >
         {t.archived ? 'Show template again' : 'Hide template'}
       </button>
+      {menuItem && (
+        <Sheet title={exerciseName(byId, menuItem.exerciseId)} onClose={() => setMenu(null)}>
+          <div className="menu-buttons">
+            <button className="btn block" onClick={() => { setSwapFor(menuItem.id); setMenu(null); }}>
+              Swap for another exercise
+            </button>
+            <button className="btn block" onClick={() => { setExpanded((p) => new Set(p).add(menuItem.id)); setMenu(null); }}>
+              Edit sets, target and rest
+            </button>
+            {menuIndex < t.items.length - 1 && (
+              <button className="btn block" onClick={() => { edit((d) => toggleSupersetWithNext(d, menuIndex)); setMenu(null); }}>
+                {menuLinked ? 'Unlink from the next exercise' : 'Superset with the next exercise'}
+              </button>
+            )}
+            <button className="btn block" onClick={() => { edit((d) => void d.items.splice(menuIndex + 1, 0, { ...structuredClone(menuItem), id: newId(), supersetId: null })); setMenu(null); }}>
+              Duplicate
+            </button>
+            <button
+              className="btn block danger-text"
+              onClick={() => {
+                const gone = menuItem;
+                const at = menuIndex;
+                edit((d) => void d.items.splice(at, 1));
+                setMenu(null);
+                offerUndo(`${exerciseName(byId, gone.exerciseId)} removed`, () => edit((d) => void d.items.splice(Math.min(at, d.items.length), 0, gone)));
+              }}
+            >
+              Remove from template
+            </button>
+          </div>
+          <p className="muted small">Swapping keeps the sets, target, rest and position.</p>
+        </Sheet>
+      )}
+      {swapFor && (
+        <ExercisePicker
+          single
+          title="Swap exercise"
+          onClose={() => setSwapFor(null)}
+          onPick={([exerciseId]) => {
+            edit((d) => {
+              const it = d.items.find((x) => x.id === swapFor);
+              if (it && exerciseId) it.exerciseId = exerciseId;
+            });
+            setSwapFor(null);
+          }}
+        />
+      )}
       {picking && (
         <ExercisePicker
           onClose={() => setPicking(false)}

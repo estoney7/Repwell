@@ -542,3 +542,21 @@ button.rest-chip { min-height: 34px; padding: 4px 10px; }
 .chg.rem { color: var(--danger); }
 .chg.ord { color: var(--ss); }
 .tpl-changes .btn { margin-top: 8px; }
+
+/* Template editor */
+.tpl-list-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 14px 0 6px; }
+.tpl-list-head h3 { margin: 0; }
+.tpl-list { display: grid; gap: 8px; margin-bottom: 10px; }
+.tpl-list > .card { margin: 0; transition: transform 0.18s ease; }
+.tpl-list > .card.lifted { transition: none; position: relative; z-index: 3; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55); border-color: var(--accent); background: #232b35; }
+.tpl-list.dragging .tpl-item-body { pointer-events: none; }
+.tpl-item { padding: 6px 0 6px 6px; }
+.tpl-item-head { display: flex; align-items: center; gap: 2px; }
+.tpl-item-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; border: 0; text-align: left; padding: 6px 4px; color: inherit; }
+.tpl-item-main .grow { display: grid; gap: 1px; min-width: 0; }
+.tpl-num { width: 26px; height: 26px; flex-shrink: 0; border-radius: 8px; display: grid; place-items: center; background: var(--card2); color: var(--muted); font-weight: 700; font-size: 0.85rem; }
+.tpl-name { font-weight: 600; }
+.tpl-item .target { margin: 0; }
+.tpl-item .ro-grip { width: 48px; height: 48px; display: grid; place-items: center; color: var(--muted); touch-action: none; cursor: grab; flex-shrink: 0; }
+.tpl-item-body { padding: 4px 10px 6px 4px; }
+.tpl-item .ss-label { margin-left: 4px; }
