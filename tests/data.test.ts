@@ -141,3 +141,23 @@ describe('schedule', () => {
     expect(p.map((x) => x.kind + (x.template?.id ?? ''))).toEqual(['doned2', 'rest', 'traind3', 'rest', 'traind1']);
   });
 });
+
+describe('template changes on finish', () => {
+  it('spots added, removed and reordered exercises and updates the template', async () => {
+    const { diffFromTemplate, updateTemplateFromWorkout } = await import('../src/lib/workouts');
+    const t = tpl({ program: 'P', programOrder: 3 });
+    await db.templates.put(t);
+    const w = await startWorkout(t);
+    expect(diffFromTemplate(t, w)).toBeNull();
+    // Swap b for d, move c first.
+    w.entries = [w.entries[2], w.entries[0], { ...(await makeEntry('lib:d')) }];
+    w.entries[0].supersetId = null;
+    const d = diffFromTemplate(t, w)!;
+    expect(d).toEqual({ added: ['lib:d'], removed: ['lib:b'], reordered: true });
+    const u = await updateTemplateFromWorkout(t, w);
+    expect(u.items.map((i) => i.exerciseId)).toEqual(['lib:c', 'lib:a', 'lib:d']);
+    expect(u.items[1].target).toBe('3 x 1-6');
+    expect(u).toMatchObject({ id: 't1', name: 'Day 1', program: 'P', programOrder: 3 });
+    expect((await db.templates.get('t1'))!.items).toHaveLength(3);
+  });
+});

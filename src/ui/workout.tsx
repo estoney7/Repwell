@@ -17,14 +17,16 @@ import {
   saveWorkout,
   startWorkout,
   templateFromWorkout,
-  toggleSupersetWithNext
+  toggleSupersetWithNext,
+  diffFromTemplate,
+  updateTemplateFromWorkout
 } from '../lib/workouts';
 import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useNow, useSettings } from './common';
 import { SetStepper, SwipeRow } from './stepper';
 import { ReorderSheet } from './reorder';
 import { plateLine, ToolsSheet, useBarAndPlates } from './tools';
 import { epley1RM } from '../lib/calc';
-import { offerUndo } from '../lib/undo';
+import { dismissUndo, offerUndo } from '../lib/undo';
 import { ExercisePicker } from './exercisePicker';
 import { ExerciseDetail } from './exercises';
 import { HomeScreen } from './home';
@@ -63,6 +65,8 @@ function useWakeLock(on: boolean) {
 export function WorkoutScreen() {
   const [w, setW] = useState<Workout | null | undefined>(undefined);
   const [summary, setSummary] = useState<Workout | null>(null);
+  // The workout as it was just before finishing, with unticked exercises still in it.
+  const [planned, setPlanned] = useState<Workout | null>(null);
   useEffect(() => {
     void activeWorkout().then((x) => setW(x ?? null));
   }, []);
@@ -79,20 +83,21 @@ export function WorkoutScreen() {
         </header>
       </section>
     );
-  if (summary) return <Summary w={summary} onDone={() => setSummary(null)} />;
+  if (summary) return <Summary w={summary} planned={planned ?? summary} onDone={() => { setSummary(null); setPlanned(null); }} />;
   if (!w) return <HomeScreen onStart={setW} />;
   return (
     <ActiveWorkout
       initial={w}
-      onEnd={(finished) => {
+      onEnd={(finished, planned) => {
         setW(null);
         if (finished) setSummary(finished);
+        setPlanned(planned ?? null);
       }}
     />
   );
 }
 
-function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished: Workout | null) => void }) {
+function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished: Workout | null, planned?: Workout) => void }) {
   const settings = useSettings();
   const { byId } = useExercises();
   const [w, setW] = useState(initial);
@@ -305,12 +310,14 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
             void cloudBackup();
             // Still inside the Finish tap, so iPhone lets the app hand over to Shortcuts.
             if (done && settings.healthAuto && settings.healthShortcut) location.href = shortcutUrl(settings.healthShortcut, done);
-            onEnd(done);
+            dismissUndo();
+            onEnd(done, w);
           }}
           onDiscard={async () => {
             await saving.current;
             await discardWorkout(w.id);
             stopRest();
+            dismissUndo();
             onEnd(null);
           }}
         />
@@ -520,7 +527,7 @@ function FinishSheet({ w, onClose, onFinish, onDiscard }: { w: Workout; onClose:
   );
 }
 
-function Summary({ w, onDone }: { w: Workout; onDone: () => void }) {
+function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone: () => void }) {
   const { unit } = useSettings();
   const { byId } = useExercises();
   const history = useLiveQuery(() => db.workouts.filter((x) => x.endedAt != null).toArray(), []) ?? [];
@@ -570,12 +577,57 @@ function Summary({ w, onDone }: { w: Workout; onDone: () => void }) {
         </div>
       )}
       {saved && <p className="muted">Template saved.</p>}
+      <TemplateChanges w={planned} saved={w} />
       <SendToHealthButton w={w} />
       <BackupNudge />
       <button className="btn primary block big" onClick={onDone}>
         Done
       </button>
     </section>
+  );
+}
+
+/** After finishing, offers to carry exercise changes back into the template it started from. */
+function TemplateChanges({ w, saved }: { w: Workout; saved: Workout }) {
+  const { byId } = useExercises();
+  const t = useLiveQuery(() => (w.templateId ? db.templates.get(w.templateId) : undefined), [w.templateId]);
+  const [state, setState] = useState<'ask' | 'naming' | 'updated' | 'saved' | 'skipped'>('ask');
+  const [name, setName] = useState(`${w.name} (new)`);
+  const d = t ? diffFromTemplate(t, w) : null;
+  if (!t || state === 'skipped') return null;
+  if (state === 'updated') return <p className="muted card">{t.name} updated. Next time it starts with these exercises.</p>;
+  if (state === 'saved') return <p className="muted card">Saved as a new template.</p>;
+  if (!d) return null;
+  const names = (ids: string[]) => ids.map((id) => exerciseName(byId, id)).join(', ');
+  return (
+    <div className="card tpl-changes">
+      <h3>You changed this workout</h3>
+      <ul className="plain small">
+        {d!.added.length > 0 && <li><span className="chg add">Added</span> {names(d!.added)}</li>}
+        {d!.removed.length > 0 && <li><span className="chg rem">Removed</span> {names(d!.removed)}</li>}
+        {d!.reordered && <li><span className="chg ord">Moved</span> Exercise order changed</li>}
+      </ul>
+      {state === 'naming' ? (
+        <>
+          <label>
+            New template name
+            <input value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <button className="btn primary block" onClick={async () => { await templateFromWorkout(w, name.trim() || saved.name); setState('saved'); }}>
+            Save new template
+          </button>
+          <button className="btn block" onClick={() => setState('ask')}>Back</button>
+        </>
+      ) : (
+        <>
+          <button className="btn primary block" onClick={async () => { await updateTemplateFromWorkout(t, w); setState('updated'); }}>
+            Update {t.name}
+          </button>
+          <button className="btn block" onClick={() => setState('naming')}>Save as a new template</button>
+          <button className="btn block muted" onClick={() => setState('skipped')}>Keep the template as it is</button>
+        </>
+      )}
+    </div>
   );
 }
 

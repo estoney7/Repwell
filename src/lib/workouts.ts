@@ -176,6 +176,70 @@ export async function templateFromWorkout(w: Workout, name: string): Promise<Tem
   return t;
 }
 
+export interface TemplateDiff {
+  added: string[];
+  removed: string[];
+  reordered: boolean;
+}
+
+/**
+ * How a finished workout's exercise list differs from its template: exercises added,
+ * removed (a replaced exercise counts as one of each) and whether the order changed.
+ * Sets are not compared, because unticked sets are dropped on finishing.
+ */
+export function diffFromTemplate(t: Template, w: Workout): TemplateDiff | null {
+  const tIds = t.items.map((i) => i.exerciseId);
+  const wIds = w.entries.map((e) => e.exerciseId);
+  const left = [...tIds];
+  const added: string[] = [];
+  for (const id of wIds) {
+    const k = left.indexOf(id);
+    if (k >= 0) left.splice(k, 1);
+    else added.push(id);
+  }
+  const removed = left;
+  const kept = wIds.filter((id) => tIds.includes(id));
+  const keptInTemplate = tIds.filter((id) => wIds.includes(id));
+  const reordered = kept.join('|') !== keptInTemplate.join('|');
+  if (!added.length && !removed.length && !reordered) return null;
+  return { added, removed, reordered };
+}
+
+/**
+ * Rewrites a template's exercise list to match a workout. Exercises the template
+ * already had keep their sets, targets, notes and rest; new ones take the workout's
+ * sets (reps and set types, no weights). Name, notes, program and order are kept.
+ * Supersets follow the workout.
+ */
+export async function updateTemplateFromWorkout(t: Template, w: Workout): Promise<Template> {
+  const pool = [...t.items];
+  const groupMap = new Map<string, string>();
+  const items: TemplateItem[] = w.entries.map((e) => {
+    let supersetId: string | null = null;
+    if (e.supersetId) {
+      if (!groupMap.has(e.supersetId)) groupMap.set(e.supersetId, newId());
+      supersetId = groupMap.get(e.supersetId)!;
+    }
+    const k = pool.findIndex((i) => i.exerciseId === e.exerciseId);
+    if (k >= 0) {
+      const old = pool.splice(k, 1)[0];
+      return { ...old, supersetId };
+    }
+    return {
+      id: newId(),
+      exerciseId: e.exerciseId,
+      restSec: e.restSec,
+      supersetId,
+      notes: e.notes,
+      target: e.target,
+      sets: e.sets.map((s) => ({ reps: s.reps, weightKg: null, rpe: null, type: s.type }))
+    };
+  });
+  const next: Template = { ...t, items, updatedAt: nowIso() };
+  await db.templates.put(next);
+  return next;
+}
+
 /**
  * Superset rest rule: rest after a set only when it is the last exercise in its
  * group for that round. Returns the rest in seconds, or 0 for "go straight to next".

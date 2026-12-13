@@ -533,3 +533,12 @@ button.rest-chip { min-height: 34px; padding: 4px 10px; }
 /* Numbers carried over from last time */
 .num.carried { color: var(--muted); font-style: italic; font-weight: 500; }
 .carried-hint { color: var(--muted); margin: -4px 0 8px; }
+
+/* Template changes after finishing */
+.tpl-changes h3 { margin: 0 0 6px; }
+.tpl-changes ul { margin: 0 0 10px; display: grid; gap: 4px; }
+.chg { display: inline-block; min-width: 68px; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+.chg.add { color: var(--accent); }
+.chg.rem { color: var(--danger); }
+.chg.ord { color: var(--ss); }
+.tpl-changes .btn { margin-top: 8px; }
