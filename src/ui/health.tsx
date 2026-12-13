@@ -22,11 +22,17 @@ export function shortcutUrl(name: string, w: Workout): string {
   return `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${encodeURIComponent(healthPayload(w))}`;
 }
 
+function testUrl(name: string) {
+  const now = new Date();
+  const w = { name: 'Repwell test', startedAt: new Date(now.getTime() - 45 * 60000).toISOString(), endedAt: now.toISOString(), entries: [] } as unknown as Workout;
+  return shortcutUrl(name, w);
+}
+
 export function SendToHealthButton({ w }: { w: Workout }) {
   const { healthShortcut } = useSettings();
   if (!healthShortcut) return null;
   return (
-    <a className="btn block" href={shortcutUrl(healthShortcut, w)}>
+    <a className="btn primary block" href={shortcutUrl(healthShortcut, w)}>
       Send to Apple Health
     </a>
   );
@@ -44,10 +50,18 @@ export function HealthSection() {
           <input type="checkbox" checked={!!s.healthShortcut} onChange={(e) => saveSettings({ healthShortcut: e.target.checked ? DEFAULT_SHORTCUT : null })} />
         </label>
         {s.healthShortcut && (
-          <label>
-            Shortcut name
-            <input value={s.healthShortcut} onChange={(e) => saveSettings({ healthShortcut: e.target.value })} />
-          </label>
+          <>
+            <label>
+              Shortcut name, exactly as in the Shortcuts app (capitals count)
+              <input value={s.healthShortcut} autoCapitalize="none" autoCorrect="off" onChange={(e) => saveSettings({ healthShortcut: e.target.value })} />
+            </label>
+            <label className="inline">
+              Open it automatically when I finish a workout
+              <input type="checkbox" checked={!!s.healthAuto} onChange={(e) => saveSettings({ healthAuto: e.target.checked })} />
+            </label>
+            <a className="btn block" href={testUrl(s.healthShortcut)}>Test: send a sample 45 minute workout</a>
+            <p className="muted small">The test logs a real 45 minute workout in Health starting now. Delete it in the Health app afterwards.</p>
+          </>
         )}
         <button className="btn block" onClick={() => setHelp(true)}>How to set up the Shortcut</button>
         <p className="muted small">Web apps cannot write to Apple Health directly, so Repwell hands each finished workout to a Shortcut on your iPhone, which logs it as a strength training workout.</p>

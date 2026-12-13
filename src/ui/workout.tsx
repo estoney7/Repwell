@@ -25,7 +25,7 @@ import { ExerciseDetail } from './exercises';
 import { HomeScreen } from './home';
 import { BackupReminder } from './unlock';
 import { cloudBackup } from '../lib/cloud';
-import { SendToHealthButton } from './health';
+import { SendToHealthButton, shortcutUrl } from './health';
 
 const RPE_OPTIONS = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 const SET_TYPES: SetType[] = ['normal', 'warmup', 'drop', 'failure'];
@@ -271,6 +271,8 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
             const done = await finishWorkout(w, drop);
             stopRest();
             void cloudBackup();
+            // Still inside the Finish tap, so iPhone lets the app hand over to Shortcuts.
+            if (done && settings.healthAuto && settings.healthShortcut) location.href = shortcutUrl(settings.healthShortcut, done);
             onEnd(done);
           }}
           onDiscard={async () => {

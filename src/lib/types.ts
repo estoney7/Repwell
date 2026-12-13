@@ -122,6 +122,8 @@ export interface Settings {
   schedule?: Schedule;
   /** Name of the iPhone Shortcut that logs workouts to Apple Health; null hides the button. */
   healthShortcut?: string | null;
+  /** Open the Health Shortcut straight after finishing a workout. */
+  healthAuto?: boolean;
   /** Used only for the strength score; kept on this device. */
   profile?: Profile;
   /** Decorative background behind the screens. */
