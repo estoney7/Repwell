@@ -1,4 +1,5 @@
 import { ProfileForm } from './strength';
+import { saveBackupNow, UnlockProgram } from './unlock';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveSettings } from '../lib/db';
@@ -101,9 +102,8 @@ function BackupSection() {
   }, []);
 
   const save = async () => {
-    const b = await buildBackup();
-    await shareOrDownload(backupFileName(), JSON.stringify(b, null, 1));
-    await saveSettings({ lastBackupAt: new Date().toISOString() });
+    const b = await saveBackupNow();
+    if (!b) return;
     setMsg(`Backup made with ${b.counts.workouts} workouts, ${b.counts.templates} templates and ${b.counts.customExercises} custom exercises.`);
   };
 
@@ -135,6 +135,11 @@ function BackupSection() {
 
   return (
     <>
+      <h3>Programs</h3>
+      <div className="card">
+        <p className="small muted">Have an unlock code for a program? Type it here to add the program to this phone.</p>
+        <UnlockProgram compact />
+      </div>
       <h3>Backup</h3>
       <div className="card">
         <p className="small">

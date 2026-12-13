@@ -417,3 +417,10 @@ label.inline > span { white-space: nowrap; }
 .app .panel, .app .strength-card, .app .card, .app .seg { background-color: rgba(25, 30, 37, 0.84); }
 .app .hero.rest { background-color: rgba(25, 30, 37, 0.84); }
 .safari-note { background: rgba(242, 180, 90, 0.12); border: 1px solid rgba(242, 180, 90, 0.4); color: var(--text); border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; line-height: 1.4; }
+.unlock { margin-top: 10px; }
+.unlock-row { display: flex; gap: 8px; }
+.unlock-row input { flex: 1; min-width: 0; height: 48px; }
+.unlock-row .btn { min-height: 48px; }
+.unlock p { margin: 6px 0 0; }
+.hero-links { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; }
+.backup-nudge { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-color: rgba(242, 180, 90, 0.45); }

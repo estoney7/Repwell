@@ -8,6 +8,7 @@ import type { Template, Workout } from '../lib/types';
 import { exerciseName, fmtDate, Icon, plural, Sheet, useExercises, useSettings } from './common';
 import { WorkoutDetail } from './history';
 import { StrengthCard } from './strength';
+import { BackupReminder, UnlockProgram } from './unlock';
 import { GymSelect } from './gyms';
 import { usePlan, useSchedule } from './schedule';
 
@@ -43,6 +44,7 @@ export function HomeScreen({ onStart }: { onStart: (w: Workout) => void }) {
           <button className="btn block quiet" onClick={() => start()}>
             <Icon name="plus" size={18} /> Start an empty workout
           </button>
+          <BackupReminder />
           <StrengthCard finished={finished} />
           <ThisWeek finished={finished} templates={templates} onStart={start} />
           <RecentPRs finished={finished} />
@@ -160,16 +162,15 @@ function ImportPrompt() {
   return (
     <div className="hero">
       <div className="hero-label">Get started</div>
-      <div className="hero-title">Load your program</div>
-      <div className="hero-meta">
-        Open your Mansour Method file to add all 8 workouts. Your next workout will then show here, ready to start.
-      </div>
+      <div className="hero-title">Unlock your program</div>
+      <div className="hero-meta">Type your unlock code to add all 8 Mansour Method workouts. Your next workout will then show here, ready to start.</div>
+      <UnlockProgram />
       <input ref={input} type="file" accept=".json,application/json" hidden onChange={(e) => void pick(e.target.files?.[0])} />
-      <button className="btn primary block big" onClick={() => input.current?.click()}>
-        Open program file
-      </button>
+      <div className="hero-links">
+        <button className="link small" onClick={() => input.current?.click()}>Restore a backup file</button>
+        <a className="link small" href="#templates">Build your own template</a>
+      </div>
       {msg && <p className="small">{msg}</p>}
-      <a className="link small" href="#templates">Or build your own template</a>
     </div>
   );
 }

@@ -180,15 +180,16 @@ export function download(filename: string, text: string, type = 'application/jso
 }
 
 /** Share sheet on iPhone (Save to Files, AirDrop, Mail); falls back to a download. */
-export async function shareOrDownload(filename: string, text: string, type = 'application/json') {
+export async function shareOrDownload(filename: string, text: string, type = 'application/json'): Promise<boolean> {
   try {
     const file = new File([text], filename, { type });
     if (navigator.canShare?.({ files: [file] })) {
       await navigator.share({ files: [file], title: filename });
-      return;
+      return true;
     }
   } catch (e) {
-    if ((e as Error).name === 'AbortError') return;
+    if ((e as Error).name === 'AbortError') return false;
   }
   download(filename, text, type);
+  return true;
 }

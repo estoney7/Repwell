@@ -23,6 +23,7 @@ import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, us
 import { ExercisePicker } from './exercisePicker';
 import { ExerciseDetail } from './exercises';
 import { HomeScreen } from './home';
+import { BackupReminder } from './unlock';
 import { SendToHealthButton } from './health';
 
 const RPE_OPTIONS = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
@@ -495,9 +496,5 @@ function Summary({ w, onDone }: { w: Workout; onDone: () => void }) {
 }
 
 function BackupNudge() {
-  const s = useLiveQuery(() => getSettings(), []);
-  if (!s) return null;
-  const days = s.lastBackupAt ? (Date.now() - new Date(s.lastBackupAt).getTime()) / 86400000 : Infinity;
-  if (days < 7) return null;
-  return <p className="warn small">{s.lastBackupAt ? `Last backup file was ${Math.floor(days)} days ago.` : 'You have not saved a backup file yet.'} Go to Settings to save one to iCloud Drive.</p>;
+  return <BackupReminder className="card" />;
 }
