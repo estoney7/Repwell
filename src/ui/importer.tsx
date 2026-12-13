@@ -238,11 +238,18 @@ export function ImportWizard({ onClose, initialFile }: { onClose: () => void; in
                 {fmtDate(result.workouts[result.workouts.length - 1].startedAt, { year: 'numeric', month: 'short', day: 'numeric' })}.
               </p>
               {result.skippedRows > 0 && <p className="muted small">{result.skippedRows} rows were left out (no date, no exercise, skipped exercise, or no weight and reps, such as cardio).</p>}
+              <div className="import-count">
+                <div><strong>{result.workouts.length - result.dupes.size}</strong><span>new, will be added</span></div>
+                <div><strong>{result.dupes.size}</strong><span>already here, skipped</span></div>
+              </div>
               {result.dupes.size > 0 && (
-                <label className="inline">
-                  {result.dupes.size} look like workouts already here. Import them anyway
-                  <input type="checkbox" checked={includeDupes} onChange={(e) => setIncludeDupes(e.target.checked)} />
-                </label>
+                <>
+                  <p className="muted small">Already here means the same workout from an earlier import, or one on the same day with the same name or mostly the same exercises.</p>
+                  <label className="inline">
+                    Import the skipped ones anyway
+                    <input type="checkbox" checked={includeDupes} onChange={(e) => setIncludeDupes(e.target.checked)} />
+                  </label>
+                </>
               )}
               <h3>Sample</h3>
               {result.workouts.slice(-3).map((w) => (
@@ -256,7 +263,7 @@ export function ImportWizard({ onClose, initialFile }: { onClose: () => void; in
                 </div>
               ))}
               <p className="muted small">Weights shown in {settings.unit}.</p>
-              <button className="btn primary block" onClick={doImport}>
+              <button className="btn primary block" disabled={!includeDupes && result.workouts.length === result.dupes.size} onClick={doImport}>
                 Import {includeDupes ? result.workouts.length : result.workouts.length - result.dupes.size} workouts
               </button>
             </>

@@ -599,3 +599,7 @@ button.rest-chip { min-height: 34px; padding: 4px 10px; }
 .empty-state { text-align: center; }
 .bars-row.labels > div { white-space: nowrap; overflow: visible; font-size: 0.68rem; }
 input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.import-count { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.import-count > div { background: var(--card2); border-radius: 12px; padding: 10px 12px; display: grid; }
+.import-count strong { font-size: 1.4rem; }
+.import-count span { color: var(--muted); font-size: 0.85rem; }

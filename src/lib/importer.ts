@@ -347,18 +347,40 @@ export function buildWorkouts(t: Table, o: ImportOptions): ParsedImport {
   return { workouts: workouts.sort((a, b) => a.startedAt.localeCompare(b.startedAt)), skippedRows: skipped, problems };
 }
 
-/** Possible duplicates: an existing workout that started within 10 minutes with the same number of sets. */
+/**
+ * Possible duplicates of workouts already here:
+ * - the same workout from an earlier import (same source, date and title, so the same id);
+ * - one that started within 10 minutes with the same number of sets;
+ * - one on the same day with the same name, or with at least half of the same exercises.
+ *   This catches a later export of the same history where a set was edited, and a
+ *   workout logged in Repwell that also came in from another app (Caliber gives dates only).
+ */
 export function findDuplicates(incoming: Workout[], existing: Workout[]): Set<string> {
   const dupes = new Set<string>();
   const sets = (w: Workout) => w.entries.reduce((n, e) => n + e.sets.length, 0);
+  const day = (iso: string) => new Date(iso).toDateString();
   const ids = new Set(existing.map((w) => w.id));
+  const byDay = new Map<string, Workout[]>();
+  for (const x of existing) {
+    const k = day(x.startedAt);
+    byDay.set(k, [...(byDay.get(k) ?? []), x]);
+  }
+  const norm = (n: string) => n.trim().toLowerCase();
   for (const w of incoming) {
     if (ids.has(w.id)) {
       dupes.add(w.id);
       continue;
     }
     const t = new Date(w.startedAt).getTime();
-    if (existing.some((x) => Math.abs(new Date(x.startedAt).getTime() - t) < 10 * 60000 && sets(x) === sets(w))) dupes.add(w.id);
+    const same = byDay.get(day(w.startedAt)) ?? [];
+    const exs = new Set(w.entries.map((e) => e.exerciseId));
+    const hit = existing.some((x) => Math.abs(new Date(x.startedAt).getTime() - t) < 10 * 60000 && sets(x) === sets(w)) ||
+      same.some((x) => {
+        if (norm(x.name) === norm(w.name)) return true;
+        const shared = x.entries.filter((e) => exs.has(e.exerciseId)).length;
+        return exs.size > 0 && shared / exs.size >= 0.5;
+      });
+    if (hit) dupes.add(w.id);
   }
   return dupes;
 }

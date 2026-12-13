@@ -70,6 +70,18 @@ describe('building workouts', () => {
     expect(second.map((w) => w.id)).toEqual(first.map((w) => w.id));
     expect(findDuplicates(second, first).size).toBe(2);
   });
+  it('catches an overlapping later export and a workout logged here the same day', () => {
+    const first = buildWorkouts(t, opts).workouts;
+    // Renamed in the other app and a set removed: new id, different set count.
+    const edited = first.map((w) => ({ ...w, id: w.id + 'x', name: w.name + ' (edited)', entries: w.entries.map((e) => ({ ...e, sets: e.sets.slice(0, 1) })) }));
+    expect(findDuplicates(edited, first).size).toBe(2);
+    // Same day, logged here at a different time with the same name.
+    const here = { ...first[0], id: 'mine', startedAt: new Date(new Date(first[0].startedAt).getTime() + 3 * 3600000).toISOString(), entries: [] };
+    expect(findDuplicates([first[0]], [here]).size).toBe(1);
+    // A different workout the same day is not a duplicate.
+    const other = { ...here, name: 'Something else' };
+    expect(findDuplicates([first[0]], [other]).size).toBe(0);
+  });
 });
 
 describe('exercise matching prefers the plain lift', () => {
