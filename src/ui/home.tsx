@@ -7,7 +7,6 @@ import { nextInProgram, startWorkout } from '../lib/workouts';
 import type { Template, Workout } from '../lib/types';
 import { exerciseName, fmtDate, Icon, plural, Sheet, useExercises, useSettings } from './common';
 import { WorkoutDetail } from './history';
-import { StrengthCard } from './strength';
 import { BackupReminder, UnlockProgram } from './unlock';
 import { GymSelect } from './gyms';
 import { usePlan, useSchedule } from './schedule';
@@ -15,7 +14,7 @@ import { usePlan, useSchedule } from './schedule';
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const PR_SHORT: Record<PRKind, string> = { weight: 'Heaviest', '1rm': 'Best 1RM', volume: 'Best set', reps: 'Most reps' };
 
-const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+export const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 const sortTemplates = (a: Template, b: Template) =>
   (a.program ?? '~').localeCompare(b.program ?? '~') || (a.programOrder ?? 0) - (b.programOrder ?? 0) || a.name.localeCompare(b.name);
 
@@ -45,9 +44,7 @@ export function HomeScreen({ onStart }: { onStart: (w: Workout) => void }) {
             <Icon name="plus" size={18} /> Start an empty workout
           </button>
           <BackupReminder />
-          <StrengthCard finished={finished} />
           <ThisWeek finished={finished} templates={templates} onStart={start} />
-          <RecentPRs finished={finished} />
           {finished[0] && <LastWorkout w={finished[0]} />}
           <QuickTemplates templates={templates} finished={finished} onStart={start} />
         </>
@@ -203,7 +200,7 @@ function regions(ws: Workout[], byId: ReturnType<typeof useExercises>['byId']): 
   return (Object.keys(count) as Region[]).filter((r) => total && count[r] / total >= 0.25);
 }
 
-function DayDot({ d, finished, plan, templates, selected, onPick, compact = false }: { d: Date; finished: Workout[]; plan: PlanList; templates: Template[]; selected: boolean; onPick: () => void; compact?: boolean }) {
+export function DayDot({ d, finished, plan, templates, selected, onPick, compact = false }: { d: Date; finished: Workout[]; plan: PlanList; templates: Template[]; selected: boolean; onPick: () => void; compact?: boolean }) {
   const now = new Date();
   const logged = finished.filter((w) => sameDay(new Date(w.startedAt), d));
   const train = !logged.length && plan.some((p) => p.kind === 'train' && sameDay(p.date, d));
@@ -224,7 +221,7 @@ function DayDot({ d, finished, plan, templates, selected, onPick, compact = fals
 }
 
 /** What happened, or is planned, on one day: logged workouts open for viewing and editing. */
-function DayDetail({ d, finished, plan, templates, onStart }: { d: Date; finished: Workout[]; plan: PlanList; templates: Template[]; onStart: (t?: Template) => void }) {
+export function DayDetail({ d, finished, plan, templates, onStart }: { d: Date; finished: Workout[]; plan: PlanList; templates: Template[]; onStart: (t?: Template) => void }) {
   const { byId } = useExercises();
   const { unit } = useSettings();
   const [open, setOpen] = useState<string | null>(null);
@@ -307,7 +304,7 @@ function ThisWeek({ finished, templates, onStart }: { finished: Workout[]; templ
   );
 }
 
-function Legend() {
+export function Legend() {
   return (
     <div className="legend">
       <span><i className="tag-legs" /> Legs</span>
@@ -319,7 +316,8 @@ function Legend() {
   );
 }
 
-export function MonthSheet({ finished, templates, onStart, onClose }: { finished: Workout[]; templates: Template[]; onStart?: (t?: Template) => void; onClose: () => void }) {
+/** Month grid with arrows, totals for the month, and the picked day's workouts. */
+export function MonthView({ finished, templates, onStart }: { finished: Workout[]; templates: Template[]; onStart?: (t?: Template) => void }) {
   const { unit } = useSettings();
   const plan = usePlan(60);
   const now = new Date();
@@ -332,7 +330,7 @@ export function MonthSheet({ finished, templates, onStart, onClose }: { finished
   const inMonth = finished.filter((w) => { const d = new Date(w.startedAt); return d.getMonth() === anchor.getMonth() && d.getFullYear() === anchor.getFullYear(); });
   const shift = (n: number) => setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() + n, 1));
   return (
-    <Sheet title="Calendar" onClose={onClose}>
+    <>
       <div className="month-nav">
         <button className="icon-btn" aria-label="Previous month" onClick={() => shift(-1)}><Icon name="back" /></button>
         <strong>{anchor.toLocaleDateString('en-CA', { month: 'long', year: 'numeric' })}</strong>
@@ -354,12 +352,20 @@ export function MonthSheet({ finished, templates, onStart, onClose }: { finished
         <div><strong>{inMonth.reduce((n, w) => n + workoutSetCount(w), 0)}</strong><span>sets</span></div>
         <div><strong>{formatTotal(inMonth.reduce((n, w) => n + workoutVolumeKg(w), 0), unit, true)}</strong><span>{unit} lifted</span></div>
       </div>
-      <DayDetail d={picked} finished={finished} plan={plan} templates={templates} onStart={(t) => { onClose(); onStart?.(t); }} />
+      <DayDetail d={picked} finished={finished} plan={plan} templates={templates} onStart={(t) => onStart?.(t)} />
+    </>
+  );
+}
+
+export function MonthSheet({ finished, templates, onStart, onClose }: { finished: Workout[]; templates: Template[]; onStart?: (t?: Template) => void; onClose: () => void }) {
+  return (
+    <Sheet title="Calendar" onClose={onClose}>
+      <MonthView finished={finished} templates={templates} onStart={(t) => { onClose(); onStart?.(t); }} />
     </Sheet>
   );
 }
 
-function RecentPRs({ finished }: { finished: Workout[] }) {
+export function RecentPRs({ finished, limit = 4 }: { finished: Workout[]; limit?: number }) {
   const { byId } = useExercises();
   const { unit } = useSettings();
   const list = useMemo(() => {
@@ -378,8 +384,8 @@ function RecentPRs({ finished }: { finished: Workout[] }) {
     }
     // One line per exercise: its most recent record.
     const seen = new Set<string>();
-    return out.filter((p) => !seen.has(p.ex) && seen.add(p.ex)).slice(0, 4);
-  }, [finished, byId, unit]);
+    return out.filter((p) => !seen.has(p.ex) && seen.add(p.ex)).slice(0, limit);
+  }, [finished, byId, unit, limit]);
   if (!list.length) return null;
   return (
     <div className="panel">
@@ -410,9 +416,9 @@ function LastWorkout({ w }: { w: Workout }) {
     <div className="panel">
       <div className="panel-head">
         <h3>Last workout</h3>
-        <a className="link small" href="#history">History</a>
+        <a className="link small" href="#progress">All workouts</a>
       </div>
-      <WorkoutRow w={w} byId={byId} unit={unit} onClick={() => (location.hash = 'history')} />
+      <WorkoutRow w={w} byId={byId} unit={unit} onClick={() => (location.hash = 'progress')} />
     </div>
   );
 }

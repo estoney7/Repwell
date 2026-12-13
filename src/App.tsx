@@ -7,7 +7,7 @@ import type { Exercise } from './lib/types';
 import { DEFAULT_SETTINGS } from './lib/types';
 import { ExercisesContext, Icon, SettingsContext, type IconName } from './ui/common';
 import { WorkoutScreen } from './ui/workout';
-import { HistoryScreen } from './ui/history';
+import { ProgressScreen } from './ui/progressTab';
 import { TemplatesScreen } from './ui/templates';
 import { ExercisesScreen } from './ui/exercises';
 import { bgValue, SettingsScreen } from './ui/settings';
@@ -16,7 +16,7 @@ import { UndoBar } from './ui/undoBar';
 
 const TABS = [
   { id: 'workout', label: 'Workout', icon: 'dumbbell' },
-  { id: 'history', label: 'History', icon: 'history' },
+  { id: 'progress', label: 'Progress', icon: 'chart' },
   { id: 'templates', label: 'Templates', icon: 'list' },
   { id: 'exercises', label: 'Exercises', icon: 'book' },
   { id: 'settings', label: 'Settings', icon: 'gear' }
@@ -24,7 +24,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]['id'];
 
 function tabFromHash(): Tab {
-  const h = location.hash.replace('#', '');
+  const h = location.hash.replace('#', '').replace(/^history$/, 'progress');
   return (TABS.find((t) => t.id === h)?.id ?? 'workout') as Tab;
 }
 
@@ -92,7 +92,7 @@ export function App() {
             </div>
           )}
           {tab === 'workout' && <WorkoutScreen />}
-          {tab === 'history' && <HistoryScreen />}
+          {tab === 'progress' && <ProgressScreen />}
           {tab === 'templates' && <TemplatesScreen />}
           {tab === 'exercises' && <ExercisesScreen />}
           {tab === 'settings' && <SettingsScreen />}

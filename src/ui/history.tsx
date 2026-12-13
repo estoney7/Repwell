@@ -1,70 +1,12 @@
 import { useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
-import { formatDuration, formatWeight, fromDisplay, prsInWorkout, toDisplay, workoutSetCount, workoutVolumeKg } from '../lib/calc';
+import { formatDuration, formatWeight, fromDisplay, prsInWorkout, toDisplay } from '../lib/calc';
 import { nowIso } from '../lib/ids';
 import { templateFromWorkout } from '../lib/workouts';
 import type { Workout } from '../lib/types';
-import { MuscleVolume } from './volume';
-import { MonthSheet, WorkoutRow } from './home';
-import { Progress } from './progress';
 import { SendToHealthButton } from './health';
-import { PullRefresh, refreshApp } from './pullRefresh';
 import { offerUndo } from '../lib/undo';
-import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, useExercises, useSettings } from './common';
-
-export function HistoryScreen() {
-  const loaded = useLiveQuery(() => db.workouts.orderBy('startedAt').reverse().filter((w) => w.endedAt != null).toArray(), []);
-  const workouts = loaded ?? [];
-  const { byId } = useExercises();
-  const { unit } = useSettings();
-  const [open, setOpen] = useState<string | null>(null);
-  const [cal, setCal] = useState(false);
-  const templates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
-  const [view, setView] = useState<'workouts' | 'progress' | 'muscles'>('workouts');
-  const openW = workouts.find((w) => w.id === open);
-  let lastMonth = '';
-  return (
-    <section>
-      <PullRefresh onRefresh={refreshApp} />
-      <header className="screen-head">
-        <h1>History</h1>
-        <button className="btn small" onClick={() => setCal(true)}>
-          <Icon name="calendar" size={16} /> Calendar
-        </button>
-      </header>
-      {cal && <MonthSheet finished={workouts} templates={templates} onClose={() => setCal(false)} />}
-      <div className="seg">
-        <button className={view === 'workouts' ? 'on' : ''} onClick={() => setView('workouts')}>Workouts</button>
-        <button className={view === 'progress' ? 'on' : ''} onClick={() => setView('progress')}>Progress</button>
-        <button className={view === 'muscles' ? 'on' : ''} onClick={() => setView('muscles')}>Muscles</button>
-      </div>
-      {view === 'muscles' ? <MuscleVolume workouts={workouts} /> : view === 'progress' ? <Progress workouts={workouts} /> : <>
-      {loaded && workouts.length === 0 && <p className="muted">Finished workouts show up here.</p>}
-      <ul className="list">
-        {workouts.map((w) => {
-          const month = fmtDate(w.startedAt, { month: 'long', year: 'numeric' });
-          const showMonth = month !== lastMonth;
-          lastMonth = month;
-          const count = showMonth ? workouts.filter((x) => fmtDate(x.startedAt, { month: 'long', year: 'numeric' }) === month).length : 0;
-          return (
-            <li key={w.id}>
-              {showMonth && (
-                <div className="month">
-                  <h3>{month}</h3>
-                  <span className="muted small">{plural(count, 'workout')}</span>
-                </div>
-              )}
-              <WorkoutRow w={w} byId={byId} unit={unit} onClick={() => setOpen(w.id)} />
-            </li>
-          );
-        })}
-      </ul>
-      </>}
-      {openW && <WorkoutDetail w={openW} all={workouts} onClose={() => setOpen(null)} />}
-    </section>
-  );
-}
+import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, Sheet, useExercises, useSettings } from './common';
 
 export function WorkoutDetail({ w, all, onClose }: { w: Workout; all: Workout[]; onClose: () => void }) {
   const { byId } = useExercises();

@@ -214,7 +214,7 @@ export function NumberBox({
   );
 }
 
-export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear' | 'chevron' | 'play' | 'calendar' | 'close' | 'grip' | 'refresh' | 'calc';
+export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear' | 'chevron' | 'play' | 'calendar' | 'close' | 'grip' | 'refresh' | 'calc' | 'chart';
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const p: Record<string, ReactNode> = {
@@ -232,6 +232,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     calendar: <path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zM4 10h16M8 2v4M16 2v4" />,
     chevron: <path d="M9 5l7 7-7 7" />,
     close: <path d="M6 6l12 12M18 6L6 18" />,
+    chart: <path d="M4 20V10M10 20V4M16 20v-7M21 20H3" />,
     calc: <path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8v3H8zM8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01" />,
     grip: <path d="M5 9h14M5 15h14" />,
     refresh: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />,
