@@ -20,6 +20,7 @@ import {
   toggleSupersetWithNext
 } from '../lib/workouts';
 import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useNow, useSettings } from './common';
+import { SetStepper, SwipeRow } from './stepper';
 import { ExercisePicker } from './exercisePicker';
 import { ExerciseDetail } from './exercises';
 import { HomeScreen } from './home';
@@ -307,8 +308,30 @@ function EntryCard({
   onChange: (fn: (e: WorkoutEntry) => void) => void;
 }) {
   const { byId } = useExercises();
-  const { unit } = useSettings();
+  const { unit, weightStep } = useSettings();
   const last = useLiveQuery(() => lastEntryFor(entry.exerciseId, workoutId), [entry.exerciseId, workoutId]);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<{ set: LoggedSet; index: number } | null>(null);
+  useEffect(() => {
+    if (!removed) return;
+    const t = setTimeout(() => setRemoved(null), 6000);
+    return () => clearTimeout(t);
+  }, [removed]);
+  const removeSet = (i: number) => {
+    const set = entry.sets[i];
+    if (!set) return;
+    onChange((e) => void e.sets.splice(i, 1));
+    setRemoved({ set, index: i });
+  };
+  const undoRemove = () => {
+    if (!removed) return;
+    const r = removed;
+    onChange((e) => void e.sets.splice(Math.min(r.index, e.sets.length), 0, r.set));
+    setRemoved(null);
+  };
+  const editIndex = entry.sets.findIndex((x) => x.id === editId);
+  const editSet = editIndex >= 0 ? entry.sets[editIndex] : null;
+  const shown = (kg: number | null) => (toDisplay(kg, unit) != null ? Number(formatWeight(kg, unit)) : null);
   const lastSets = last?.entry.sets.filter((s) => s.done) ?? [];
   const cls = ['card', 'entry', group.inGroup ? 'superset' : '', group.first ? 'ss-first' : '', group.last ? 'ss-last' : ''].join(' ');
   let workingIndex = 0;
@@ -323,9 +346,9 @@ function EntryCard({
         {group.linkedNext ? (
           <span className="muted small rest-chip">No rest, next exercise</span>
         ) : entry.restSec > 0 && (
-          <span className="muted small rest-chip">
+          <button className="muted small rest-chip" aria-label="Start rest timer now" onClick={() => { unlockAudio(); startRest(entry.restSec, exerciseName(byId, entry.exerciseId)); }}>
             <Icon name="timer" size={14} /> {formatClock(entry.restSec)}
-          </span>
+          </button>
         )}
         <button className="icon-btn" aria-label="Exercise options" onClick={onMenu}>
           <Icon name="more" />
@@ -346,7 +369,7 @@ function EntryCard({
         const prev = lastSets[i];
         const pr = prs.get(s.id);
         return (
-          <div key={s.id}>
+          <SwipeRow key={s.id} rightLabel={s.done ? 'Not done' : 'Done'} leftLabel="Delete" onRight={() => onComplete(s)} onLeft={() => removeSet(i)}>
             <div className={`set-grid ${s.done ? 'done' : ''}`}>
               <button
                 className={`set-type t-${s.type}`}
@@ -368,12 +391,12 @@ function EntryCard({
               >
                 {prev ? `${prev.weightKg != null ? formatWeight(prev.weightKg, unit) : 'BW'} x ${prev.reps ?? 0}` : '-'}
               </button>
-              <NumberBox
-                label={`Set ${i + 1} weight`}
-                value={toDisplay(s.weightKg, unit) != null ? Number(formatWeight(s.weightKg, unit)) : null}
-                onChange={(v) => onChange((e) => void (e.sets[i].weightKg = fromDisplay(v, unit)))}
-              />
-              <NumberBox label={`Set ${i + 1} reps`} value={s.reps} onChange={(v) => onChange((e) => void (e.sets[i].reps = v == null ? null : Math.round(v)))} />
+              <button className="num" aria-label={`Set ${i + 1} weight`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
+                {shown(s.weightKg) ?? ''}
+              </button>
+              <button className="num" aria-label={`Set ${i + 1} reps`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
+                {s.reps ?? ''}
+              </button>
               <select
                 className="rpe"
                 aria-label={`Set ${i + 1} RPE`}
@@ -394,9 +417,29 @@ function EntryCard({
                 <Icon name="trophy" size={14} /> {pr.map((p) => PR_LABEL[p]).join(', ')}
               </div>
             )}
-          </div>
+          </SwipeRow>
         );
       })}
+      {removed && (
+        <div className="undo-bar" role="status">
+          <span>Set removed</span>
+          <button className="link" onClick={undoRemove}>Undo</button>
+        </div>
+      )}
+      {editSet && (
+        <SetStepper
+          title={`${exerciseName(byId, entry.exerciseId)} · set ${editIndex + 1}`}
+          unit={unit}
+          weight={shown(editSet.weightKg)}
+          reps={editSet.reps}
+          weightStep={weightStep}
+          done={editSet.done}
+          onWeight={(v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) x.weightKg = fromDisplay(v, unit); })}
+          onReps={(v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) x.reps = v == null ? null : Math.round(v); })}
+          onTick={() => onComplete(editSet)}
+          onClose={() => setEditId(null)}
+        />
+      )}
       <div className="entry-foot">
         <button className="link" onClick={() => onChange((e) => void e.sets.push(blankSet(e.sets[e.sets.length - 1])))}>
           <Icon name="plus" size={16} /> Add set
