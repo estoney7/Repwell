@@ -109,7 +109,7 @@ export function NumberBox({
   );
 }
 
-export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear';
+export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear' | 'chevron' | 'play';
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const p: Record<string, ReactNode> = {
@@ -124,6 +124,8 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     trophy: <path d="M8 4h8v6a4 4 0 0 1-8 0V4zM8 6H4v2a4 4 0 0 0 4 4M16 6h4v2a4 4 0 0 1-4 4M12 14v4M8 21h8" />,
     search: <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" />,
     back: <path d="M15 5l-7 7 7 7" />,
+    chevron: <path d="M9 5l7 7-7 7" />,
+    play: <path d="M7 4.5v15l12-7.5z" fill="currentColor" />,
     dumbbell: <path d="M6 8v8M3 10v4M18 8v8M21 10v4M6 12h12" />,
     history: <path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 8v4l3 2" />,
     list: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,

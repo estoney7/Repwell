@@ -7,7 +7,8 @@ import { toggleSupersetWithNext } from '../lib/workouts';
 import type { Template } from '../lib/types';
 import { exerciseName, Icon, NumberBox, Sheet, useExercises, useSettings } from './common';
 import { ExercisePicker } from './exercisePicker';
-import { ScheduleEditor } from './schedule';
+import { shortName } from './home';
+import { ScheduleEditor, useSchedule } from './schedule';
 
 export function TemplatesScreen() {
   const templates = (useLiveQuery(() => db.templates.orderBy('name').toArray(), []) ?? []).sort(
@@ -19,6 +20,12 @@ export function TemplatesScreen() {
   const blank = (): Template => ({ id: newId(), name: 'New template', notes: '', items: [], createdAt: nowIso(), updatedAt: nowIso() });
   const shown = templates.filter((t) => !t.archived);
   const hidden = templates.filter((t) => t.archived);
+  const groups: [string, Template[]][] = [];
+  for (const t of shown) {
+    const g = groups.find(([p]) => p === (t.program ?? ''));
+    if (g) g[1].push(t);
+    else groups.push([t.program ?? '', [t]]);
+  }
   return (
     <section>
       <header className="screen-head">
@@ -27,23 +34,30 @@ export function TemplatesScreen() {
           <Icon name="plus" size={16} /> New
         </button>
       </header>
-      <h3>Schedule</h3>
-      <ScheduleEditor programs={[...new Set(shown.map((t) => t.program).filter(Boolean))] as string[]} />
-      <h3>Templates</h3>
+      <ScheduleSummary programs={[...new Set(shown.map((t) => t.program).filter(Boolean))] as string[]} />
       {shown.length === 0 && <p className="muted">A template is a saved list of exercises and sets you can start in one tap.</p>}
-      <ul className="list">
-        {shown.map((t) => (
-          <li key={t.id}>
-            <button className="row" onClick={() => setEditing(structuredClone(t))}>
-              <div className="grow">
-                <div>{t.name}</div>
-                {t.program && <div className="muted small">{t.program}</div>}
-                <div className="muted small clamp">{t.items.map((i) => exerciseName(byId, i.exerciseId)).join(', ') || 'No exercises'}</div>
-              </div>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {groups.map(([program, list]) => (
+        <div key={program} className="panel">
+          <div className="panel-head">
+            <h3>{program || 'My templates'}</h3>
+            <span className="muted small">{list.length}</span>
+          </div>
+          <ul className="list compact">
+            {list.map((t) => (
+              <li key={t.id}>
+                <button className="trow" onClick={() => setEditing(structuredClone(t))}>
+                  {t.programOrder ? <span className="order">{t.programOrder}</span> : <span className="order blank"><Icon name="list" size={15} /></span>}
+                  <span className="grow">
+                    <span className="clamp trow-name">{shortName(t)}</span>
+                    <span className="muted small clamp">{t.items.map((i) => exerciseName(byId, i.exerciseId)).join(' · ') || 'No exercises'}</span>
+                  </span>
+                  <Icon name="chevron" size={18} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
       {hidden.length > 0 && (
         <details>
           <summary className="muted">Hidden templates ({hidden.length})</summary>
@@ -205,5 +219,30 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
         />
       )}
     </Sheet>
+  );
+}
+
+function ScheduleSummary({ programs }: { programs: string[] }) {
+  const s = useSchedule();
+  const [open, setOpen] = useState(false);
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const text =
+    s.mode === 'off'
+      ? 'No schedule'
+      : s.mode === 'interval'
+        ? `Every ${s.intervalDays === 1 ? 'day' : s.intervalDays === 2 ? 'other day' : 'third day'}`
+        : s.weekdays.map((d) => days[d]).join(', ') || 'No days picked';
+  return (
+    <div className="panel">
+      <button className="trow" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="order blank"><Icon name="timer" size={15} /></span>
+        <span className="grow">
+          <span className="trow-name">Schedule</span>
+          <span className="muted small clamp">{text}{s.mode !== 'off' ? ` · ${s.program ?? programs[0] ?? 'no program'}` : ''}</span>
+        </span>
+        <span className="link small">{open ? 'Done' : 'Edit'}</span>
+      </button>
+      {open && <ScheduleEditor programs={programs} />}
+    </div>
   );
 }

@@ -189,3 +189,10 @@ export function muscleSets(workouts: Workout[], info: (exerciseId: string) => Mu
   }
   return out;
 }
+
+/** Display only: a total like 143719.4 lb as "143,719", or "144k" when compact. */
+export function formatTotal(kg: number, unit: Unit, compact = false): string {
+  const v = toDisplay(kg, unit) ?? 0;
+  if (compact && v >= 10000) return `${(v / 1000).toFixed(v >= 100000 ? 0 : 1)}k`;
+  return Math.round(v).toLocaleString('en-CA');
+}

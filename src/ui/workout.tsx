@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSettings } from '../lib/db';
 import { nowIso } from '../lib/ids';
-import { formatClock, formatDuration, formatWeight, fromDisplay, prsInWorkout, toDisplay, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
+import { formatClock, formatDuration, formatTotal, formatWeight, fromDisplay, prsInWorkout, toDisplay, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
 import { startRest, stopRest, unlockAudio } from '../lib/timer';
 import type { LoggedSet, SetType, Template, Workout, WorkoutEntry } from '../lib/types';
 import {
@@ -22,8 +22,7 @@ import {
 import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useNow, useSettings } from './common';
 import { ExercisePicker } from './exercisePicker';
 import { ExerciseDetail } from './exercises';
-import { GymSelect } from './gyms';
-import { PlanStrip, useSchedule } from './schedule';
+import { HomeScreen } from './home';
 import { SendToHealthButton } from './health';
 
 const RPE_OPTIONS = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
@@ -74,7 +73,7 @@ export function WorkoutScreen() {
       </section>
     );
   if (summary) return <Summary w={summary} onDone={() => setSummary(null)} />;
-  if (!w) return <StartScreen onStart={setW} />;
+  if (!w) return <HomeScreen onStart={setW} />;
   return (
     <ActiveWorkout
       initial={w}
@@ -83,65 +82,6 @@ export function WorkoutScreen() {
         if (finished) setSummary(finished);
       }}
     />
-  );
-}
-
-function StartScreen({ onStart }: { onStart: (w: Workout) => void }) {
-  const templates = useLiveQuery(() => db.templates.orderBy('name').toArray(), []) ?? [];
-  const last = useLiveQuery(() => db.workouts.orderBy('startedAt').reverse().filter((w) => w.endedAt != null).first(), []);
-  const lastByTemplate = useLiveQuery(async () => {
-    const m = new Map<string, string>();
-    const ws = await db.workouts.orderBy('startedAt').reverse().toArray();
-    for (const w of ws) if (w.templateId && w.endedAt && !m.has(w.templateId)) m.set(w.templateId, w.startedAt);
-    return m;
-  }, []);
-  const finished = useLiveQuery(() => db.workouts.filter((w) => w.endedAt != null).toArray(), []) ?? [];
-  const start = async (t?: Template) => onStart(await startWorkout(t));
-  const active = templates.filter((t) => !t.archived).sort((a, b) => (a.program ?? '~').localeCompare(b.program ?? '~') || (a.programOrder ?? 0) - (b.programOrder ?? 0) || a.name.localeCompare(b.name));
-  const programs = [...new Set(active.map((t) => t.program).filter(Boolean))] as string[];
-  const schedule = useSchedule();
-  const scheduled = schedule.mode !== 'off' ? schedule.program ?? programs[0] ?? null : null;
-  const nextUp = programs.filter((p) => p !== scheduled).map((p) => ({ p, t: nextInProgram(active, finished, p) })).filter((x) => x.t);
-  return (
-    <section>
-      <header className="screen-head">
-        <h1>Workout</h1>
-      </header>
-      <PlanStrip onStart={start} />
-      <GymSelect />
-      <button className={`btn block big ${scheduled ? '' : 'primary'}`} onClick={() => start()}>
-        Start empty workout
-      </button>
-      {last && (
-        <p className="muted small">
-          Last workout: {last.name}, {fmtDate(last.startedAt)}
-        </p>
-      )}
-      {nextUp.map(({ p, t }) => (
-        <button key={p} className="btn block big next-up" onClick={() => start(t)}>
-          <span className="muted small">Next in {p}</span>
-          <span>{t!.name}</span>
-        </button>
-      ))}
-      <h3>Start from a template</h3>
-      {active.length === 0 && <p className="muted">No templates yet. Make one on the Templates tab, or save any finished workout as a template.</p>}
-      <ul className="list">
-        {active.map((t) => (
-          <li key={t.id}>
-            <button className="row" onClick={() => start(t)}>
-              <div className="grow">
-                <div>{t.name}</div>
-                <div className="muted small">
-                  {t.items.length} exercises
-                  {lastByTemplate?.get(t.id) ? ` · last done ${fmtDate(lastByTemplate.get(t.id)!)}` : ''}
-                </div>
-              </div>
-              <span className="muted">Start</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 
@@ -216,7 +156,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
 
   return (
     <section>
-      <header className="screen-head">
+      <header className="screen-head active-head">
         {editingName ? (
           <input
             className="title-input"
@@ -513,7 +453,7 @@ function Summary({ w, onDone }: { w: Workout; onDone: () => void }) {
       <div className="stats">
         <div><span className="muted small">Time</span><strong>{formatDuration(new Date(w.endedAt!).getTime() - new Date(w.startedAt).getTime())}</strong></div>
         <div><span className="muted small">Sets</span><strong>{workoutSetCount(w)}</strong></div>
-        <div><span className="muted small">Volume</span><strong>{formatWeight(workoutVolumeKg(w), unit)} {unit}</strong></div>
+        <div><span className="muted small">Volume</span><strong>{formatTotal(workoutVolumeKg(w), unit)} {unit}</strong></div>
       </div>
       {prList.length > 0 && (
         <>

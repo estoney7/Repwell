@@ -259,8 +259,9 @@ export function ExercisesScreen() {
         {results.slice(0, 200).map((e) => (
           <li key={e.id}>
             <button className="row" onClick={() => setOpen(e.id)}>
+              <Thumb e={e} />
               <div className="grow">
-                <div>{e.name}</div>
+                <div className="clamp">{e.name}</div>
                 <div className="muted small">
                   {titleCase(e.primaryMuscles.join(', ') || 'other')} · {titleCase(e.equipment)}
                   {e.source === 'custom' ? ' · Custom' : ''}
@@ -279,4 +280,10 @@ export function ExercisesScreen() {
       )}
     </section>
   );
+}
+
+export function Thumb({ e }: { e: Exercise }) {
+  const [failed, setFailed] = useState(false);
+  if (!e.images[0] || failed) return <span className="thumb blank">{e.name.slice(0, 1)}</span>;
+  return <img className="thumb" src={imageUrl(e.images[0])} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
 }

@@ -6,6 +6,7 @@ import { nowIso } from '../lib/ids';
 import { templateFromWorkout } from '../lib/workouts';
 import type { Workout } from '../lib/types';
 import { MuscleVolume } from './volume';
+import { WorkoutRow } from './home';
 import { Progress } from './progress';
 import { SendToHealthButton } from './health';
 import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, useExercises, useSettings } from './common';
@@ -36,19 +37,16 @@ export function HistoryScreen() {
           const month = fmtDate(w.startedAt, { month: 'long', year: 'numeric' });
           const showMonth = month !== lastMonth;
           lastMonth = month;
+          const count = showMonth ? workouts.filter((x) => fmtDate(x.startedAt, { month: 'long', year: 'numeric' }) === month).length : 0;
           return (
             <li key={w.id}>
-              {showMonth && <h3 className="month">{month}</h3>}
-              <button className="row" onClick={() => setOpen(w.id)}>
-                <div className="grow">
-                  <div>{w.name}</div>
-                  <div className="muted small">
-                    {fmtDate(w.startedAt)} · {formatDuration(new Date(w.endedAt!).getTime() - new Date(w.startedAt).getTime())} · {plural(workoutSetCount(w), 'set')} ·{' '}
-                    {formatWeight(workoutVolumeKg(w), unit)} {unit}
-                  </div>
-                  <div className="muted small clamp">{w.entries.map((e) => exerciseName(byId, e.exerciseId)).join(', ')}</div>
+              {showMonth && (
+                <div className="month">
+                  <h3>{month}</h3>
+                  <span className="muted small">{plural(count, 'workout')}</span>
                 </div>
-              </button>
+              )}
+              <WorkoutRow w={w} byId={byId} unit={unit} onClick={() => setOpen(w.id)} />
             </li>
           );
         })}

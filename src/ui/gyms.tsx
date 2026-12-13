@@ -20,10 +20,19 @@ export function platesInUnit(g: GymProfile | undefined, unit: Unit): number[] {
   return g.platesKg.map((kg) => Number(formatWeight(kg, unit))).sort((a, b) => b - a);
 }
 
-export function GymSelect() {
+export function GymSelect({ compact = false }: { compact?: boolean }) {
   const gyms = useLiveQuery(() => db.gyms.orderBy('name').toArray(), []) ?? [];
   const { activeGymId } = useSettings();
   if (!gyms.length) return null;
+  if (compact)
+    return (
+      <select className="pill-select" aria-label="Gym" value={activeGymId ?? ''} onChange={(e) => saveSettings({ activeGymId: e.target.value || null })}>
+        <option value="">Any gym</option>
+        {gyms.map((g) => (
+          <option key={g.id} value={g.id}>{g.name}</option>
+        ))}
+      </select>
+    );
   return (
     <label className="inline">
       Gym
