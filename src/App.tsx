@@ -66,6 +66,7 @@ export function App() {
   return (
     <SettingsContext.Provider value={settings}>
       <ExercisesContext.Provider value={exercises}>
+        <div className={`bg-art bg-${settings.background ?? 'glow'}`} aria-hidden="true" />
         <main className="app">
           {tab === 'workout' && <WorkoutScreen />}
           {tab === 'history' && <HistoryScreen />}

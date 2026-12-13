@@ -124,8 +124,11 @@ export interface Settings {
   healthShortcut?: string | null;
   /** Used only for the strength score; kept on this device. */
   profile?: Profile;
+  /** Decorative background behind the screens. */
+  background?: Background;
   updatedAt: string;
 }
+export type Background = 'glow' | 'grid' | 'contour' | 'plain';
 export interface Profile {
   /** Which published standards to compare with: men's or women's. */
   sex: 'male' | 'female' | null;

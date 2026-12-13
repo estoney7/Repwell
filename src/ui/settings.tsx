@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveSettings } from '../lib/db';
 import { backupFileName, buildBackup, parseBackup, restoreBackup, workoutsToCsv, BackupError, type BackupFile } from '../lib/backup';
 import { epley1RM, formatClock, formatWeight, platesPerSide } from '../lib/calc';
-import type { Unit } from '../lib/types';
+import type { Background, Unit } from '../lib/types';
 import { ImportWizard } from './importer';
 import { HealthSection } from './health';
 import { GymsSection, platesInUnit, useActiveGym } from './gyms';
@@ -26,6 +26,15 @@ export function SettingsScreen() {
           <select value={s.unit} onChange={(e) => saveSettings({ unit: e.target.value as Unit, weightStep: e.target.value === 'kg' ? 2.5 : 5 })}>
             <option value="lb">Pounds (lb)</option>
             <option value="kg">Kilograms (kg)</option>
+          </select>
+        </label>
+        <label className="inline">
+          Background
+          <select value={s.background ?? 'glow'} onChange={(e) => saveSettings({ background: e.target.value as Background })}>
+            <option value="glow">Glow</option>
+            <option value="grid">Grid</option>
+            <option value="contour">Contour lines</option>
+            <option value="plain">Plain</option>
           </select>
         </label>
         <label className="inline">
