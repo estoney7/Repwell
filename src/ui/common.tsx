@@ -13,8 +13,20 @@ export function exerciseName(byId: Map<string, Exercise>, id: string) {
 }
 
 let sheetDepth = 0;
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/**
+ * Bottom sheet. Slides up when opened; drag the handle or header down, or pull the
+ * content down when it is scrolled to the top, to close it. A short fast flick closes too.
+ */
 export function Sheet({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLDivElement>(null);
+  const closing = useRef(false);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
   // Lock the page behind the sheet. iPhone Safari ignores overflow:hidden on body,
   // so pin the body in place and put the scroll position back afterwards.
   useEffect(() => {
@@ -35,15 +47,106 @@ export function Sheet({ title, onClose, children, actions }: { title: string; on
       }
     };
   }, []);
+
+  const animateClose = () => {
+    if (closing.current) return;
+    closing.current = true;
+    const el = sheetRef.current;
+    if (!el || reduceMotion()) return closeRef.current();
+    el.style.transition = 'transform 0.22s cubic-bezier(0.3, 0, 0.8, 0.15)';
+    el.style.transform = 'translateY(100%)';
+    if (backRef.current) {
+      backRef.current.style.transition = 'opacity 0.22s';
+      backRef.current.style.opacity = '0';
+    }
+    setTimeout(() => closeRef.current(), 210);
+  };
+
+  useEffect(() => {
+    const el = sheetRef.current!;
+    let startY = 0, startX = 0, startT = 0, dy = 0;
+    let state: 'idle' | 'maybe' | 'drag' | 'scroll' = 'idle';
+    let canDrag = false;
+    const setY = (y: number) => {
+      el.style.transform = `translateY(${y}px)`;
+      if (backRef.current) backRef.current.style.opacity = String(Math.max(0.2, 1 - y / (el.offsetHeight || 1)));
+    };
+    const start = (e: TouchEvent) => {
+      if (closing.current || e.touches.length > 1) return;
+      const t = e.target as HTMLElement;
+      // A sheet opened from inside another sheet handles its own drags.
+      if (t.closest('.sheet') !== el) return;
+      const inHead = !!t.closest('.sheet-grip, .sheet-head');
+      const inBody = bodyRef.current?.contains(t);
+      // Text boxes and sliders keep their own gestures.
+      if (t.closest('input[type=range], textarea, select')) return;
+      canDrag = inHead || (!!inBody && (bodyRef.current!.scrollTop <= 0));
+      startY = e.touches[0].clientY;
+      startX = e.touches[0].clientX;
+      startT = Date.now();
+      dy = 0;
+      state = canDrag ? 'maybe' : 'idle';
+    };
+    const move = (e: TouchEvent) => {
+      if (state === 'idle' || state === 'scroll') return;
+      const y = e.touches[0].clientY - startY;
+      const x = e.touches[0].clientX - startX;
+      if (state === 'maybe') {
+        if (Math.abs(y) < 6 && Math.abs(x) < 6) return;
+        // Only a downward, mostly vertical pull drags the sheet; anything else scrolls.
+        if (y > 0 && Math.abs(y) > Math.abs(x) * 1.2) {
+          state = 'drag';
+          el.style.transition = 'none';
+          (document.activeElement as HTMLElement | null)?.blur?.();
+        } else {
+          state = 'scroll';
+          return;
+        }
+      }
+      e.preventDefault();
+      dy = y > 0 ? y : y / 4;
+      setY(Math.max(0, dy));
+    };
+    const end = () => {
+      if (state !== 'drag') {
+        state = 'idle';
+        return;
+      }
+      state = 'idle';
+      const v = dy / Math.max(1, Date.now() - startT);
+      if (dy > el.offsetHeight * 0.25 || (v > 0.5 && dy > 30)) animateClose();
+      else {
+        el.style.transition = 'transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1)';
+        el.style.transform = 'translateY(0)';
+        if (backRef.current) {
+          backRef.current.style.transition = 'opacity 0.25s';
+          backRef.current.style.opacity = '1';
+        }
+      }
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    return () => {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+    };
+  }, []);
+
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div className="sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+    <div className="sheet-backdrop" onClick={animateClose}>
+      <div className="sheet-dim" ref={backRef} />
+      <div className="sheet" ref={sheetRef} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-grip" aria-hidden="true"><span /></div>
         <div className="sheet-head">
-          <button className="link" onClick={onClose}>Close</button>
+          <button className="link" onClick={animateClose}>Close</button>
           <h2>{title}</h2>
           <div className="sheet-actions">{actions}</div>
         </div>
-        <div className="sheet-body">{children}</div>
+        <div className="sheet-body" ref={bodyRef}>{children}</div>
       </div>
     </div>
   );
