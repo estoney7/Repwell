@@ -10,8 +10,68 @@
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <title>Repwell</title>
+    <style>
+      /* Launch animation: the logo's dumbbell gets loaded plate by plate, then the app shows. */
+      #splash { position: fixed; inset: 0; z-index: 9999; background: #111418; display: grid; place-items: center; animation: sp-out 0.35s 1.25s ease-in forwards; -webkit-tap-highlight-color: transparent; }
+      #splash .sp-wrap { position: relative; display: grid; justify-items: center; gap: 18px; transform: translateY(-4vh); }
+      #splash svg { width: 230px; height: 140px; overflow: visible; filter: drop-shadow(0 0 14px rgba(79, 195, 161, 0.35)); }
+      #splash .sp-glow { position: absolute; left: 50%; top: 70px; margin: -150px 0 0 -150px; width: 300px; height: 300px; pointer-events: none; border-radius: 50%; background: radial-gradient(circle, rgba(79, 195, 161, 0.35), rgba(79, 195, 161, 0) 65%); opacity: 0; animation: sp-glow 0.9s 0.55s ease-out forwards; }
+      #splash .sp-p { transform-box: fill-box; transform-origin: center; }
+      #splash .sp-bar { transform: scaleX(0); animation: sp-bar 0.3s 0.05s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
+      #splash .sp-inL { transform: translateX(-160px); opacity: 0; animation: sp-in 0.28s 0.28s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
+      #splash .sp-inR { transform: translateX(160px); opacity: 0; animation: sp-in 0.28s 0.28s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
+      #splash .sp-outL { transform: translateX(-200px); opacity: 0; animation: sp-in 0.3s 0.4s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
+      #splash .sp-outR { transform: translateX(200px); opacity: 0; animation: sp-in 0.3s 0.4s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
+      #splash .sp-capL, #splash .sp-capR { transform: scaleX(0); animation: sp-cap 0.2s 0.66s ease-out forwards; }
+      #splash .sp-capL { transform-origin: right center; }
+      #splash .sp-capR { transform-origin: left center; }
+      #splash .sp-db { transform-box: fill-box; transform-origin: center; animation: sp-hit 0.18s 0.58s ease-out, sp-lift 0.45s 0.8s cubic-bezier(0.3, 0, 0.3, 1); }
+      #splash .sp-word { font: 800 26px/1 -apple-system, system-ui, sans-serif; letter-spacing: 0.5em; color: #eef1f4; padding-left: 0.5em; opacity: 0; animation: sp-word 0.5s 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
+      #splash .sp-word b { color: #4fc3a1; font-weight: 800; }
+      @keyframes sp-bar { to { transform: scaleX(1); } }
+      @keyframes sp-in { 80% { opacity: 1; } to { transform: translateX(0); opacity: 1; } }
+      @keyframes sp-cap { to { transform: scaleX(1); } }
+      @keyframes sp-hit { 0% { transform: translateX(0); } 30% { transform: translateX(-3px) scale(1.02); } 65% { transform: translateX(2px); } 100% { transform: none; } }
+      @keyframes sp-lift { 0% { transform: none; } 45% { transform: translateY(-14px) scale(1.04); } 100% { transform: none; } }
+      @keyframes sp-glow { 0% { opacity: 0; transform: scale(0.6); } 40% { opacity: 1; } 100% { opacity: 0.55; transform: scale(1.1); } }
+      @keyframes sp-word { from { opacity: 0; letter-spacing: 1.1em; } to { opacity: 1; letter-spacing: 0.32em; } }
+      @keyframes sp-out { to { opacity: 0; transform: scale(1.06); visibility: hidden; } }
+      @media (prefers-reduced-motion: reduce) { #splash { display: none; } }
+    </style>
   </head>
   <body>
+    <div id="splash" aria-hidden="true">
+      <div class="sp-wrap">
+        <div class="sp-glow"></div>
+        <svg viewBox="40 150 432 212">
+          <g class="sp-db" fill="#4fc3a1">
+            <rect class="sp-p sp-bar" x="176" y="242" width="160" height="28" rx="8" />
+            <rect class="sp-p sp-inL" x="146" y="206" width="30" height="100" rx="10" />
+            <rect class="sp-p sp-inR" x="336" y="206" width="30" height="100" rx="10" />
+            <rect class="sp-p sp-outL" x="96" y="176" width="40" height="160" rx="12" />
+            <rect class="sp-p sp-outR" x="376" y="176" width="40" height="160" rx="12" />
+            <rect class="sp-p sp-capL" x="60" y="242" width="36" height="28" rx="8" />
+            <rect class="sp-p sp-capR" x="416" y="242" width="36" height="28" rx="8" />
+          </g>
+        </svg>
+        <div class="sp-word">REP<b>WELL</b></div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var el = document.getElementById('splash');
+        var gone = false;
+        function hide() {
+          if (gone) return;
+          gone = true;
+          el.remove();
+        }
+        el.addEventListener('click', hide);
+        el.addEventListener('touchstart', hide, { passive: true });
+        el.addEventListener('animationend', function (e) { if (e.target === el) hide(); });
+        setTimeout(hide, 2200);
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
