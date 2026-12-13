@@ -18,8 +18,13 @@ export function healthPayload(w: Workout): string {
   return JSON.stringify({ name: w.name, start: local(w.startedAt), end: local(w.endedAt ?? w.startedAt), minutes, sets: workoutSetCount(w), volumeKg: Math.round(workoutVolumeKg(w)) });
 }
 
+/** Minutes only: the simplest input for a Shortcut, which works out the start time itself. */
+export function healthMinutes(w: Workout): number {
+  return Math.max(1, Math.round((new Date(w.endedAt ?? w.startedAt).getTime() - new Date(w.startedAt).getTime()) / 60000));
+}
+
 export function shortcutUrl(name: string, w: Workout): string {
-  return `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${encodeURIComponent(healthPayload(w))}`;
+  return `shortcuts://run-shortcut?name=${encodeURIComponent(name)}&input=text&text=${healthMinutes(w)}`;
 }
 
 function testUrl(name: string) {
@@ -68,21 +73,19 @@ export function HealthSection() {
       </div>
       {help && (
         <Sheet title="Apple Health Shortcut" onClose={() => setHelp(false)}>
-          <p>One time setup in the Shortcuts app, about 5 minutes. Each step adds one action: tap the "Search Actions" bar at the bottom, type the words in quotes, and tap the action that comes up. New actions go at the bottom of the list.</p>
+          <p>One time setup in the Shortcuts app, about 3 minutes. Repwell sends the shortcut one thing: how many minutes the workout took, as a plain number like 45. The shortcut logs a workout that long, ending now.</p>
+          <p>Each step adds one action: tap the "Search Actions" bar at the bottom, type the words in quotes, and tap the action that comes up.</p>
           <ol className="instructions steps-big">
-            <li>Open Shortcuts and tap + (top right). Tap the name at the top, choose Rename, and type exactly: {s.healthShortcut || DEFAULT_SHORTCUT}</li>
-            <li>A "Receive ... from Nowhere" block may appear at the top. Leave it as it is.</li>
-            <li>Search "Get Dictionary from Input" and tap it. It should read "Get dictionary from Shortcut Input". If it does not say Shortcut Input, tap that blue word and choose Shortcut Input.</li>
-            <li>Search "Get Dictionary Value" and tap it. It reads "Get Value for Key in Dictionary". Tap the faded word Key and type: start</li>
-            <li>Search "Set Variable" and tap it. Tap Variable Name and type: Start. It should read "Set variable Start to Dictionary Value".</li>
-            <li>Search "Get Dictionary Value" again and tap it. Tap Key and type: minutes. Then tap the blue word after "in" (it will say Dictionary Value or Variable), choose Select Variable, and tap the orange "Dictionary" bubble on the step 3 action. It should read "Get Value for minutes in Dictionary".</li>
-            <li>Search "Set Variable" again and tap it. Name it: Minutes</li>
-            <li>Search "Log Workout" and tap it (it is a Health action). Tap the workout type and choose Traditional Strength Training.</li>
-            <li>In the same action, tap Duration. Clear the number, tap the variable button above the keyboard (or Select Variable), and choose Minutes. Make sure the unit says min.</li>
-            <li>Tap the small arrow on the Log Workout action to show more options. Tap the start date, choose Select Variable, and tap Start. Leave calories and distance empty.</li>
-            <li>Tap Done (or the back arrow). In Repwell, turn on Show "Send to Apple Health" above. After your next workout, tap Send to Apple Health. The first time, allow Shortcuts to open and to write to Health.</li>
+            <li>Open Shortcuts and tap + (top right). Tap the name at the top, choose Rename, and type exactly: {s.healthShortcut || DEFAULT_SHORTCUT}. If you already made one, open it and delete every action except the "Receive" block (tap the x on each).</li>
+            <li>Leave the "Receive ... from Nowhere" block at the top as it is.</li>
+            <li>Search "Get Numbers from Input" and tap it. It should read "Get numbers from Shortcut Input". If not, tap the blue word and choose Shortcut Input.</li>
+            <li>Search "Adjust Date" and tap it. It reads "Add 0 seconds to Date". Tap Add and change it to Subtract. Tap 0 seconds: choose minutes as the unit, then in the number box tap Select Variable and tap the Numbers bubble from step 3. Tap Date and choose Current Date. It should read "Subtract Numbers minutes from Current Date".</li>
+            <li>Search "Log Workout" and tap it (Health). Tap the workout type and choose Traditional Strength Training. Tap the blue arrow (&gt;) to show all options.</li>
+            <li>Set Duration: tap it, choose Select Variable, tap Numbers, and make sure the unit is min.</li>
+            <li>Set Start Date: tap it, choose Select Variable, and tap Adjusted Date. Leave calories and distance empty.</li>
+            <li>Tap Done. Do not test it with the play button in Shortcuts: there is no workout then, so it fails. Test from Repwell instead with the Test button above.</li>
           </ol>
-          <p className="muted small">The shortcut name must match exactly, capitals included. If Health says the start date is missing, open the shortcut and check step 10. Repwell sends: name, start, end, minutes, sets and volumeKg.</p>
+          <p className="muted small">The first run asks to allow Shortcuts to write workouts to Health; allow it. If you said no before: Health app, your picture, Apps, Shortcuts, turn on Workouts.</p>
         </Sheet>
       )}
     </>
