@@ -54,7 +54,9 @@ export function HealthSection() {
       </div>
       {help && (
         <Sheet title="Apple Health Shortcut" onClose={() => setHelp(false)}>
-          <p>One time setup in the Shortcuts app, about 3 minutes:</p>
+          <p>Quickest: try the ready-made Shortcut. Tap below, then open the downloaded file and choose Shortcuts. If iPhone says unsigned shortcuts can't be imported, use the steps underneath instead.</p>
+          <a className="btn primary block" href="Repwell-to-Health.shortcut" download="Repwell to Health.shortcut">Download the ready-made Shortcut</a>
+          <p>Or build it in the Shortcuts app, about 3 minutes:</p>
           <ol className="instructions">
             <li>Open Shortcuts, tap + to make a new shortcut, and name it exactly "{s.healthShortcut || DEFAULT_SHORTCUT}".</li>
             <li>If the shortcut asks what input it receives, choose Text.</li>
