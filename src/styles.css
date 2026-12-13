@@ -416,3 +416,4 @@ label.inline > span { white-space: nowrap; }
 /* Let the background show faintly through cards; text contrast stays high. */
 .app .panel, .app .strength-card, .app .card, .app .seg { background-color: rgba(25, 30, 37, 0.84); }
 .app .hero.rest { background-color: rgba(25, 30, 37, 0.84); }
+.safari-note { background: rgba(242, 180, 90, 0.12); border: 1px solid rgba(242, 180, 90, 0.4); color: var(--text); border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; line-height: 1.4; }

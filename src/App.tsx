@@ -26,6 +26,9 @@ function tabFromHash(): Tab {
   return (TABS.find((t) => t.id === h)?.id ?? 'workout') as Tab;
 }
 
+const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+
 export function App() {
   const [tab, setTab] = useState<Tab>(tabFromHash);
   const settings = useLiveQuery(() => getSettings(), []) ?? DEFAULT_SETTINGS;
@@ -68,6 +71,11 @@ export function App() {
       <ExercisesContext.Provider value={exercises}>
         <div className={`bg-art bg-${bgValue(settings.background)}`} aria-hidden="true" />
         <main className="app">
+          {!standalone && isIOS && (
+            <div className="safari-note small">
+              You are in Safari. Workouts saved here are kept apart from the Repwell home screen app. To use the app, open it from your home screen, or tap Share, then Add to Home Screen.
+            </div>
+          )}
           {tab === 'workout' && <WorkoutScreen />}
           {tab === 'history' && <HistoryScreen />}
           {tab === 'templates' && <TemplatesScreen />}

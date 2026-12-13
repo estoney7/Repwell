@@ -141,6 +141,9 @@ function BackupSection() {
           On this device: {counts?.w ?? 0} workouts, {counts?.t ?? 0} templates, {counts?.e ?? 0} custom exercises.
           {s.lastBackupAt ? ` Last backup file ${fmtDate(s.lastBackupAt)}.` : ' No backup file saved yet.'}
         </p>
+        <p className="small warn">
+          Your data lives inside the home screen app. Deleting the Repwell icon from your home screen erases it, and Safari keeps a separate copy. Save a backup file before removing the icon.
+        </p>
         <button className="btn primary block" onClick={save}>Save backup file</button>
         <p className="muted small">On iPhone choose Save to Files, then iCloud Drive. Keep a few of these.</p>
         <button className="btn block" onClick={() => fileRef.current?.click()}>Restore or import a file</button>
