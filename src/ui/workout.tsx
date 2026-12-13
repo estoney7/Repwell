@@ -136,6 +136,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
     update((d) => {
       const s = d.entries.find((e) => e.id === entry.id)!.sets.find((x) => x.id === set.id)!;
       s.done = willBeDone;
+      s.carried = undefined;
       s.completedAt = willBeDone ? nowIso() : null;
       // Carry this set's numbers into the next set if it is still blank.
       const sets = d.entries.find((e) => e.id === entry.id)!.sets;
@@ -194,12 +195,16 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
         Started {new Date(w.startedAt).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} · {formatDuration(now - new Date(w.startedAt).getTime())} ·{' '}
         {plural(workoutSetCount(w), 'set')} done
       </p>
+      {w.entries.some((e) => e.sets.some((x) => x.carried && !x.done)) && (
+        <p className="carried-hint small">Grey numbers are from last time. Tick to keep them, or tap to change.</p>
+      )}
 
       {w.entries.map((entry, i) => (
         <EntryCard
           key={entry.id}
           entry={entry}
           workoutId={w.id}
+          templateId={w.templateId}
           group={groups[i]}
           prs={prs}
           onOpen={() => setDetail(entry.exerciseId)}
@@ -317,6 +322,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
 function EntryCard({
   entry,
   workoutId,
+  templateId,
   group,
   prs,
   onOpen,
@@ -326,6 +332,7 @@ function EntryCard({
 }: {
   entry: WorkoutEntry;
   workoutId: string;
+  templateId: string | null;
   group: { inGroup: boolean; first: boolean; last: boolean; linkedNext: boolean };
   prs: Map<string, PRKind[]>;
   onOpen: () => void;
@@ -335,7 +342,7 @@ function EntryCard({
 }) {
   const { byId } = useExercises();
   const { unit, weightStep } = useSettings();
-  const last = useLiveQuery(() => lastEntryFor(entry.exerciseId, workoutId), [entry.exerciseId, workoutId]);
+  const last = useLiveQuery(() => lastEntryFor(entry.exerciseId, workoutId, templateId), [entry.exerciseId, workoutId, templateId]);
   const [editId, setEditId] = useState<string | null>(null);
   // Only a set ticked off just now gets the check animation, not ones already done.
   const [pop, setPop] = useState<string | null>(null);
@@ -418,15 +425,16 @@ function EntryCard({
                   onChange((e) => {
                     e.sets[i].weightKg = prev.weightKg;
                     e.sets[i].reps = prev.reps;
+                    e.sets[i].carried = undefined;
                   })
                 }
               >
                 {prev ? `${prev.weightKg != null ? formatWeight(prev.weightKg, unit) : 'BW'} x ${prev.reps ?? 0}` : '-'}
               </button>
-              <button className="num" aria-label={`Set ${i + 1} weight`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
+              <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} weight`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
                 {shown(s.weightKg) ?? ''}
               </button>
-              <button className="num" aria-label={`Set ${i + 1} reps`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
+              <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} reps`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
                 {s.reps ?? ''}
               </button>
               <select
@@ -460,8 +468,8 @@ function EntryCard({
           reps={editSet.reps}
           weightStep={weightStep}
           done={editSet.done}
-          onWeight={(v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) x.weightKg = fromDisplay(v, unit); })}
-          onReps={(v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) x.reps = v == null ? null : Math.round(v); })}
+          onWeight={(v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) { x.weightKg = fromDisplay(v, unit); x.carried = undefined; } })}
+          onReps={(v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) { x.reps = v == null ? null : Math.round(v); x.carried = undefined; } })}
           onTick={() => tick(editSet)}
           onClose={() => setEditId(null)}
           info={stepperInfo(shown(editSet.weightKg), editSet.reps)}

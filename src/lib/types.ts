@@ -61,6 +61,8 @@ export interface LoggedSet {
   rpe: number | null;
   done: boolean;
   completedAt: string | null;
+  /** Filled in from last time and not yet changed or ticked off. */
+  carried?: boolean;
 }
 
 export interface WorkoutEntry {

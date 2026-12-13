@@ -55,6 +55,26 @@ describe('workouts', () => {
     expect(next.sets[0]).toMatchObject({ weightKg: 80, reps: 5, done: false, rpe: null });
   });
 
+  it('prefills from the last time the same template was done', async () => {
+    const t = tpl();
+    await db.templates.put(t);
+    const done = (w: Workout, kg: number, reps: number) => {
+      w.entries[0].sets = [{ id: 'x' + kg, type: 'normal', weightKg: kg, reps, rpe: null, done: true, completedAt: null }];
+      return w;
+    };
+    // Same template, older; another workout, newer.
+    const a = done(await startWorkout(t), 100, 4);
+    a.startedAt = '2026-01-01T10:00:00Z';
+    await finishWorkout(await saveWorkout(a), true);
+    const b = await startWorkout();
+    b.entries.push({ ...(await makeEntry('lib:a')), sets: [{ id: 'y', type: 'normal', weightKg: 60, reps: 10, rpe: null, done: true, completedAt: null }] });
+    await finishWorkout(await saveWorkout(b), true);
+    const next = await startWorkout(t);
+    expect(next.entries[0].sets[0]).toMatchObject({ weightKg: 100, reps: 4, carried: true });
+    // An exercise never done keeps the template numbers and is not flagged.
+    expect(next.entries[2].sets[0]).toMatchObject({ reps: 12, weightKg: null, carried: false });
+  });
+
   it('suggests the next template in a program and wraps round', async () => {
     const t1 = tpl({ id: 'p1', program: 'P', programOrder: 1 });
     const t2 = tpl({ id: 'p2', program: 'P', programOrder: 2 });

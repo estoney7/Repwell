@@ -529,3 +529,7 @@ button.rest-chip { min-height: 34px; padding: 4px 10px; }
 .stp-row { grid-template-columns: 44px 1fr 44px; gap: 4px; }
 .stp-val { padding: 0; letter-spacing: -0.02em; }
 .stp-val.long { font-size: 1.2rem; }
+
+/* Numbers carried over from last time */
+.num.carried { color: var(--muted); font-style: italic; font-weight: 500; }
+.carried-hint { color: var(--muted); margin: -4px 0 8px; }

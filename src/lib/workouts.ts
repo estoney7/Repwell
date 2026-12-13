@@ -26,34 +26,50 @@ export async function finishedWorkouts(): Promise<Workout[]> {
   return all.filter((w) => w.endedAt != null);
 }
 
-/** The most recent finished entry for an exercise, used to autofill new sets. */
-export async function lastEntryFor(exerciseId: string, excludeWorkoutId?: string): Promise<{ workout: Workout; entry: WorkoutEntry } | null> {
+/**
+ * The most recent finished entry for an exercise, used to autofill new sets. With a
+ * template id, the last time that same template was done wins, so a program day
+ * picks up where that day left off; otherwise the last time the exercise was done.
+ */
+export async function lastEntryFor(exerciseId: string, excludeWorkoutId?: string, templateId?: string | null): Promise<{ workout: Workout; entry: WorkoutEntry } | null> {
   const all = await db.workouts.orderBy('startedAt').reverse().toArray();
+  let any: { workout: Workout; entry: WorkoutEntry } | null = null;
   for (const w of all) {
     if (w.id === excludeWorkoutId || w.endedAt == null) continue;
     const entry = w.entries.find((e) => e.exerciseId === exerciseId && e.sets.some((s) => s.done));
-    if (entry) return { workout: w, entry };
+    if (!entry) continue;
+    if (!templateId || w.templateId === templateId) return { workout: w, entry };
+    any ??= { workout: w, entry };
   }
-  return null;
+  return any;
 }
 
-/** Build sets for an exercise: template targets first, otherwise last time's done sets. */
-async function autofillSets(exerciseId: string, item?: TemplateItem): Promise<LoggedSet[]> {
-  const last = await lastEntryFor(exerciseId);
+/**
+ * Build sets for an exercise. Each set takes the weight and reps done in the same
+ * position last time (same template first, see lastEntryFor), falling back to the
+ * template's own numbers. Carried values are flagged so the screen can show them
+ * as suggestions until they are changed or ticked off.
+ */
+async function autofillSets(exerciseId: string, item?: TemplateItem, templateId?: string | null): Promise<LoggedSet[]> {
+  const last = await lastEntryFor(exerciseId, undefined, templateId);
   const lastDone = last?.entry.sets.filter((s) => s.done) ?? [];
   if (item && item.sets.length) {
     return item.sets.map((t, i) => {
-      const prev = lastDone[i];
+      // Match by position among sets of the same type, so warm ups line up with warm ups.
+      const sameType = lastDone.filter((s) => s.type === t.type);
+      const pos = item.sets.slice(0, i).filter((x) => x.type === t.type).length;
+      const prev = sameType[pos] ?? sameType[sameType.length - 1];
       return {
         ...blankSet(),
         type: t.type,
-        reps: t.reps ?? prev?.reps ?? null,
-        weightKg: t.weightKg ?? prev?.weightKg ?? null,
-        rpe: null
+        reps: prev?.reps ?? t.reps ?? null,
+        weightKg: prev?.weightKg ?? t.weightKg ?? null,
+        rpe: null,
+        carried: !!prev && (prev.reps != null || prev.weightKg != null)
       };
     });
   }
-  if (lastDone.length) return lastDone.map((s) => ({ ...blankSet(), type: s.type, reps: s.reps, weightKg: s.weightKg }));
+  if (lastDone.length) return lastDone.map((s) => ({ ...blankSet(), type: s.type, reps: s.reps, weightKg: s.weightKg, carried: true }));
   return [blankSet(), blankSet(), blankSet()];
 }
 
@@ -75,7 +91,7 @@ export async function startWorkout(template?: Template): Promise<Workout> {
       supersetId,
       notes: item.notes,
       target: item.target,
-      sets: await autofillSets(item.exerciseId, item)
+      sets: await autofillSets(item.exerciseId, item, template?.id)
     });
   }
   const w: Workout = {
