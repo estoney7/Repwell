@@ -45,7 +45,16 @@ export function App() {
     // Hide the tab bar while typing so it does not sit on top of the iPhone keyboard.
     const isField = (e: Event) => e.target instanceof HTMLElement && e.target.matches('input:not([type=checkbox]):not([type=file]), textarea');
     const onIn = (e: Event) => isField(e) && document.body.classList.add('typing');
-    const onOut = (e: Event) => isField(e) && document.body.classList.remove('typing');
+    // Bring the tab bar back a moment after typing ends, so a tap on a button just above it
+    // is not caught by the bar appearing under the finger.
+    let outTimer = 0;
+    const onOut = (e: Event) => {
+      if (!isField(e)) return;
+      clearTimeout(outTimer);
+      outTimer = window.setTimeout(() => {
+        if (!(document.activeElement instanceof HTMLElement && document.activeElement.matches('input:not([type=checkbox]):not([type=file]), textarea'))) document.body.classList.remove('typing');
+      }, 350);
+    };
     addEventListener('focusin', onIn);
     addEventListener('focusout', onOut);
     const onHash = () => setTab(tabFromHash());

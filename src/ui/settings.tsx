@@ -95,6 +95,7 @@ function BackupSection() {
   const [err, setErr] = useState('');
   const [showSnaps, setShowSnaps] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importFile, setImportFile] = useState<File | undefined>();
   const counts = useLiveQuery(async () => ({ w: await db.workouts.count(), t: await db.templates.count(), e: await db.customExercises.count() }), []);
   const snaps = useLiveQuery(() => db.snapshots.orderBy('createdAt').reverse().toArray(), []) ?? [];
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -113,7 +114,14 @@ function BackupSection() {
     setMsg('');
     if (!f) return;
     try {
-      setPending(parseBackup(await f.text()));
+      const text = /\.zip$/i.test(f.name) ? '' : await f.text();
+      if (!/"repwell-backup"/.test(text.slice(0, 400))) {
+        // Not a Repwell backup: treat it as history from another app.
+        setImportFile(f);
+        setImporting(true);
+        return;
+      }
+      setPending(parseBackup(text));
     } catch (e) {
       setErr(e instanceof BackupError ? e.message : 'Could not read that file.');
     } finally {
@@ -154,9 +162,9 @@ function BackupSection() {
         </p>
         <button className="btn primary block" onClick={save}>Save backup file</button>
         <p className="muted small">On iPhone choose Save to Files, then iCloud Drive. Keep a few of these.</p>
-        <button className="btn block" onClick={() => fileRef.current?.click()}>Restore or import a file</button>
-        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => pick(e.target.files?.[0])} />
-        <button className="btn block" onClick={() => setImporting(true)}>Import from another app</button>
+        <button className="btn block" onClick={() => fileRef.current?.click()}>Restore a backup or import history</button>
+        <input ref={fileRef} type="file" hidden onChange={(e) => pick(e.target.files?.[0])} />
+        <button className="btn block" onClick={() => setImporting(true)}>Import from Caliber, Strong or Hevy</button>
         <button className="btn block" onClick={csv}>Export all sets as CSV</button>
         <button className="btn block" onClick={() => setShowSnaps(true)}>Restore points ({snaps.length})</button>
         {persisted === false && (
@@ -168,7 +176,7 @@ function BackupSection() {
         {err && <p className="warn small">{err}</p>}
       </div>
 
-      {importing && <ImportWizard onClose={() => setImporting(false)} />}
+      {importing && <ImportWizard initialFile={importFile} onClose={() => { setImporting(false); setImportFile(undefined); }} />}
       {pending && (
         <Sheet title="Restore backup" onClose={() => setPending(null)}>
           <p>

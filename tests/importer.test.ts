@@ -80,3 +80,24 @@ describe('exercise matching prefers the plain lift', () => {
     expect(matchExercise('Decline Bench Press', lib2)?.id).toBe('d');
   });
 });
+
+import { detectFormat, matchKey } from '../src/lib/importer';
+describe('Caliber export', () => {
+  const csv = '"Date","Title","Exercise","Set #","Reps","Weight","Time"\n"2026-10-28","Legs","Barbell Hip Thrust","1","12","135.0",""\n"2026-10-28","Legs","Machine Seated Calf Raise (timed)","1","","95.0","10"\n';
+  it('is recognised, and its Time column is not read as workout length', () => {
+    const t = parseDelimited(csv);
+    expect(detectFormat(t.headers)).toBe('caliber-strength');
+    expect(detectFormat(['Date', 'Title', 'Distance', 'Time', 'Calories', 'Level', 'Speed'])).toBe('caliber-cardio');
+  });
+  it('matches plurals, abbreviations and training notes, and refuses added variations', () => {
+    expect(matchKey('Wide Grip Bent Over BB Rows')).toBe(matchKey('Wide Grip Bent Over Barbell Row'));
+    expect(matchKey('Lateral grip pull-ups')).toBe(matchKey('Lateral Grip Pull-Up'));
+    expect(matchKey('Dumbbell Fly (hypertrophy)')).toBe(matchKey('Dumbbell Fly'));
+    const lib = [
+      { id: 'a', name: 'Reverse Barbell Preacher Curls', source: 'library' },
+      { id: 'b', name: 'B-Stance Hip Thrust', source: 'custom' }
+    ] as any;
+    expect(matchExercise('Barbell Preacher Curl', lib)).toBeUndefined();
+    expect(matchExercise('B-Stance Hip Thrusts', lib)?.id).toBe('b');
+  });
+});

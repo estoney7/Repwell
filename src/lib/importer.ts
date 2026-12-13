@@ -196,34 +196,73 @@ export function distinctExerciseNames(t: Table, mapping: Mapping): string[] {
   return [...new Set(t.rows.map((r) => (r[mapping.exercise!] ?? '').trim()).filter(Boolean))];
 }
 
-/** Best guess of a Repwell exercise for an imported name: exact normalised match, then all words contained. */
-export function matchExercise(name: string, all: Exercise[]): Exercise | undefined {
-  const n = normaliseName(name);
-  const exact = all.find((e) => normaliseName(e.name) === n);
-  if (exact) return exact;
-  // Strong and Hevy style "Bench Press (Barbell)" -> "Barbell Bench Press"
-  const m = name.match(/^(.*)\(([^)]+)\)\s*$/);
-  if (m) {
-    const flipped = normaliseName(`${m[2]} ${m[1]}`);
-    const hit = all.find((e) => normaliseName(e.name) === flipped);
-    if (hit) return hit;
-  }
-  const words = n.split(' ').filter((w) => w.length > 1);
-  const target = m ? normaliseName(`${m[2]} ${m[1]}`) : n;
-  const want = new Set(target.split(' '));
-  const candidates = all.filter((e) => {
-    const en = normaliseName(e.name);
-    return words.every((w) => en.includes(w));
-  });
-  // Prefer the plain version: words like "decline" or "smith" that the import did not mention count heavily against a match.
-  const cost = (e: Exercise) => {
-    const extra = normaliseName(e.name).split(' ').filter((w) => !want.has(w));
-    return extra.reduce((c, w) => c + (MODIFIERS.has(w) ? 10 : 1), 0);
-  };
-  return candidates.sort((a, b) => cost(a) - cost(b) || a.name.length - b.name.length)[0];
+const ABBREV: Record<string, string> = { bb: 'barbell', db: 'dumbbell', kb: 'kettlebell', ohp: 'overhead press', rdl: 'romanian deadlift', pullup: 'pull up', pullups: 'pull up', chinup: 'chin up', chinups: 'chin up', pushup: 'push up', pushups: 'push up' };
+const NOTE_WORDS = /\((hypertrophy|strength|timed|heavy|light|power|pump|volume|warm ?up)\)/gi;
+
+/** Normalised name for matching: abbreviations expanded, plurals and training notes dropped. */
+export function matchKey(name: string) {
+  return normaliseName(name.replace(NOTE_WORDS, ' '))
+    .split(' ')
+    .map((w) => ABBREV[w] ?? w)
+    .join(' ')
+    .split(' ')
+    .map((w) => (w.length > 2 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w))
+    .join(' ');
 }
 
-const MODIFIERS = new Set(['decline', 'incline', 'close', 'wide', 'reverse', 'smith', 'machine', 'one', 'single', 'arm', 'leg', 'lying', 'kneeling', 'band', 'bands', 'chains', 'pause', 'deficit', 'sumo', 'front', 'box', 'jump', 'speed', 'floor', 'board', 'partial', 'guillotine', 'neutral', 'alternate', 'cable', 'dumbbell', 'kettlebell', 'leverage', 'side', 'behind', 'neck', 'overhead', 'seated', 'hack', 'split', 'zercher', 'overhand', 'underhand']);
+/**
+ * Best guess of a Repwell exercise for an imported name. Exact match first (your own
+ * exercises win), then the "Bench Press (Barbell)" form flipped, then the closest name that
+ * contains every word. A candidate that adds a variation word the import did not mention,
+ * such as "reverse" or "decline", is not used; that name becomes a custom exercise instead.
+ */
+export function matchExercise(name: string, all: Exercise[]): Exercise | undefined {
+  const n = matchKey(name);
+  const keyed = all.map((e) => ({ e, k: matchKey(e.name) }));
+  const custom = keyed.find((x) => x.k === n && x.e.source === 'custom');
+  if (custom) return custom.e;
+  const exact = keyed.find((x) => x.k === n);
+  if (exact) return exact.e;
+  const m = name.replace(NOTE_WORDS, ' ').match(/^(.*)\(([^)]+)\)\s*$/);
+  if (m) {
+    const flipped = matchKey(`${m[2]} ${m[1]}`);
+    const hit = keyed.find((x) => x.k === flipped);
+    if (hit) return hit.e;
+  }
+  const target = m ? matchKey(`${m[2]} ${m[1]}`) : n;
+  const words = target.split(' ').filter((w) => w.length > 1);
+  const want = new Set(target.split(' '));
+  const cost = (k: string) => k.split(' ').filter((w) => !want.has(w)).reduce((c, w) => c + (MODIFIERS.has(w) ? 10 : 1), 0);
+  const best = keyed
+    .filter((x) => words.every((w) => x.k.split(' ').includes(w)))
+    .map((x) => ({ ...x, c: cost(x.k) }))
+    .sort((a, b) => a.c - b.c || a.e.name.length - b.e.name.length)[0];
+  if (best && best.c < 10) return best.e;
+  // "Barbell Romanian Deadlift" -> "Romanian Deadlift" when that one is a barbell exercise.
+  const eq = target.split(' ')[0];
+  if (EQUIPMENT_WORDS[eq]) {
+    const rest = target.split(' ').slice(1);
+    const restSet = new Set(rest);
+    const alt = keyed
+      .filter((x) => x.e.equipment === EQUIPMENT_WORDS[eq] && rest.every((w) => x.k.split(' ').includes(w)))
+      .map((x) => ({ ...x, c: x.k.split(' ').filter((w) => !restSet.has(w)).reduce((c, w) => c + (MODIFIERS.has(w) ? 10 : 1), 0) }))
+      .sort((a, b) => a.c - b.c || a.e.name.length - b.e.name.length)[0];
+    if (alt && alt.c < 10) return alt.e;
+  }
+  return undefined;
+}
+const EQUIPMENT_WORDS: Record<string, string> = { barbell: 'barbell', dumbbell: 'dumbbell', cable: 'cable', machine: 'machine', kettlebell: 'kettlebells' };
+
+/** Known export layouts, so they import without changing anything. */
+export type KnownFormat = 'caliber-strength' | 'caliber-cardio' | null;
+export function detectFormat(headers: string[]): KnownFormat {
+  const h = headers.map((x) => x.trim().toLowerCase()).join('|');
+  if (h === 'date|title|exercise|set #|reps|weight|time') return 'caliber-strength';
+  if (h.startsWith('date|title|distance|time|calories')) return 'caliber-cardio';
+  return null;
+}
+
+const MODIFIERS = new Set(['decline', 'incline', 'close', 'wide', 'reverse', 'smith', 'machine', 'one', 'single', 'arm', 'leg', 'lying', 'kneeling', 'band', 'bands', 'chains', 'pause', 'deficit', 'sumo', 'front', 'box', 'jump', 'speed', 'floor', 'board', 'partial', 'guillotine', 'neutral', 'alternate', 'cable', 'dumbbell', 'kettlebell', 'leverage', 'side', 'behind', 'neck', 'overhead', 'seated', 'hack', 'split', 'zercher', 'overhand', 'underhand', 'preacher', 'hammer', 'rack', 'pin', 'plate', 'spider', 'concentration', 'drag', 'bent', 'stiff', 'romanian', 'goblet', 'landmine', 'band', 'assisted', 'weighted', 'negative']);
 
 export function buildWorkouts(t: Table, o: ImportOptions): ParsedImport {
   const { mapping: m } = o;

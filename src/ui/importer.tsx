@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { db } from '../lib/db';
 import { takeSnapshot } from '../lib/backup';
 import { newId, nowIso } from '../lib/ids';
 import { formatWeight } from '../lib/calc';
 import {
   buildWorkouts,
+  detectFormat,
   distinctExerciseNames,
   FIELD_LABELS,
   findDuplicates,
@@ -24,7 +25,7 @@ type Step = 'pick' | 'map' | 'exercises' | 'review' | 'done';
 const NEW = '__new__';
 const SKIP = '__skip__';
 
-export function ImportWizard({ onClose }: { onClose: () => void }) {
+export function ImportWizard({ onClose, initialFile }: { onClose: () => void; initialFile?: File }) {
   const { all, byId } = useExercises();
   const settings = useSettings();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -40,6 +41,8 @@ export function ImportWizard({ onClose }: { onClose: () => void }) {
   const [result, setResult] = useState<{ workouts: Workout[]; skippedRows: number; problems: string[]; dupes: Set<string> } | null>(null);
   const [includeDupes, setIncludeDupes] = useState(false);
   const [summary, setSummary] = useState('');
+  const [known, setKnown] = useState<string>('');
+  const [source, setSource] = useState('');
 
   const pick = async (f?: File) => {
     setErr('');
@@ -54,9 +57,23 @@ export function ImportWizard({ onClose }: { onClose: () => void }) {
         setErr('That file has no rows to import.');
         return;
       }
+      const format = detectFormat(r.table.headers);
+      if (format === 'caliber-cardio') {
+        setErr('This is the Caliber cardio file (runs and walks). Repwell tracks strength training, so it is not imported; Apple Health already keeps your cardio. Choose strength_workouts.csv instead.');
+        return;
+      }
       setFileName(r.innerName);
       setTable(r.table);
       const g = guessMapping(r.table.headers);
+      if (format === 'caliber-strength') {
+        // Caliber's Time column is seconds for timed sets, not the workout length.
+        delete g.duration;
+        setKnown('Caliber export recognised. The columns are already set; check the weight unit and continue.');
+        setSource('caliber');
+      } else {
+        setKnown('');
+        setSource(r.innerName);
+      }
       setMapping(g);
       if (g.weightKg != null && g.weight == null) setUnit('kg');
       if (g.weightLb != null && g.weight == null) setUnit('lb');
@@ -67,6 +84,11 @@ export function ImportWizard({ onClose }: { onClose: () => void }) {
       if (fileRef.current) fileRef.current.value = '';
     }
   };
+
+  useEffect(() => {
+    if (initialFile) void pick(initialFile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const names = useMemo(() => (table ? distinctExerciseNames(table, mapping) : []), [table, mapping]);
 
@@ -81,7 +103,7 @@ export function ImportWizard({ onClose }: { onClose: () => void }) {
     // Exercises marked "new" get a placeholder id now; real custom exercises are created on import.
     const exerciseMap = new Map<string, string>();
     for (const [n, c] of choices) if (c !== SKIP) exerciseMap.set(n, c === NEW ? `new:${n}` : c);
-    const r = buildWorkouts(table!, { mapping, unit, dateOrder, exerciseMap, sourceLabel: fileName });
+    const r = buildWorkouts(table!, { mapping, unit, dateOrder, exerciseMap, sourceLabel: source || fileName });
     const existing = await db.workouts.toArray();
     setResult({ ...r, dupes: findDuplicates(r.workouts, existing) });
     setStep('review');
@@ -132,6 +154,7 @@ export function ImportWizard({ onClose }: { onClose: () => void }) {
       {step === 'map' && table && (
         <>
           <p className="small">{fileName}: {table.rows.length} rows, {table.headers.length} columns. Check each match below; the guesses come from the column names.</p>
+          {known && <p className="small ok">{known}</p>}
           {(Object.keys(FIELD_LABELS) as Field[]).map((f) => (
             <label key={f} className="inline">
               <span>{FIELD_LABELS[f]}{f === 'date' || f === 'exercise' ? ' *' : ''}</span>

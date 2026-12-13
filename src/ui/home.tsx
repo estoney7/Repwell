@@ -167,7 +167,7 @@ function ImportPrompt() {
       <UnlockProgram />
       <input ref={input} type="file" accept=".json,application/json" hidden onChange={(e) => void pick(e.target.files?.[0])} />
       <div className="hero-links">
-        <button className="link small" onClick={() => input.current?.click()}>Restore a backup file</button>
+        <a className="link small" href="#settings">Restore or import history</a>
         <a className="link small" href="#templates">Build your own template</a>
       </div>
       {msg && <p className="small">{msg}</p>}
