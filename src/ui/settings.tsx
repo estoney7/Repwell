@@ -33,7 +33,6 @@ export function SettingsScreen() {
           <select value={bgValue(s.background)} onChange={(e) => saveSettings({ background: e.target.value as Background })}>
             <option value="glow">Glow</option>
             <option value="grid">Grid</option>
-            <option value="plates">Plates</option>
             <option value="knurl">Knurling</option>
             <option value="plain">Plain</option>
           </select>
@@ -274,5 +273,5 @@ function ScreenCheck() {
 
 /** Older saves may hold a style that was removed; show those as Glow. */
 export function bgValue(b: string | undefined): Background {
-  return b === 'grid' || b === 'plates' || b === 'knurl' || b === 'plain' ? b : 'glow';
+  return b === 'grid' || b === 'knurl' || b === 'plain' ? b : 'glow';
 }

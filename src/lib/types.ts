@@ -128,7 +128,7 @@ export interface Settings {
   background?: Background;
   updatedAt: string;
 }
-export type Background = 'glow' | 'grid' | 'plates' | 'knurl' | 'plain';
+export type Background = 'glow' | 'grid' | 'knurl' | 'plain';
 export interface Profile {
   /** Which published standards to compare with: men's or women's. */
   sex: 'male' | 'female' | null;

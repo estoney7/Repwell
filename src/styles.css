@@ -406,11 +406,6 @@ label.inline > span { white-space: nowrap; }
     radial-gradient(60% 35% at 50% 0%, rgba(79, 195, 161, 0.12), transparent 75%),
     radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.10) 1px, transparent 1.5px) 0 0 / 22px 22px;
 }
-.bg-plates {
-  background:
-    radial-gradient(60% 40% at 0% 0%, rgba(79, 195, 161, 0.14), transparent 70%),
-    url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22520%22%20height%3D%22520%22%20fill%3D%22none%22%20stroke%3D%22%239fe3cf%22%20stroke-opacity%3D%220.09%22%20stroke-width%3D%221.2%22%3E%3Ccircle%20cx%3D%2290%22%20cy%3D%22110%22%20r%3D%2270.0%22/%3E%3Ccircle%20cx%3D%2290%22%20cy%3D%22110%22%20r%3D%2260.2%22/%3E%3Ccircle%20cx%3D%2290%22%20cy%3D%22110%22%20r%3D%2221.0%22/%3E%3Ccircle%20cx%3D%2290%22%20cy%3D%22110%22%20r%3D%229.8%22/%3E%3Ccircle%20cx%3D%22360%22%20cy%3D%2260%22%20r%3D%2242.0%22/%3E%3Ccircle%20cx%3D%22360%22%20cy%3D%2260%22%20r%3D%2236.1%22/%3E%3Ccircle%20cx%3D%22360%22%20cy%3D%2260%22%20r%3D%2212.6%22/%3E%3Ccircle%20cx%3D%22360%22%20cy%3D%2260%22%20r%3D%225.9%22/%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22330%22%20r%3D%2295.0%22/%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22330%22%20r%3D%2281.7%22/%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22330%22%20r%3D%2228.5%22/%3E%3Ccircle%20cx%3D%22300%22%20cy%3D%22330%22%20r%3D%2213.3%22/%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%22400%22%20r%3D%2238.0%22/%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%22400%22%20r%3D%2232.7%22/%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%22400%22%20r%3D%2211.4%22/%3E%3Ccircle%20cx%3D%2260%22%20cy%3D%22400%22%20r%3D%225.3%22/%3E%3Ccircle%20cx%3D%22470%22%20cy%3D%22250%22%20r%3D%2230.0%22/%3E%3Ccircle%20cx%3D%22470%22%20cy%3D%22250%22%20r%3D%2225.8%22/%3E%3Ccircle%20cx%3D%22470%22%20cy%3D%22250%22%20r%3D%229.0%22/%3E%3Ccircle%20cx%3D%22470%22%20cy%3D%22250%22%20r%3D%224.2%22/%3E%3C/svg%3E") 0 0 / 520px 520px;
-}
 .bg-knurl {
   background:
     radial-gradient(60% 40% at 0% 0%, rgba(79, 195, 161, 0.16), transparent 70%),
