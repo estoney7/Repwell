@@ -1,5 +1,6 @@
 import { ProfileForm } from './strength';
 import { saveBackupNow, UnlockProgram } from './unlock';
+import { CloudSection } from './cloud';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveSettings } from '../lib/db';
@@ -140,6 +141,8 @@ function BackupSection() {
         <p className="small muted">Have an unlock code for a program? Type it here to add the program to this phone.</p>
         <UnlockProgram compact />
       </div>
+      <h3>Automatic backup</h3>
+      <CloudSection />
       <h3>Backup</h3>
       <div className="card">
         <p className="small">

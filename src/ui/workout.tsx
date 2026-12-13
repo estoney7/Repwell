@@ -24,6 +24,7 @@ import { ExercisePicker } from './exercisePicker';
 import { ExerciseDetail } from './exercises';
 import { HomeScreen } from './home';
 import { BackupReminder } from './unlock';
+import { cloudBackup } from '../lib/cloud';
 import { SendToHealthButton } from './health';
 
 const RPE_OPTIONS = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
@@ -269,6 +270,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
             await saving.current;
             const done = await finishWorkout(w, drop);
             stopRest();
+            void cloudBackup();
             onEnd(done);
           }}
           onDiscard={async () => {

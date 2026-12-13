@@ -4,6 +4,7 @@ import { db, getSettings, saveSettings } from '../lib/db';
 import { backupFileName, buildBackup, parseBackup, restoreBackup } from '../lib/backup';
 import { LOCKED_PROGRAMS, unlock, type LockedFile } from '../lib/unlock';
 import { plural, shareOrDownload } from './common';
+import { useCloud } from './cloud';
 
 /** Type the unlock code once; the program is decrypted on this phone and added. */
 export function UnlockProgram({ compact = false }: { compact?: boolean }) {
@@ -64,7 +65,9 @@ export function BackupReminder({ className = 'panel' }: { className?: string }) 
   const s = useLiveQuery(() => getSettings(), []);
   const count = useLiveQuery(() => db.workouts.count(), []);
   const [done, setDone] = useState(false);
+  const cloud = useCloud();
   if (!s || !count || done) return null;
+  if (cloud && !cloud.lastError && cloud.lastAt && Date.now() - new Date(cloud.lastAt).getTime() < 7 * 86400000) return null;
   const days = s.lastBackupAt ? (Date.now() - new Date(s.lastBackupAt).getTime()) / 86400000 : Infinity;
   if (days < 7) return null;
   return (

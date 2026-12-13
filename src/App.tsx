@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSettings, requestPersistentStorage } from './lib/db';
 import { loadLibrary } from './lib/library';
+import { cloudDaily } from './lib/cloud';
 import type { Exercise } from './lib/types';
 import { DEFAULT_SETTINGS } from './lib/types';
 import { ExercisesContext, Icon, SettingsContext, type IconName } from './ui/common';
@@ -38,6 +39,9 @@ export function App() {
   useEffect(() => {
     void loadLibrary().then(setLibrary);
     void requestPersistentStorage();
+    cloudDaily();
+    const onVis = () => document.visibilityState === 'visible' && cloudDaily();
+    document.addEventListener('visibilitychange', onVis);
     // Hide the tab bar while typing so it does not sit on top of the iPhone keyboard.
     const isField = (e: Event) => e.target instanceof HTMLElement && e.target.matches('input:not([type=checkbox]):not([type=file]), textarea');
     const onIn = (e: Event) => isField(e) && document.body.classList.add('typing');
@@ -48,6 +52,7 @@ export function App() {
     addEventListener('hashchange', onHash);
     return () => {
       removeEventListener('hashchange', onHash);
+      document.removeEventListener('visibilitychange', onVis);
       removeEventListener('focusin', onIn);
       removeEventListener('focusout', onOut);
     };
