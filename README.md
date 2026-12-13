@@ -62,3 +62,9 @@ existing one. Backup format changes must bump `BACKUP_VERSION` and keep reading 
     src/ui/       screens and components
     src/data/     exercise library
     tests/        unit tests
+
+## Strength score (v2.4)
+
+Method lives in `src/lib/strength.ts` and is shown in the app under Strength, How this is worked out.
+Best Epley estimated 1RM per lift type (squat, hinge, bench, overhead press, row, pull-up) from working sets of 10 reps or fewer in the last 90 days, converted to the main lift, divided by bodyweight, scaled by (bodyweight / 83 kg men or 63 kg women)^(1/3), then divided by the median of drug tested unequipped powerlifters of the same sex and age. 100 = that median. Tiers: Beginner 0, Novice 35, Intermediate 55, Advanced 75, Elite 95. Balance = 100 x (1 - mean absolute deviation / mean).
+Squat, bench and deadlift medians: van den Hoek DJ et al. (2024), J Sci Med Sport 27(10):734-742, CC BY 4.0, Tables 3 and 4. Overhead press, row and pull-up standards (0.65, 0.80, 1.25 x bench median) are Repwell estimates.

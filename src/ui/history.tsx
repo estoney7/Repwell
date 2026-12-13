@@ -6,7 +6,7 @@ import { nowIso } from '../lib/ids';
 import { templateFromWorkout } from '../lib/workouts';
 import type { Workout } from '../lib/types';
 import { MuscleVolume } from './volume';
-import { WorkoutRow } from './home';
+import { MonthSheet, WorkoutRow } from './home';
 import { Progress } from './progress';
 import { SendToHealthButton } from './health';
 import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, useExercises, useSettings } from './common';
@@ -17,6 +17,8 @@ export function HistoryScreen() {
   const { byId } = useExercises();
   const { unit } = useSettings();
   const [open, setOpen] = useState<string | null>(null);
+  const [cal, setCal] = useState(false);
+  const templates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
   const [view, setView] = useState<'workouts' | 'progress' | 'muscles'>('workouts');
   const openW = workouts.find((w) => w.id === open);
   let lastMonth = '';
@@ -24,7 +26,11 @@ export function HistoryScreen() {
     <section>
       <header className="screen-head">
         <h1>History</h1>
+        <button className="btn small" onClick={() => setCal(true)}>
+          <Icon name="calendar" size={16} /> Calendar
+        </button>
       </header>
+      {cal && <MonthSheet finished={workouts} templates={templates} onClose={() => setCal(false)} />}
       <div className="seg">
         <button className={view === 'workouts' ? 'on' : ''} onClick={() => setView('workouts')}>Workouts</button>
         <button className={view === 'progress' ? 'on' : ''} onClick={() => setView('progress')}>Progress</button>
@@ -57,7 +63,7 @@ export function HistoryScreen() {
   );
 }
 
-function WorkoutDetail({ w, all, onClose }: { w: Workout; all: Workout[]; onClose: () => void }) {
+export function WorkoutDetail({ w, all, onClose }: { w: Workout; all: Workout[]; onClose: () => void }) {
   const { byId } = useExercises();
   const { unit } = useSettings();
   const [editing, setEditing] = useState(false);

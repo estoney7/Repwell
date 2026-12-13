@@ -1,3 +1,4 @@
+import { ProfileForm } from './strength';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveSettings } from '../lib/db';
@@ -52,6 +53,8 @@ export function SettingsScreen() {
 
       <BackupSection />
 
+      <h3>Strength profile</h3>
+      <ProfileForm />
       <h3>Tools</h3>
       <div className="card">
         <button className="btn block" onClick={() => setTool('plates')}>Plate calculator</button>

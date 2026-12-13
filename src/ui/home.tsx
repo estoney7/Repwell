@@ -5,7 +5,9 @@ import { formatDuration, formatTotal, formatWeight, prsInWorkout, weekStart, wor
 import { parseBackup, restoreBackup } from '../lib/backup';
 import { nextInProgram, startWorkout } from '../lib/workouts';
 import type { Template, Workout } from '../lib/types';
-import { exerciseName, fmtDate, Icon, plural, useExercises, useSettings } from './common';
+import { exerciseName, fmtDate, Icon, plural, Sheet, useExercises, useSettings } from './common';
+import { WorkoutDetail } from './history';
+import { StrengthCard } from './strength';
 import { GymSelect } from './gyms';
 import { usePlan, useSchedule } from './schedule';
 
@@ -41,7 +43,8 @@ export function HomeScreen({ onStart }: { onStart: (w: Workout) => void }) {
           <button className="btn block quiet" onClick={() => start()}>
             <Icon name="plus" size={18} /> Start an empty workout
           </button>
-          <ThisWeek finished={finished} />
+          <StrengthCard finished={finished} />
+          <ThisWeek finished={finished} templates={templates} onStart={start} />
           <RecentPRs finished={finished} />
           {finished[0] && <LastWorkout w={finished[0]} />}
           <QuickTemplates templates={templates} finished={finished} onStart={start} />
@@ -171,35 +174,119 @@ function ImportPrompt() {
   );
 }
 
-function ThisWeek({ finished }: { finished: Workout[] }) {
+type PlanList = ReturnType<typeof usePlan>;
+
+/** How much of a template-based workout was ticked off, 0 to 1. */
+function completion(w: Workout, templates: Template[]) {
+  const t = templates.find((x) => x.id === w.templateId);
+  if (!t) return 1;
+  const planned = t.items.reduce((n, i) => n + i.sets.length, 0);
+  const done = w.entries.reduce((n, e) => n + e.sets.filter((x) => x.done).length, 0);
+  return planned ? Math.min(1, done / planned) : 1;
+}
+
+const LEGS = ['quadriceps', 'hamstrings', 'glutes', 'calves', 'adductors', 'abductors'];
+const PUSH = ['chest', 'shoulders', 'triceps'];
+const PULL = ['lats', 'middle back', 'lower back', 'biceps', 'forearms', 'traps'];
+type Region = 'legs' | 'push' | 'pull' | 'core';
+/** The body regions a workout mostly trained, for the coloured dots under each calendar day. */
+function regions(ws: Workout[], byId: ReturnType<typeof useExercises>['byId']): Region[] {
+  const count: Record<Region, number> = { legs: 0, push: 0, pull: 0, core: 0 };
+  for (const w of ws)
+    for (const e of w.entries) {
+      const m = byId.get(e.exerciseId)?.primaryMuscles[0] ?? '';
+      const r: Region = LEGS.includes(m) ? 'legs' : PUSH.includes(m) ? 'push' : PULL.includes(m) ? 'pull' : 'core';
+      count[r] += e.sets.length;
+    }
+  const total = Object.values(count).reduce((a, b) => a + b, 0);
+  return (Object.keys(count) as Region[]).filter((r) => total && count[r] / total >= 0.25);
+}
+
+function DayDot({ d, finished, plan, templates, selected, onPick, compact = false }: { d: Date; finished: Workout[]; plan: PlanList; templates: Template[]; selected: boolean; onPick: () => void; compact?: boolean }) {
+  const now = new Date();
+  const logged = finished.filter((w) => sameDay(new Date(w.startedAt), d));
+  const train = !logged.length && plan.some((p) => p.kind === 'train' && sameDay(p.date, d));
+  const share = logged.length ? Math.max(...logged.map((w) => completion(w, templates))) : 0;
+  const partial = logged.length > 0 && share < 0.999;
+  const { byId } = useExercises();
+  const dots = regions(logged, byId);
+  const cls = ['wk', logged.length ? (partial ? 'partial' : 'done') : train ? 'train' : '', sameDay(d, now) ? 'today' : '', d < now && !sameDay(d, now) ? 'past' : '', selected ? 'sel' : ''].join(' ');
+  return (
+    <button className={cls} onClick={onPick} aria-label={`${d.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' })}${logged.length ? ', workout logged' : train ? ', workout planned' : ''}`} aria-pressed={selected}>
+      {!compact && <span className="wk-day">{DAY[d.getDay()].slice(0, 1)}</span>}
+      <span className="wk-dot" style={partial ? ({ '--share': `${Math.round(share * 360)}deg` } as React.CSSProperties) : undefined}>
+        {logged.length && !partial ? <Icon name="check" size={13} /> : d.getDate()}
+      </span>
+      <span className="wk-tags">{dots.map((r) => <i key={r} className={`tag-${r}`} />)}</span>
+    </button>
+  );
+}
+
+/** What happened, or is planned, on one day: logged workouts open for viewing and editing. */
+function DayDetail({ d, finished, plan, templates, onStart }: { d: Date; finished: Workout[]; plan: PlanList; templates: Template[]; onStart: (t?: Template) => void }) {
+  const { byId } = useExercises();
+  const { unit } = useSettings();
+  const [open, setOpen] = useState<string | null>(null);
+  const logged = finished.filter((w) => sameDay(new Date(w.startedAt), d));
+  const planned = plan.find((p) => sameDay(p.date, d));
+  const now = new Date();
+  const future = d > now && !sameDay(d, now);
+  const openW = finished.find((w) => w.id === open);
+  return (
+    <div className="day-detail">
+      <div className="day-title">{sameDay(d, now) ? 'Today' : d.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+      {logged.map((w) => {
+        const share = completion(w, templates);
+        return (
+          <div key={w.id}>
+            <WorkoutRow w={w} byId={byId} unit={unit} onClick={() => setOpen(w.id)} />
+            {share < 0.999 && <div className="partial-note">{Math.round(share * 100)}% of the planned sets done</div>}
+          </div>
+        );
+      })}
+      {!logged.length && planned?.kind === 'train' && planned.template && (
+        <div className="trow static">
+          <span className="order">{planned.template.programOrder ?? <Icon name="list" size={15} />}</span>
+          <span className="grow">
+            <span className="trow-name clamp">{shortName(planned.template)}</span>
+            <span className="muted small">Planned · {templateMeta(planned.template)}</span>
+          </span>
+          <button className="btn small primary" onClick={() => onStart(planned.template)}>Start</button>
+        </div>
+      )}
+      {!logged.length && planned?.kind !== 'train' && (
+        <p className="muted small day-empty">{planned?.kind === 'rest' ? 'Rest day.' : future ? 'Nothing planned.' : 'No workout logged.'}</p>
+      )}
+      {openW && <WorkoutDetail w={openW} all={finished} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+function ThisWeek({ finished, templates, onStart }: { finished: Workout[]; templates: Template[]; onStart: (t?: Template) => void }) {
   const { unit } = useSettings();
   const plan = usePlan(14);
   const from = weekStart(new Date());
   const days = Array.from({ length: 7 }, (_, i) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + i));
   const week = finished.filter((w) => new Date(w.startedAt) >= from);
-  const planned = days.filter((d) => plan.some((p) => p.kind === 'train' && sameDay(p.date, d))).length;
+  const planned = days.filter((d) => !week.some((w) => sameDay(new Date(w.startedAt), d)) && plan.some((p) => p.kind === 'train' && sameDay(p.date, d))).length;
   const sets = week.reduce((n, w) => n + workoutSetCount(w), 0);
   const volume = week.reduce((n, w) => n + workoutVolumeKg(w), 0);
-  const now = new Date();
+  const [picked, setPicked] = useState<Date | null>(null);
+  const [month, setMonth] = useState(false);
   return (
     <div className="panel">
       <div className="panel-head">
         <h3>This week</h3>
-        <span className="muted small">{fmtDate(from.toISOString(), { month: 'short', day: 'numeric' })} to {fmtDate(days[6].toISOString(), { month: 'short', day: 'numeric' })}</span>
+        <button className="link small" onClick={() => setMonth(true)} aria-label="Open the month calendar">
+          <Icon name="calendar" size={16} /> Month
+        </button>
       </div>
       <div className="week">
-        {days.map((d) => {
-          const done = week.some((w) => sameDay(new Date(w.startedAt), d));
-          const train = plan.some((p) => p.kind === 'train' && sameDay(p.date, d));
-          const cls = ['wk', done ? 'done' : train ? 'train' : '', sameDay(d, now) ? 'today' : '', d < now && !sameDay(d, now) ? 'past' : ''].join(' ');
-          return (
-            <div key={d.toISOString()} className={cls}>
-              <span className="wk-day">{DAY[d.getDay()].slice(0, 1)}</span>
-              <span className="wk-dot">{done ? <Icon name="check" size={13} /> : d.getDate()}</span>
-            </div>
-          );
-        })}
+        {days.map((d) => (
+          <DayDot key={d.toISOString()} d={d} finished={finished} plan={plan} templates={templates} selected={!!picked && sameDay(picked, d)} onPick={() => setPicked(picked && sameDay(picked, d) ? null : d)} />
+        ))}
       </div>
+      {picked ? <DayDetail d={picked} finished={finished} plan={plan} templates={templates} onStart={onStart} /> : <Legend />}
       <div className="tiles">
         <div>
           <strong>{week.length}{planned > 0 && <span className="muted"> / {week.length + planned}</span>}</strong>
@@ -214,7 +301,60 @@ function ThisWeek({ finished }: { finished: Workout[] }) {
           <span>{unit} lifted</span>
         </div>
       </div>
+      {month && <MonthSheet finished={finished} templates={templates} onStart={onStart} onClose={() => setMonth(false)} />}
     </div>
+  );
+}
+
+function Legend() {
+  return (
+    <div className="legend">
+      <span><i className="tag-legs" /> Legs</span>
+      <span><i className="tag-push" /> Push</span>
+      <span><i className="tag-pull" /> Pull</span>
+      <span><i className="tag-core" /> Core, other</span>
+      <span className="muted">Tap a day</span>
+    </div>
+  );
+}
+
+export function MonthSheet({ finished, templates, onStart, onClose }: { finished: Workout[]; templates: Template[]; onStart?: (t?: Template) => void; onClose: () => void }) {
+  const { unit } = useSettings();
+  const plan = usePlan(60);
+  const now = new Date();
+  const [anchor, setAnchor] = useState(new Date(now.getFullYear(), now.getMonth(), 1));
+  const [picked, setPicked] = useState<Date>(now);
+  const first = weekStart(anchor);
+  const cells = Array.from({ length: 42 }, (_, i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i)).filter(
+    (d, i) => i < 35 || d.getMonth() === anchor.getMonth()
+  );
+  const inMonth = finished.filter((w) => { const d = new Date(w.startedAt); return d.getMonth() === anchor.getMonth() && d.getFullYear() === anchor.getFullYear(); });
+  const shift = (n: number) => setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() + n, 1));
+  return (
+    <Sheet title="Calendar" onClose={onClose}>
+      <div className="month-nav">
+        <button className="icon-btn" aria-label="Previous month" onClick={() => shift(-1)}><Icon name="back" /></button>
+        <strong>{anchor.toLocaleDateString('en-CA', { month: 'long', year: 'numeric' })}</strong>
+        <button className="icon-btn" aria-label="Next month" onClick={() => shift(1)}><Icon name="chevron" /></button>
+      </div>
+      <div className="month-grid head">
+        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i}>{d}</span>)}
+      </div>
+      <div className="month-grid">
+        {cells.map((d) => (
+          <div key={d.toISOString()} className={d.getMonth() === anchor.getMonth() ? '' : 'other'}>
+            <DayDot compact d={d} finished={finished} plan={plan} templates={templates} selected={sameDay(d, picked)} onPick={() => setPicked(d)} />
+          </div>
+        ))}
+      </div>
+      <Legend />
+      <div className="tiles month-tiles">
+        <div><strong>{inMonth.length}</strong><span>workouts</span></div>
+        <div><strong>{inMonth.reduce((n, w) => n + workoutSetCount(w), 0)}</strong><span>sets</span></div>
+        <div><strong>{formatTotal(inMonth.reduce((n, w) => n + workoutVolumeKg(w), 0), unit, true)}</strong><span>{unit} lifted</span></div>
+      </div>
+      <DayDetail d={picked} finished={finished} plan={plan} templates={templates} onStart={(t) => { onClose(); onStart?.(t); }} />
+    </Sheet>
   );
 }
 

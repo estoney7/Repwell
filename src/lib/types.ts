@@ -122,7 +122,15 @@ export interface Settings {
   schedule?: Schedule;
   /** Name of the iPhone Shortcut that logs workouts to Apple Health; null hides the button. */
   healthShortcut?: string | null;
+  /** Used only for the strength score; kept on this device. */
+  profile?: Profile;
   updatedAt: string;
+}
+export interface Profile {
+  /** Which published standards to compare with: men's or women's. */
+  sex: 'male' | 'female' | null;
+  birthYear: number | null;
+  bodyweightKg: number | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {

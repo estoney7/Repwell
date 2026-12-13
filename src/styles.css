@@ -306,3 +306,84 @@ a.link { text-decoration: none; }
 .active-head h1 { font-size: 1.3rem; line-height: 1.2; }
 .entry > p.muted.small { font-size: 0.8rem; margin: 2px 0 4px; }
 .entry .target { margin: 0 0 2px; }
+
+/* Week and month calendar, 2.4 */
+button.wk { background: none; border: 0; padding: 2px 0 4px; border-radius: 10px; color: inherit; cursor: pointer; }
+button.wk.sel { background: var(--card2); }
+.wk.partial .wk-dot { background: conic-gradient(var(--accent) var(--share), var(--card2) 0); color: var(--text); opacity: 1; position: relative; }
+.wk.partial .wk-dot::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: var(--card); }
+.wk.partial .wk-dot { isolation: isolate; }
+.wk.partial .wk-dot::after { z-index: -1; }
+.day-detail { border-top: 1px solid var(--line); padding: 6px 0 4px; }
+.day-title { font-size: 0.8rem; font-weight: 700; color: var(--muted); padding-top: 4px; }
+.day-empty { margin: 6px 0 8px; }
+.partial-note { font-size: 0.75rem; color: var(--warn); margin: -4px 0 6px 56px; }
+.trow.static { cursor: default; }
+.month-nav { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px; }
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.month-grid.head { font-size: 0.7rem; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
+.month-grid > div.other { opacity: 0.35; }
+.month-grid button.wk { width: 100%; padding: 3px 0; }
+.month-grid .wk-dot { width: 36px; height: 36px; }
+.month-tiles { margin: 10px 0 4px; border: 1px solid var(--line); border-radius: 12px; }
+.sheet .day-detail { border-top: 0; }
+.wk-tags { display: flex; gap: 3px; height: 6px; justify-content: center; }
+.wk-tags i, .legend i { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+.tag-legs { background: var(--warn); }
+.tag-push { background: #ef8a6b; }
+.tag-pull { background: var(--ss); }
+.tag-core { background: #b9a2f2; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.72rem; color: var(--muted); padding: 0 0 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 4px; }
+.legend .muted { margin-left: auto; }
+
+/* Strength score, 2.4 */
+.strength-card { display: flex; align-items: center; gap: 0; width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 0; margin: 10px 0; color: inherit; text-align: left; cursor: pointer; }
+.strength-card > svg { color: var(--muted); margin: 0 8px 0 -2px; flex: none; }
+.sc-half { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px 12px; }
+.sc-half + .sc-half { border-left: 1px solid var(--line); }
+.sc-label { font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.sc-num { font-size: 1.7rem; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: 6px; }
+.sc-num.big { font-size: 2.4rem; }
+.sc-delta { font-size: 0.8rem; font-weight: 700; }
+.sc-delta.up { color: var(--accent); }
+.sc-delta.down { color: var(--danger); }
+.sc-none { font-size: 0.8rem; color: var(--muted); line-height: 1.3; }
+.tier-pill { font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; padding: 2px 8px; border-radius: 999px; background: var(--card2); color: var(--text); white-space: nowrap; }
+.tier-pill.small { font-size: 0.62rem; padding: 1px 6px; }
+.tier-pill.t0, .tierbar .t0, .pat-bar .t0 { background: #5d6874; }
+.tier-pill.t1, .tierbar .t1, .pat-bar .t1 { background: #7aa7ff; color: #0b1a33; }
+.tier-pill.t2, .tierbar .t2, .pat-bar .t2 { background: #4fc3a1; color: var(--accent-ink); }
+.tier-pill.t3, .tierbar .t3, .pat-bar .t3 { background: #f2b45a; color: #2e1d00; }
+.tier-pill.t4, .tierbar .t4, .pat-bar .t4 { background: #ef6b8a; color: #2e0612; }
+.tier-pill.plain { background: rgba(79, 195, 161, 0.14); color: var(--accent); }
+.sc-big { display: flex; align-items: flex-end; justify-content: space-between; padding: 8px 0; }
+.sc-big .tier-pill { font-size: 0.85rem; padding: 4px 12px; margin-bottom: 6px; }
+.tierbar { position: relative; display: flex; height: 10px; border-radius: 6px; overflow: visible; gap: 2px; margin: 4px 0 2px; }
+.tierbar span { height: 100%; opacity: 0.85; }
+.tierbar span:first-child { border-radius: 6px 0 0 6px; }
+.tierbar span:last-child { border-radius: 0 6px 6px 0; }
+.tierbar i { position: absolute; top: -4px; width: 4px; height: 18px; margin-left: -2px; background: var(--text); border-radius: 2px; box-shadow: 0 0 0 2px var(--card); }
+.tier-scale { position: relative; height: 16px; font-size: 0.65rem; color: var(--muted); margin-bottom: 6px; }
+.tier-scale span { position: absolute; }
+.tier-scale span:nth-child(1) { left: 0; }
+.tier-scale span:nth-child(2) { left: 28%; }
+.tier-scale span:nth-child(3) { left: 44%; }
+.tier-scale span:nth-child(4) { left: 60%; }
+.tier-scale span:nth-child(5) { left: 76%; }
+.pat-row { padding: 9px 0; }
+.panel > .list li + li.pat-row { border-top: 1px solid var(--line); }
+.pat-top { display: flex; align-items: center; gap: 8px; }
+.pat-score { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.pat-bar { position: relative; height: 6px; background: var(--card2); border-radius: 3px; margin: 6px 0 4px; }
+.pat-bar span { display: block; height: 100%; border-radius: 3px; }
+.pat-bar i { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--text); opacity: 0.6; }
+.pat-row.missing { opacity: 0.6; }
+.lag { margin-left: 8px; font-size: 0.68rem; font-weight: 700; color: var(--warn); text-transform: uppercase; letter-spacing: 0.04em; }
+.tiles.inset { grid-template-columns: 1fr 1fr; margin: 0 -12px; }
+.method { margin: 6px 0 20px; }
+.method summary { color: var(--accent); font-weight: 600; }
+.method li { margin: 6px 0; line-height: 1.4; }
+label.inline input.profile-num { width: 120px; flex: none; margin-top: 0; }
+label.inline > span { white-space: nowrap; }
+.strength-empty .btn { margin: 4px 0 10px; }
