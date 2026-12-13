@@ -30,10 +30,11 @@ export function SettingsScreen() {
         </label>
         <label className="inline">
           Background
-          <select value={s.background ?? 'glow'} onChange={(e) => saveSettings({ background: e.target.value as Background })}>
+          <select value={bgValue(s.background)} onChange={(e) => saveSettings({ background: e.target.value as Background })}>
             <option value="glow">Glow</option>
             <option value="grid">Grid</option>
-            <option value="contour">Contour lines</option>
+            <option value="plates">Plates</option>
+            <option value="knurl">Knurling</option>
             <option value="plain">Plain</option>
           </select>
         </label>
@@ -269,4 +270,9 @@ function ScreenCheck() {
       {info && <pre className="diag small">{info}</pre>}
     </>
   );
+}
+
+/** Older saves may hold a style that was removed; show those as Glow. */
+export function bgValue(b: string | undefined): Background {
+  return b === 'grid' || b === 'plates' || b === 'knurl' || b === 'plain' ? b : 'glow';
 }

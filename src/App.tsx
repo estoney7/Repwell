@@ -9,7 +9,7 @@ import { WorkoutScreen } from './ui/workout';
 import { HistoryScreen } from './ui/history';
 import { TemplatesScreen } from './ui/templates';
 import { ExercisesScreen } from './ui/exercises';
-import { SettingsScreen } from './ui/settings';
+import { bgValue, SettingsScreen } from './ui/settings';
 import { RestTimerBar } from './ui/restTimer';
 
 const TABS = [
@@ -66,7 +66,7 @@ export function App() {
   return (
     <SettingsContext.Provider value={settings}>
       <ExercisesContext.Provider value={exercises}>
-        <div className={`bg-art bg-${settings.background ?? 'glow'}`} aria-hidden="true" />
+        <div className={`bg-art bg-${bgValue(settings.background)}`} aria-hidden="true" />
         <main className="app">
           {tab === 'workout' && <WorkoutScreen />}
           {tab === 'history' && <HistoryScreen />}
