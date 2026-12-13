@@ -16,7 +16,7 @@ function Stepper({ label, value, step, big, min = 0, onChange, integer = false }
         {typing ? (
           <NumberBox className="stp-input" label={label} value={value} onChange={(v) => { onChange(v == null ? null : integer ? Math.round(v) : v); setTyping(false); }} />
         ) : (
-          <button className="stp-val" aria-label={`${label}, tap to type`} onClick={() => setTyping(true)}>
+          <button className={`stp-val ${String(value ?? '').length > 4 ? 'long' : ''}`} aria-label={`${label}, tap to type`} onClick={() => setTyping(true)}>
             {value ?? '–'}
           </button>
         )}
@@ -44,7 +44,9 @@ export function SetStepper({
   onWeight,
   onReps,
   onTick,
-  onClose
+  onClose,
+  info,
+  onTools
 }: {
   title: string;
   unit: string;
@@ -56,6 +58,8 @@ export function SetStepper({
   onReps: (v: number | null) => void;
   onTick: () => void;
   onClose: () => void;
+  info?: ReactNode;
+  onTools?: () => void;
 }) {
   return createPortal(
     <div className="stp-backdrop" onClick={onClose}>
@@ -68,6 +72,16 @@ export function SetStepper({
           <Stepper label={`Weight (${unit})`} value={weight} step={weightStep} big={weightStep * 4} onChange={onWeight} />
           <Stepper label="Reps" value={reps} step={1} big={5} onChange={onReps} integer />
         </div>
+        {(info || onTools) && (
+          <div className="stp-info">
+            <span className="grow">{info}</span>
+            {onTools && (
+              <button className="link" onClick={onTools}>
+                <Icon name="calc" size={16} /> Tools
+              </button>
+            )}
+          </div>
+        )}
         <button
           className={`btn block big ${done ? '' : 'primary'}`}
           onClick={() => {

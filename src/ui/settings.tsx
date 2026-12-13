@@ -9,7 +9,8 @@ import { epley1RM, formatClock, formatWeight, platesPerSide } from '../lib/calc'
 import type { Background, Unit } from '../lib/types';
 import { ImportWizard } from './importer';
 import { HealthSection } from './health';
-import { GymsSection, platesInUnit, useActiveGym } from './gyms';
+import { GymsSection } from './gyms';
+import { OneRmCalc, PlateCalc } from './tools';
 import { exerciseName, fmtDate, fmtTime, NumberBox, Sheet, shareOrDownload, useExercises, useSettings } from './common';
 
 export function SettingsScreen() {
@@ -207,56 +208,6 @@ function BackupSection() {
         </Sheet>
       )}
     </>
-  );
-}
-
-function PlateCalc({ onClose }: { onClose: () => void }) {
-  const { unit } = useSettings();
-  const gym = useActiveGym();
-  const [target, setTarget] = useState<number | null>(unit === 'kg' ? 100 : 225);
-  const [barOverride, setBar] = useState<number | null | undefined>(undefined);
-  const bar = barOverride !== undefined ? barOverride : gym ? Number(formatWeight(gym.barKg, unit)) : unit === 'kg' ? 20 : 45;
-  const plates = platesInUnit(gym, unit);
-  const r = platesPerSide(target ?? 0, bar ?? 0, plates);
-  return (
-    <Sheet title="Plate calculator" onClose={onClose}>
-      <div className="two">
-        <label>Target ({unit})<NumberBox label="Target" value={target} onChange={setTarget} /></label>
-        <label>Bar ({unit})<NumberBox label="Bar" value={bar} onChange={setBar} /></label>
-      </div>
-      <p className="big-text">{r.plates.length ? r.plates.join(' + ') : 'Just the bar'}</p>
-      <p className="muted">on each side</p>
-      {r.remainder > 0 && <p className="warn small">{r.remainder} {unit} cannot be made with the plates available.</p>}
-      <p className="muted small">Plates: {plates.join(', ')} {unit}{gym ? ` (${gym.name})` : ' (standard set; add a gym in Settings to change)'}.</p>
-    </Sheet>
-  );
-}
-
-function OneRmCalc({ onClose }: { onClose: () => void }) {
-  const { unit } = useSettings();
-  const [w, setW] = useState<number | null>(null);
-  const [reps, setReps] = useState<number | null>(5);
-  const e = epley1RM(w, reps);
-  return (
-    <Sheet title="One rep max" onClose={onClose}>
-      <div className="two">
-        <label>Weight ({unit})<NumberBox label="Weight" value={w} onChange={setW} /></label>
-        <label>Reps<NumberBox label="Reps" value={reps} onChange={setReps} /></label>
-      </div>
-      {e != null && (
-        <>
-          <p className="big-text">{Math.round(e)} {unit}</p>
-          <table className="pct">
-            <tbody>
-              {[95, 90, 85, 80, 75, 70, 65].map((p) => (
-                <tr key={p}><td>{p}%</td><td>{Math.round((e * p) / 100)} {unit}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      )}
-      <p className="muted small">Epley formula: weight x (1 + reps / 30). Less reliable above about 12 reps.</p>
-    </Sheet>
   );
 }
 

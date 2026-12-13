@@ -22,6 +22,8 @@ import {
 import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useNow, useSettings } from './common';
 import { SetStepper, SwipeRow } from './stepper';
 import { ReorderSheet } from './reorder';
+import { plateLine, ToolsSheet, useBarAndPlates } from './tools';
+import { epley1RM } from '../lib/calc';
 import { offerUndo } from '../lib/undo';
 import { ExercisePicker } from './exercisePicker';
 import { ExerciseDetail } from './exercises';
@@ -157,6 +159,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
   }));
 
   const [reorder, setReorder] = useState(false);
+  const [tools, setTools] = useState(false);
   const menuEntry = w.entries.find((e) => e.id === menu);
   const menuIndex = w.entries.findIndex((e) => e.id === menu);
 
@@ -178,9 +181,14 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
         ) : (
           <h1 onClick={() => setEditingName(true)}>{w.name}</h1>
         )}
-        <button className="btn small primary" onClick={() => setEnding(true)}>
-          Finish
-        </button>
+        <div className="head-actions">
+          <button className="btn small" aria-label="Plate and one rep max calculators" onClick={() => setTools(true)}>
+            <Icon name="calc" size={16} /> Tools
+          </button>
+          <button className="btn small primary" onClick={() => setEnding(true)}>
+            Finish
+          </button>
+        </div>
       </header>
       <p className="muted small">
         Started {new Date(w.startedAt).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} · {formatDuration(now - new Date(w.startedAt).getTime())} ·{' '}
@@ -223,6 +231,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       <button className="btn primary block big finish-bottom" onClick={() => setEnding(true)}>
         Finish workout
       </button>
+      {tools && <ToolsSheet onClose={() => setTools(false)} />}
       {reorder && (
         <ReorderSheet
           title="Reorder exercises"
@@ -340,8 +349,20 @@ function EntryCard({
     onChange((e) => void e.sets.splice(i, 1));
     offerUndo(`Set ${i + 1} removed`, () => onChange((e) => void e.sets.splice(Math.min(i, e.sets.length), 0, set)));
   };
+  const [toolsFor, setToolsFor] = useState<{ w: number | null; r: number | null } | null>(null);
+  const kit = useBarAndPlates();
+  const ex = byId.get(entry.exerciseId);
+  const usesBar = ex?.equipment === 'barbell' || /barbell|squat|deadlift|bench press/i.test(ex?.name ?? '');
   const editIndex = entry.sets.findIndex((x) => x.id === editId);
   const editSet = editIndex >= 0 ? entry.sets[editIndex] : null;
+  const stepperInfo = (w: number | null, r: number | null) => {
+    const parts: string[] = [];
+    const pl = usesBar ? plateLine(w, kit.bar, kit.plates) : null;
+    if (pl) parts.push(`Each side: ${pl}`);
+    const e = r != null && r <= 12 ? epley1RM(w, r) : null;
+    if (e) parts.push(`Est. 1RM ${Math.round(e)}`);
+    return parts.length ? parts.join(' · ') : null;
+  };
   const shown = (kg: number | null) => (toDisplay(kg, unit) != null ? Number(formatWeight(kg, unit)) : null);
   const lastSets = last?.entry.sets.filter((s) => s.done) ?? [];
   const cls = ['card', 'entry', group.inGroup ? 'superset' : '', group.first ? 'ss-first' : '', group.last ? 'ss-last' : ''].join(' ');
@@ -443,8 +464,11 @@ function EntryCard({
           onReps={(v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) x.reps = v == null ? null : Math.round(v); })}
           onTick={() => tick(editSet)}
           onClose={() => setEditId(null)}
+          info={stepperInfo(shown(editSet.weightKg), editSet.reps)}
+          onTools={() => { setToolsFor({ w: shown(editSet.weightKg), r: editSet.reps }); setEditId(null); }}
         />
       )}
+      {toolsFor && <ToolsSheet weight={toolsFor.w} reps={toolsFor.r} onClose={() => setToolsFor(null)} />}
       <div className="entry-foot">
         <button className="link" onClick={() => onChange((e) => void e.sets.push(blankSet(e.sets[e.sets.length - 1])))}>
           <Icon name="plus" size={16} /> Add set
