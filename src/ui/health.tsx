@@ -82,8 +82,8 @@ export function HealthSection() {
             <li>Search "Log Workout" and tap the one with the Health icon. It reads "Log Workout workout" with the type in blue. Tap the type and choose Traditional Strength Training.</li>
             <li>Tap the small arrow at the right end of that action to show its options: Date, Duration, Calories and Distance.</li>
             <li>Date: tap it and pick the Adjusted Date bubble from the bar above the keyboard (or tap Select Variable, then Adjusted Date). This is when the workout started.</li>
-            <li>Duration: tap the number, pick the Numbers bubble, and set the unit to minutes. Leave Calories and Distance empty.</li>
-            <li>Tap Done. Do not test it with the play button in Shortcuts, because it gets no number that way. Test from Repwell with the Test button above.</li>
+            <li>Duration: tap the number, pick the Numbers bubble, and set the unit to minutes. Then set Calories to 0 and Distance to 0. Do not leave them empty: Shortcuts fails with "There was a problem running the shortcut" if either is blank.</li>
+            <li>Optional: in the Receive block, tap Continue (under "If there's no input") and choose Ask For, then Text. Then the play button in Shortcuts asks for the minutes, which is handy for logging by hand. Tap Done and test from Repwell with the Test button above.</li>
           </ol>
           <p>When it is right, the shortcut has 4 blocks: Receive, Get numbers from Shortcut Input, Subtract Numbers minutes from Current Date, and Log Traditional Strength Training workout.</p>
           <p className="muted small">The first run asks to allow Shortcuts to write workouts to Health; allow it. If you said no before: Health app, your picture, Apps, Shortcuts, turn on Workouts.</p>
