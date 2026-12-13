@@ -141,11 +141,11 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
           ].filter(Boolean).join(' · ');
           return (
             <div key={item.id} className={`card tpl-item ${inGroup ? 'superset' : ''} ${open ? 'open' : ''}`}>
-              {first && inGroup && <div className="ss-label">Superset</div>}
               <div className="tpl-item-head">
                 <button className="tpl-item-main" aria-expanded={open} onClick={() => toggle(item.id)}>
                   <span className="tpl-num">{i + 1}</span>
                   <span className="grow">
+                    {first && inGroup && <span className="ss-label">Superset</span>}
                     <span className="clamp tpl-name">{exerciseName(byId, item.exerciseId)}</span>
                     <span className="muted small clamp">{summary}</span>
                     {item.target && <span className="target small clamp">{item.target}</span>}

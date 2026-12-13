@@ -560,3 +560,8 @@ button.rest-chip { min-height: 34px; padding: 4px 10px; }
 .tpl-item .ro-grip { width: 48px; height: 48px; display: grid; place-items: center; color: var(--muted); touch-action: none; cursor: grab; flex-shrink: 0; }
 .tpl-item-body { padding: 4px 10px 6px 4px; }
 .tpl-item .ss-label { margin-left: 4px; }
+.tpl-item { padding: 4px 4px 4px 6px; }
+.tpl-item-head { align-items: center; min-height: 64px; }
+.tpl-item .ro-grip { align-self: stretch; height: auto; min-height: 48px; }
+.tpl-item .ro-grip svg, .ro-list .ro-grip svg { display: block; }
+.tpl-item-main .ss-label { margin: 0; line-height: 1.2; }
