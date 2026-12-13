@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS } from './lib/types';
 import { ExercisesContext, Icon, SettingsContext, type IconName } from './ui/common';
 import { WorkoutScreen } from './ui/workout';
 import { ProgressScreen } from './ui/progressTab';
+import { runMigrations } from './lib/migrations';
 import { TemplatesScreen } from './ui/templates';
 import { ExercisesScreen } from './ui/exercises';
 import { bgValue, SettingsScreen } from './ui/settings';
@@ -40,6 +41,7 @@ export function App() {
   useEffect(() => {
     void loadLibrary().then(setLibrary);
     void requestPersistentStorage();
+    void runMigrations();
     cloudDaily();
     const onVis = () => document.visibilityState === 'visible' && cloudDaily();
     document.addEventListener('visibilitychange', onVis);
@@ -69,7 +71,14 @@ export function App() {
   }, []);
 
   const exercises = useMemo(() => {
-    const all = [...(custom ?? []), ...library];
+    const libById = new Map(library.map((e) => [e.id, e]));
+    // Custom exercises linked to a library one borrow its photos and steps when they have none.
+    const linked = (custom ?? []).map((c) => {
+      const base = c.baseId ? libById.get(c.baseId) : undefined;
+      if (!base) return c;
+      return { ...c, images: c.images.length ? c.images : base.images, instructions: c.instructions.length ? c.instructions : base.instructions };
+    });
+    const all = [...linked, ...library];
     return { all, byId: new Map(all.map((e) => [e.id, e])) };
   }, [custom, library]);
 

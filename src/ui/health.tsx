@@ -74,17 +74,18 @@ export function HealthSection() {
       {help && (
         <Sheet title="Apple Health Shortcut" onClose={() => setHelp(false)}>
           <p>One time setup in the Shortcuts app, about 3 minutes. Repwell sends the shortcut one thing: how many minutes the workout took, as a plain number like 45. The shortcut logs a workout that long, ending now.</p>
-          <p>Each step adds one action: tap the "Search Actions" bar at the bottom, type the words in quotes, and tap the action that comes up.</p>
+          <p>Each step adds one action: tap the "Search Actions" bar at the bottom, type the words in quotes, and tap the action that comes up. A word in blue is a setting you can tap.</p>
           <ol className="instructions steps-big">
-            <li>Open Shortcuts and tap + (top right). Tap the name at the top, choose Rename, and type exactly: {s.healthShortcut || DEFAULT_SHORTCUT}. If you already made one, open it and delete every action except the "Receive" block (tap the x on each).</li>
-            <li>Leave the "Receive ... from Nowhere" block at the top as it is.</li>
-            <li>Search "Get Numbers from Input" and tap it. It should read "Get numbers from Shortcut Input". If not, tap the blue word and choose Shortcut Input.</li>
-            <li>Search "Adjust Date" and tap it. It reads "Add 0 seconds to Date". Tap Add and change it to Subtract. Tap 0 seconds: choose minutes as the unit, then in the number box tap Select Variable and tap the Numbers bubble from step 3. Tap Date and choose Current Date. It should read "Subtract Numbers minutes from Current Date".</li>
-            <li>Search "Log Workout" and tap it (Health). Tap the workout type and choose Traditional Strength Training. Tap the blue arrow (&gt;) to show all options.</li>
-            <li>Set Duration: tap it, choose Select Variable, tap Numbers, and make sure the unit is min.</li>
-            <li>Set Start Date: tap it, choose Select Variable, and tap Adjusted Date. Leave calories and distance empty.</li>
-            <li>Tap Done. Do not test it with the play button in Shortcuts: there is no workout then, so it fails. Test from Repwell instead with the Test button above.</li>
+            <li>Open Shortcuts, go to the Shortcuts tab and tap + (top right). Tap the name at the top (New Shortcut), choose Rename, and type exactly: {s.healthShortcut || DEFAULT_SHORTCUT}. If you already made one with this name, delete it first (press and hold it, Delete) so you start clean.</li>
+            <li>Search "Get Numbers from Input" and tap it. It reads "Get numbers from Input". Tap the blue word Input and choose Shortcut Input. A grey block that starts with "Receive" appears at the top; leave it as it is.</li>
+            <li>Search "Adjust Date" and tap it. It reads "Add 0 seconds to Date". Tap the blue word Add and choose Subtract. Tap 0 seconds, change the unit to minutes, then tap the number and pick the Numbers bubble from the bar above the keyboard. Tap the blue word Date and choose Current Date. It should now read "Subtract Numbers minutes from Current Date".</li>
+            <li>Search "Log Workout" and tap the one with the Health icon. It reads "Log Workout workout" with the type in blue. Tap the type and choose Traditional Strength Training.</li>
+            <li>Tap the small arrow at the right end of that action to show its options: Date, Duration, Calories and Distance.</li>
+            <li>Date: tap it and pick the Adjusted Date bubble from the bar above the keyboard (or tap Select Variable, then Adjusted Date). This is when the workout started.</li>
+            <li>Duration: tap the number, pick the Numbers bubble, and set the unit to minutes. Leave Calories and Distance empty.</li>
+            <li>Tap Done. Do not test it with the play button in Shortcuts, because it gets no number that way. Test from Repwell with the Test button above.</li>
           </ol>
+          <p>When it is right, the shortcut has 4 blocks: Receive, Get numbers from Shortcut Input, Subtract Numbers minutes from Current Date, and Log Traditional Strength Training workout.</p>
           <p className="muted small">The first run asks to allow Shortcuts to write workouts to Health; allow it. If you said no before: Health app, your picture, Apps, Shortcuts, turn on Workouts.</p>
         </Sheet>
       )}

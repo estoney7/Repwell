@@ -15,6 +15,10 @@ export interface Exercise {
   instructions: string[];
   images: string[];
   source: 'library' | 'custom';
+  /** For a custom exercise: the closest library exercise, whose photos and steps it shows. */
+  baseId?: string;
+  /** A retired custom exercise now replaced by this library exercise; imports use that one. */
+  aliasOf?: string;
   notes?: string;
   archived?: boolean;
   createdAt?: string;

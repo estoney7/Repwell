@@ -129,6 +129,8 @@ function cleanExercise(e: any): Exercise {
     instructions: arr<string>(e.instructions).filter((m) => typeof m === 'string'),
     images: arr<string>(e.images).filter((m) => typeof m === 'string'),
     source: 'custom',
+    ...(typeof e.baseId === 'string' && e.baseId.startsWith('lib:') ? { baseId: e.baseId } : {}),
+    ...(typeof e.aliasOf === 'string' && e.aliasOf.startsWith('lib:') ? { aliasOf: e.aliasOf } : {}),
     notes: str(e.notes),
     archived: Boolean(e.archived),
     createdAt: str(e.createdAt, nowIso()),
@@ -216,6 +218,8 @@ export async function restoreBackup(file: BackupFile, mode: 'merge' | 'replace')
       }
     }
   });
+  // Bring older program exercises in the restored data up to date.
+  await (await import('./migrations')).runMigrations();
   return result;
 }
 

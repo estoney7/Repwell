@@ -190,6 +190,9 @@ export function ExerciseDetail({ id, onClose }: { id: string; onClose: () => voi
           )}
         </div>
       ))}
+      {ex.baseId && byId.get(ex.baseId) && (
+        <p className="muted small">Photos and steps are from {byId.get(ex.baseId)!.name}, the closest exercise in the library. Your sets here are kept separate.</p>
+      )}
       {ex.instructions.length > 0 && (
         <>
           <h3>How to</h3>

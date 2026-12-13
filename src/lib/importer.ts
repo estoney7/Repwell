@@ -220,6 +220,8 @@ export function matchExercise(name: string, all: Exercise[]): Exercise | undefin
   const n = matchKey(name);
   const keyed = all.map((e) => ({ e, k: matchKey(e.name) }));
   const custom = keyed.find((x) => x.k === n && x.e.source === 'custom');
+  // A retired program exercise points at the library exercise that replaced it.
+  if (custom?.e.aliasOf) return all.find((e) => e.id === custom.e.aliasOf) ?? custom.e;
   if (custom) return custom.e;
   const exact = keyed.find((x) => x.k === n);
   if (exact) return exact.e;
