@@ -425,3 +425,4 @@ label.inline > span { white-space: nowrap; }
 .hero-links { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; }
 .backup-nudge { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-color: rgba(242, 180, 90, 0.45); }
 .steps li { margin: 6px 0; line-height: 1.4; }
+.steps-big li { margin: 10px 0; }
