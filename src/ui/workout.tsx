@@ -21,6 +21,8 @@ import {
 } from '../lib/workouts';
 import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useNow, useSettings } from './common';
 import { SetStepper, SwipeRow } from './stepper';
+import { ReorderSheet } from './reorder';
+import { offerUndo } from '../lib/undo';
 import { ExercisePicker } from './exercisePicker';
 import { ExerciseDetail } from './exercises';
 import { HomeScreen } from './home';
@@ -154,6 +156,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
     linkedNext: !!e.supersetId && w.entries[i + 1]?.supersetId === e.supersetId
   }));
 
+  const [reorder, setReorder] = useState(false);
   const menuEntry = w.entries.find((e) => e.id === menu);
   const menuIndex = w.entries.findIndex((e) => e.id === menu);
 
@@ -202,14 +205,32 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
         />
       ))}
 
-      <button className="btn block" onClick={() => setPicker({})}>
-        <Icon name="plus" size={18} /> Add exercises
-      </button>
+      <div className="row-2">
+        <button className="btn block" onClick={() => setPicker({})}>
+          <Icon name="plus" size={18} /> Add exercises
+        </button>
+        {w.entries.length > 1 && (
+          <button className="btn block" onClick={() => setReorder(true)}>
+            <Icon name="grip" size={18} /> Reorder
+          </button>
+        )}
+      </div>
       <label className="notes">
         Workout notes
         <textarea rows={2} defaultValue={w.notes} onBlur={(e) => update((d) => void (d.notes = e.target.value))} />
       </label>
 
+      <button className="btn primary block big finish-bottom" onClick={() => setEnding(true)}>
+        Finish workout
+      </button>
+      {reorder && (
+        <ReorderSheet
+          title="Reorder exercises"
+          items={w.entries.map((e) => ({ id: e.id, label: exerciseName(byId, e.exerciseId) }))}
+          onSave={(ids) => update((d) => void d.entries.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)))}
+          onClose={() => setReorder(false)}
+        />
+      )}
       {picker && <ExercisePicker single={!!picker.replace} title={picker.replace ? 'Replace exercise' : 'Add exercises'} onPick={addExercises} onClose={() => setPicker(null)} />}
       {detail && <ExerciseDetail id={detail} onClose={() => setDetail(null)} />}
 
@@ -236,15 +257,8 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
                 {groups[menuIndex].linkedNext ? 'Unlink from the next exercise' : 'Superset with the next exercise'}
               </button>
             )}
-            <button className="btn block" disabled={menuIndex === 0} onClick={() => update((d) => d.entries.splice(menuIndex - 1, 0, d.entries.splice(menuIndex, 1)[0]))}>
-              Move up
-            </button>
-            <button
-              className="btn block"
-              disabled={menuIndex === w.entries.length - 1}
-              onClick={() => update((d) => d.entries.splice(menuIndex + 1, 0, d.entries.splice(menuIndex, 1)[0]))}
-            >
-              Move down
+            <button className="btn block" onClick={() => { setMenu(null); setReorder(true); }}>
+              Reorder exercises
             </button>
             <button className="btn block" onClick={() => { setPicker({ replace: menuEntry.id }); setMenu(null); }}>
               Replace exercise
@@ -252,8 +266,11 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
             <button
               className="btn block danger-text"
               onClick={() => {
-                update((d) => void d.entries.splice(menuIndex, 1));
+                const gone = menuEntry;
+                const at = menuIndex;
+                update((d) => void d.entries.splice(at, 1));
                 setMenu(null);
+                offerUndo(`${exerciseName(byId, gone.exerciseId)} removed`, () => update((d) => void d.entries.splice(Math.min(at, d.entries.length), 0, gone)));
               }}
             >
               Remove exercise
@@ -311,23 +328,17 @@ function EntryCard({
   const { unit, weightStep } = useSettings();
   const last = useLiveQuery(() => lastEntryFor(entry.exerciseId, workoutId), [entry.exerciseId, workoutId]);
   const [editId, setEditId] = useState<string | null>(null);
-  const [removed, setRemoved] = useState<{ set: LoggedSet; index: number } | null>(null);
-  useEffect(() => {
-    if (!removed) return;
-    const t = setTimeout(() => setRemoved(null), 6000);
-    return () => clearTimeout(t);
-  }, [removed]);
+  // Only a set ticked off just now gets the check animation, not ones already done.
+  const [pop, setPop] = useState<string | null>(null);
+  const tick = (s: LoggedSet) => {
+    setPop(s.done ? null : s.id);
+    onComplete(s);
+  };
   const removeSet = (i: number) => {
     const set = entry.sets[i];
     if (!set) return;
     onChange((e) => void e.sets.splice(i, 1));
-    setRemoved({ set, index: i });
-  };
-  const undoRemove = () => {
-    if (!removed) return;
-    const r = removed;
-    onChange((e) => void e.sets.splice(Math.min(r.index, e.sets.length), 0, r.set));
-    setRemoved(null);
+    offerUndo(`Set ${i + 1} removed`, () => onChange((e) => void e.sets.splice(Math.min(i, e.sets.length), 0, set)));
   };
   const editIndex = entry.sets.findIndex((x) => x.id === editId);
   const editSet = editIndex >= 0 ? entry.sets[editIndex] : null;
@@ -369,7 +380,7 @@ function EntryCard({
         const prev = lastSets[i];
         const pr = prs.get(s.id);
         return (
-          <SwipeRow key={s.id} rightLabel={s.done ? 'Not done' : 'Done'} leftLabel="Delete" onRight={() => onComplete(s)} onLeft={() => removeSet(i)}>
+          <SwipeRow key={s.id} rightLabel={s.done ? 'Not done' : 'Done'} leftLabel="Delete" onRight={() => tick(s)} onLeft={() => removeSet(i)}>
             <div className={`set-grid ${s.done ? 'done' : ''}`}>
               <button
                 className={`set-type t-${s.type}`}
@@ -408,7 +419,7 @@ function EntryCard({
                   <option key={r} value={r}>{r}</option>
                 ))}
               </select>
-              <button className={`check ${s.done ? 'on' : ''}`} aria-label={s.done ? 'Mark set not done' : 'Mark set done'} onClick={() => onComplete(s)}>
+              <button className={`check ${s.done ? 'on' : ''} ${s.done && pop === s.id ? 'pop' : ''}`} aria-label={s.done ? 'Mark set not done' : 'Mark set done'} onClick={() => tick(s)}>
                 <Icon name="check" size={22} />
               </button>
             </div>
@@ -420,12 +431,6 @@ function EntryCard({
           </SwipeRow>
         );
       })}
-      {removed && (
-        <div className="undo-bar" role="status">
-          <span>Set removed</span>
-          <button className="link" onClick={undoRemove}>Undo</button>
-        </div>
-      )}
       {editSet && (
         <SetStepper
           title={`${exerciseName(byId, entry.exerciseId)} · set ${editIndex + 1}`}
@@ -436,7 +441,7 @@ function EntryCard({
           done={editSet.done}
           onWeight={(v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) x.weightKg = fromDisplay(v, unit); })}
           onReps={(v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) x.reps = v == null ? null : Math.round(v); })}
-          onTick={() => onComplete(editSet)}
+          onTick={() => tick(editSet)}
           onClose={() => setEditId(null)}
         />
       )}
@@ -445,7 +450,7 @@ function EntryCard({
           <Icon name="plus" size={16} /> Add set
         </button>
         {entry.sets.length > 0 && (
-          <button className="link muted" onClick={() => onChange((e) => void e.sets.pop())}>
+          <button className="link muted" onClick={() => removeSet(entry.sets.length - 1)}>
             Remove last set
           </button>
         )}

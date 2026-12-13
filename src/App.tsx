@@ -12,6 +12,7 @@ import { TemplatesScreen } from './ui/templates';
 import { ExercisesScreen } from './ui/exercises';
 import { bgValue, SettingsScreen } from './ui/settings';
 import { RestTimerBar } from './ui/restTimer';
+import { UndoBar } from './ui/undoBar';
 
 const TABS = [
   { id: 'workout', label: 'Workout', icon: 'dumbbell' },
@@ -97,6 +98,7 @@ export function App() {
           {tab === 'settings' && <SettingsScreen />}
         </main>
         <RestTimerBar />
+        <UndoBar />
         <nav className="tabs">
           {TABS.map((t) => (
             <button key={t.id} className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>

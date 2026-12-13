@@ -76,6 +76,8 @@ export function Sheet({ title, onClose, children, actions }: { title: string; on
       const t = e.target as HTMLElement;
       // A sheet opened from inside another sheet handles its own drags.
       if (t.closest('.sheet') !== el) return;
+      // Rows that drag on their own (reorder grips) are left alone.
+      if (t.closest('[data-own-drag]')) return;
       const inHead = !!t.closest('.sheet-grip, .sheet-head');
       const inBody = bodyRef.current?.contains(t);
       // Text boxes and sliders keep their own gestures.
@@ -212,7 +214,7 @@ export function NumberBox({
   );
 }
 
-export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear' | 'chevron' | 'play' | 'calendar';
+export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear' | 'chevron' | 'play' | 'calendar' | 'close' | 'grip' | 'refresh';
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const p: Record<string, ReactNode> = {
@@ -229,6 +231,9 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     back: <path d="M15 5l-7 7 7 7" />,
     calendar: <path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zM4 10h16M8 2v4M16 2v4" />,
     chevron: <path d="M9 5l7 7-7 7" />,
+    close: <path d="M6 6l12 12M18 6L6 18" />,
+    grip: <path d="M5 9h14M5 15h14" />,
+    refresh: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />,
     play: <path d="M7 4.5v15l12-7.5z" fill="currentColor" />,
     dumbbell: <path d="M6 8v8M3 10v4M18 8v8M21 10v4M6 12h12" />,
     history: <path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 8v4l3 2" />,

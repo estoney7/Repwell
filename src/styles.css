@@ -474,3 +474,48 @@ button.num { color: inherit; padding: 0 4px; overflow: hidden; white-space: nowr
 button.rest-chip { background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; }
 .rest-btn { min-width: 56px; height: 48px; font-size: 1rem; }
 .rest-bar { padding: 10px; }
+
+/* Check animation when a set is ticked off */
+@keyframes check-pop { 0% { transform: scale(0.6); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes check-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes row-flash { 0% { box-shadow: 0 0 0 0 rgba(79, 195, 161, 0.55); } 100% { box-shadow: 0 0 0 10px rgba(79, 195, 161, 0); } }
+.check.pop { animation: check-pop 0.32s cubic-bezier(0.3, 1.4, 0.5, 1), row-flash 0.6s ease-out; }
+.check.pop svg path { stroke-dasharray: 24; animation: check-draw 0.3s 0.05s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .check.pop, .check.pop svg path { animation: none; } }
+
+/* Bigger tap targets for one handed use */
+.set-grid { margin: 7px 0; }
+.set-type, .prev, .num, .rpe, .check { height: 46px; }
+.check { border-radius: 12px; }
+.icon-btn { width: 44px; height: 44px; }
+.btn.small { min-height: 40px; }
+.entry-foot .link { padding: 12px 4px; }
+button.rest-chip { min-height: 34px; padding: 4px 10px; }
+.row-2 { display: flex; gap: 8px; }
+.row-2 .btn { flex: 1; }
+.finish-bottom { margin-top: 14px; }
+
+/* Undo bar above the tab bar (and above the rest timer when it shows) */
+.undo-toast {
+  position: fixed; left: 8px; right: 8px; z-index: 40; bottom: calc(var(--tabs-h) + var(--tabs-pad) + 8px);
+  max-width: 624px; margin: 0 auto; display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 14px;
+  background: #2b333d; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  animation: sheet-up 0.25s ease-out;
+}
+.rest-bar ~ .undo-toast { bottom: calc(var(--tabs-h) + var(--tabs-pad) + 86px); }
+.undo-toast .link { padding: 10px 12px; font-weight: 700; }
+
+/* Reorder list */
+.ro-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.ro-list li { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 0 0 0 12px; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; transition: transform 0.18s ease; }
+.ro-list li.lifted { transition: none; position: relative; z-index: 2; background: #2d3642; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5); border-color: var(--accent); }
+.ro-num { width: 22px; color: var(--muted); font-weight: 700; text-align: center; }
+.ro-grip { width: 56px; align-self: stretch; display: grid; place-items: center; color: var(--muted); touch-action: none; cursor: grab; }
+
+/* Pull to refresh */
+.ptr { display: grid; place-items: end center; overflow: hidden; transition: height 0.2s ease; }
+.ptr.on { transition: none; }
+.ptr-icon { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 6px; border-radius: 50%; background: var(--card2); color: var(--accent); }
+.ptr.busy .ptr-icon { animation: ptr-spin 0.8s linear infinite; }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+.ptr-note { text-align: center; margin: 0 0 6px; }

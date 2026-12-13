@@ -9,6 +9,8 @@ import { MuscleVolume } from './volume';
 import { MonthSheet, WorkoutRow } from './home';
 import { Progress } from './progress';
 import { SendToHealthButton } from './health';
+import { PullRefresh, refreshApp } from './pullRefresh';
+import { offerUndo } from '../lib/undo';
 import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, useExercises, useSettings } from './common';
 
 export function HistoryScreen() {
@@ -24,6 +26,7 @@ export function HistoryScreen() {
   let lastMonth = '';
   return (
     <section>
+      <PullRefresh onRefresh={refreshApp} />
       <header className="screen-head">
         <h1>History</h1>
         <button className="btn small" onClick={() => setCal(true)}>
@@ -68,7 +71,6 @@ export function WorkoutDetail({ w, all, onClose }: { w: Workout; all: Workout[];
   const { unit } = useSettings();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Workout>(w);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [msg, setMsg] = useState('');
   const prs = prsInWorkout(w, all);
   const view = editing ? draft : w;
@@ -153,21 +155,17 @@ export function WorkoutDetail({ w, all, onClose }: { w: Workout; all: Workout[];
           </button>
           {msg && <p className="muted small">{msg}</p>}
           <SendToHealthButton w={w} />
-          {confirmDelete ? (
-            <button
-              className="btn block danger"
-              onClick={async () => {
-                await db.workouts.delete(w.id);
-                onClose();
-              }}
-            >
-              Yes, delete this workout
-            </button>
-          ) : (
-            <button className="btn block danger-text" onClick={() => setConfirmDelete(true)}>
-              Delete workout
-            </button>
-          )}
+          <button
+            className="btn block danger-text"
+            onClick={async () => {
+              const copy = structuredClone(w);
+              await db.workouts.delete(w.id);
+              onClose();
+              offerUndo(`${w.name} deleted`, () => void db.workouts.put(copy), 10000);
+            }}
+          >
+            Delete workout
+          </button>
         </>
       )}
     </Sheet>
