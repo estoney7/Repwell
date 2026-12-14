@@ -1,4 +1,3 @@
-import { startRest, unlockAudio } from '../lib/timer';
 import { ProfileForm } from './strength';
 import { saveBackupNow, UnlockProgram } from './unlock';
 import { CloudSection } from './cloud';
@@ -53,16 +52,6 @@ export function SettingsScreen() {
           Sound when rest ends
           <input type="checkbox" checked={s.timerSound} onChange={(e) => saveSettings({ timerSound: e.target.checked })} />
         </label>
-        <label className="inline">
-          Try to alert with the screen locked
-          <input type="checkbox" checked={!!s.timerLockAlert} onChange={(e) => saveSettings({ timerLockAlert: e.target.checked })} />
-        </label>
-        {s.timerLockAlert && (
-          <>
-            <p className="muted small">iPhone does not let web apps schedule alerts, so Repwell plays a silent audio track during rest that ends in beeps. It may stop when the phone locks, and it may pause your music. Keeping the screen on (below) is the reliable option.</p>
-            <button className="btn block" onClick={() => { unlockAudio(); startRest(10, 'Lock test'); }}>Test: 10 second rest, then lock your phone</button>
-          </>
-        )}
         <label className="inline">
           Keep screen on during workouts
           <input type="checkbox" checked={s.keepAwake} onChange={(e) => saveSettings({ keepAwake: e.target.checked })} />

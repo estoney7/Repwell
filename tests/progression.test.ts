@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { easeSets, loadable, parseRepRange, progressionHint, warmupPlan } from '../src/lib/progression';
 import type { LoggedSet } from '../src/lib/types';
+import { compareBest, compareWorkout } from '../src/lib/summary';
 
 const set = (weightKg: number | null, reps: number | null, type: LoggedSet['type'] = 'normal', done = true): LoggedSet => ({ id: Math.random().toString(), type, weightKg, reps, rpe: null, done, completedAt: null });
 
@@ -60,5 +61,22 @@ describe('easeSets', () => {
   it('drops one working set in a deload when there are 3 or more', () => {
     expect(easeSets([set(100, 5), set(100, 5), set(100, 5)], 2.5, true)).toHaveLength(2);
     expect(easeSets([set(100, 5), set(100, 5)], 2.5, true)).toHaveLength(2);
+  });
+});
+
+describe('workout summary', () => {
+  const wk = (id: string, day: number, sets: LoggedSet[]) => ({ id, name: 'A', templateId: 't1', startedAt: `2026-01-0${day}T10:00:00Z`, endedAt: `2026-01-0${day}T11:00:00Z`, notes: '', updatedAt: '', entries: [{ id: 'e', exerciseId: 'x', restSec: 0, supersetId: null, notes: '', sets }] });
+  it('compares best sets with the last time the template was done', () => {
+    const a = wk('a', 1, [set(100, 5), set(100, 5)]);
+    const b = wk('b', 2, [set(100, 6), set(100, 5)]);
+    const c = compareWorkout(b, [a, b]);
+    expect(c.previous?.id).toBe('a');
+    expect(c.exercises[0].trend).toBe('up');
+    expect(c.prevSets).toBe(2);
+  });
+  it('rates heavier as up even with fewer reps', () => {
+    expect(compareBest(set(105, 3), set(100, 5))).toBe('up');
+    expect(compareBest(set(100, 5), set(100, 5))).toBe('same');
+    expect(compareBest(set(100, 5))).toBe('new');
   });
 });

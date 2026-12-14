@@ -124,8 +124,6 @@ export interface Settings {
   /** Smallest plate jump used to round suggestions, in the display unit. */
   weightStep: number;
   timerSound: boolean;
-  /** Try to sound the rest alert with the screen locked, using an audio file. */
-  timerLockAlert?: boolean;
   keepAwake: boolean;
   lastBackupAt: string | null;
   activeGymId: string | null;

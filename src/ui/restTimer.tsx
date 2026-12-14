@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { formatClock } from '../lib/calc';
-import { adjustRest, checkDone, remainingSec, setLockAlert, stopRest, subscribe, type TimerState } from '../lib/timer';
+import { adjustRest, checkDone, remainingSec, stopRest, subscribe, type TimerState } from '../lib/timer';
 import { useSettings } from './common';
 
 export function RestTimerBar() {
-  const { timerSound, timerLockAlert } = useSettings();
-  useEffect(() => setLockAlert(!!timerLockAlert && timerSound), [timerLockAlert, timerSound]);
+  const { timerSound } = useSettings();
   const [t, setT] = useState<TimerState | null>(null);
   const [, tick] = useState(0);
   useEffect(() => subscribe(setT), []);

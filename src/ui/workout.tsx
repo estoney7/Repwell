@@ -27,6 +27,7 @@ import { SetStepper, SwipeRow } from './stepper';
 import { ReorderSheet } from './reorder';
 import { plateLine, ToolsSheet, useBarAndPlates } from './tools';
 import { epley1RM } from '../lib/calc';
+import { compareWorkout } from '../lib/summary';
 import { dismissUndo, offerUndo } from '../lib/undo';
 import { ExercisePicker } from './exercisePicker';
 import { ExerciseDetail } from './exercises';
@@ -384,6 +385,12 @@ function EntryCard({
     return parts.length ? parts.join(' · ') : null;
   };
   const shown = (kg: number | null) => (toDisplay(kg, unit) != null ? Number(formatWeight(kg, unit)) : null);
+  // Plates per side, written small under the weight: "45+25". Nothing for the empty bar.
+  const perSide = (v: number | null) => {
+    if (v == null || v <= kit.bar) return null;
+    const line = plateLine(v, kit.bar, kit.plates);
+    return line ? line.replace(/ \(.*\)$/, '').replace(/ \+ /g, '+') : null;
+  };
   const lastSets = last?.entry.sets.filter((s) => s.done) ?? [];
   // Progression hint: every working set hit the top of the range last time.
   const [hintGone, setHintGone] = useState(false);
@@ -495,6 +502,7 @@ function EntryCard({
               </button>
               <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} weight`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
                 {shown(s.weightKg) ?? ''}
+                {usesBar && perSide(shown(s.weightKg)) && <span className="per-side">{perSide(shown(s.weightKg))}</span>}
               </button>
               <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} reps`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
                 {s.reps ?? ''}
@@ -587,6 +595,7 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
   const { byId } = useExercises();
   const history = useLiveQuery(() => db.workouts.filter((x) => x.endedAt != null).toArray(), []) ?? [];
   const prs = prsInWorkout(w, history);
+  const cmp = compareWorkout(w, history);
   const [saved, setSaved] = useState(false);
   const [name, setName] = useState(w.name);
   const prList = w.entries.flatMap((e) =>
@@ -595,13 +604,54 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
   return (
     <section>
       <header className="screen-head">
-        <h1>Workout saved</h1>
+        <div>
+          <h1>Workout saved</h1>
+          <div className="muted small">{w.name}{cmp.previous ? ` · compared with ${fmtDate(cmp.previous.startedAt, { month: 'short', day: 'numeric' })}` : ''}</div>
+        </div>
       </header>
       <div className="stats">
-        <div><span className="muted small">Time</span><strong>{formatDuration(new Date(w.endedAt!).getTime() - new Date(w.startedAt).getTime())}</strong></div>
-        <div><span className="muted small">Sets</span><strong>{workoutSetCount(w)}</strong></div>
-        <div><span className="muted small">Volume</span><strong>{formatTotal(workoutVolumeKg(w), unit)} {unit}</strong></div>
+        <div>
+          <span className="muted small">Time</span>
+          <strong>{formatDuration(cmp.durationMs)}</strong>
+          {cmp.prevDurationMs != null && <Delta v={Math.round((cmp.durationMs - cmp.prevDurationMs) / 60000)} text={(d) => `${d > 0 ? '+' : ''}${d} min`} neutral />}
+        </div>
+        <div>
+          <span className="muted small">Sets</span>
+          <strong>{cmp.sets}</strong>
+          {cmp.prevSets != null && <Delta v={cmp.sets - cmp.prevSets} text={(d) => `${d > 0 ? '+' : ''}${d}`} />}
+        </div>
+        <div>
+          <span className="muted small">Volume</span>
+          <strong>{formatTotal(cmp.volumeKg, unit)} {unit}</strong>
+          {cmp.prevVolumeKg != null && (
+            <Delta v={Math.round(toDisplay(cmp.volumeKg - cmp.prevVolumeKg, unit) ?? 0)} text={(d) => `${d > 0 ? '+' : d < 0 ? '-' : ''}${formatTotal(Math.abs(cmp.volumeKg - cmp.prevVolumeKg!), unit, true)}`} />
+          )}
+        </div>
       </div>
+      {cmp.exercises.length > 0 && (
+        <div className="card sum-list">
+          <div className="sum-row head">
+            <span>Best set</span>
+            <span>Today</span>
+            <span>{cmp.previous ? 'Last time' : ''}</span>
+          </div>
+          {cmp.exercises.map((x) => (
+            <div key={x.exerciseId} className="sum-row">
+              <span className="clamp">{exerciseName(byId, x.exerciseId)}</span>
+              <span className={`trend-${x.trend}`}>
+                {x.trend === 'up' ? '\u25B2 ' : x.trend === 'down' ? '\u25BC ' : ''}
+                {setText(x.now, unit)}
+              </span>
+              <span className="muted">{x.before ? setText(x.before, unit) : cmp.previous ? 'New' : ''}</span>
+            </div>
+          ))}
+          {cmp.previous && (
+            <p className="muted small sum-foot">
+              {plural(cmp.exercises.filter((x) => x.trend === 'up').length, 'lift')} up, {cmp.exercises.filter((x) => x.trend === 'same').length} the same, {cmp.exercises.filter((x) => x.trend === 'down').length} down.
+            </p>
+          )}
+        </div>
+      )}
       {prList.length > 0 && (
         <>
           <h3>Personal records</h3>
@@ -684,6 +734,14 @@ function TemplateChanges({ w, saved }: { w: Workout; saved: Workout }) {
       )}
     </div>
   );
+}
+
+const setText = (x: LoggedSet, unit: 'kg' | 'lb') => `${x.weightKg ? formatWeight(x.weightKg, unit) : 'BW'} x ${x.reps ?? 0}`;
+
+/** A small change line under a stat: green up, red down; neutral for time. */
+function Delta({ v, text, neutral }: { v: number; text: (d: number) => string; neutral?: boolean }) {
+  const cls = v === 0 || neutral ? 'muted' : v > 0 ? 'ok' : 'down';
+  return <span className={`delta small ${cls}`}>{v === 0 ? 'Same as last' : `${text(v)} vs last`}</span>;
 }
 
 function BackupNudge() {
