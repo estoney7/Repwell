@@ -80,3 +80,16 @@ describe('workout summary', () => {
     expect(compareBest(set(100, 5))).toBe('new');
   });
 });
+
+describe('nextSetPosition', () => {
+  it('goes down the list and alternates in a superset', async () => {
+    const { nextSetPosition } = await import('../src/lib/workouts');
+    const e = (id: string, ss: string | null, done: boolean[]) => ({ id, exerciseId: id, restSec: 0, supersetId: ss, notes: '', sets: done.map((d) => set(50, 5, 'normal', d)) });
+    const w = { id: 'w', name: '', templateId: null, startedAt: '', endedAt: null, notes: '', updatedAt: '', entries: [e('a', null, [true, true]), e('b', 'g', [true, false]), e('c', 'g', [false, false])] };
+    expect(nextSetPosition(w)).toEqual({ entryIndex: 2, setIndex: 0 });
+    w.entries[2].sets[0].done = true;
+    expect(nextSetPosition(w)).toEqual({ entryIndex: 1, setIndex: 1 });
+    w.entries.forEach((x) => x.sets.forEach((s) => (s.done = true)));
+    expect(nextSetPosition(w)).toBeNull();
+  });
+});

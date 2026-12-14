@@ -317,3 +317,31 @@ export function programQueue(templates: Template[], workouts: Workout[], program
 export function nextInProgram(templates: Template[], workouts: Workout[], program: string): Template | undefined {
   return programQueue(templates, workouts, program)[0];
 }
+
+/**
+ * The set to do next: the first set not ticked off, going down the list. In a
+ * superset, the exercise in the group with the fewest sets done goes next, so the
+ * group alternates round by round.
+ */
+export function nextSetPosition(w: Workout): { entryIndex: number; setIndex: number } | null {
+  for (let i = 0; i < w.entries.length; i++) {
+    const e = w.entries[i];
+    if (!e.sets.some((s) => !s.done)) continue;
+    let pick = i;
+    if (e.supersetId) {
+      let best = Infinity;
+      for (let j = 0; j < w.entries.length; j++) {
+        const g = w.entries[j];
+        if (g.supersetId !== e.supersetId || !g.sets.some((s) => !s.done)) continue;
+        const doneCount = g.sets.filter((s) => s.done).length;
+        if (doneCount < best) {
+          best = doneCount;
+          pick = j;
+        }
+      }
+    }
+    const setIndex = w.entries[pick].sets.findIndex((s) => !s.done);
+    return { entryIndex: pick, setIndex };
+  }
+  return null;
+}

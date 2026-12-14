@@ -30,6 +30,7 @@ import { epley1RM } from '../lib/calc';
 import { compareWorkout } from '../lib/summary';
 import { dismissUndo, offerUndo } from '../lib/undo';
 import { ExercisePicker } from './exercisePicker';
+import { BigView } from './bigView';
 import { ExerciseDetail } from './exercises';
 import { HomeScreen } from './home';
 import { BackupReminder } from './unlock';
@@ -168,6 +169,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
 
   const [reorder, setReorder] = useState(false);
   const [tools, setTools] = useState(false);
+  const [big, setBig] = useState(false);
   const menuEntry = w.entries.find((e) => e.id === menu);
   const menuIndex = w.entries.findIndex((e) => e.id === menu);
 
@@ -190,6 +192,9 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
           <h1 onClick={() => setEditingName(true)}>{w.name}</h1>
         )}
         <div className="head-actions">
+          <button className="btn small" aria-label="Large text view" onClick={() => setBig(true)}>
+            Aa
+          </button>
           <button className="btn small" aria-label="Plate and one rep max calculators" onClick={() => setTools(true)}>
             <Icon name="calc" size={16} /> Tools
           </button>
@@ -306,6 +311,19 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
         </Sheet>
       )}
 
+      {big && (
+        <BigView
+          w={w}
+          onTick={(entry, set) => completeSet(entry, set)}
+          onChangeSet={(entryId, setId, patch) =>
+            update((d) => {
+              const x = d.entries.find((e) => e.id === entryId)?.sets.find((y) => y.id === setId);
+              if (x) Object.assign(x, patch);
+            })
+          }
+          onClose={() => setBig(false)}
+        />
+      )}
       {ending && (
         <FinishSheet
           w={w}

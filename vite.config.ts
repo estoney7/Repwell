@@ -30,6 +30,8 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,json}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         clientsClaim: true,
+        // Shows the rest alert pushed by push-server/ when a rest timer ends.
+        importScripts: ['push-sw.js'],
         skipWaiting: true,
         runtimeCaching: [
           {

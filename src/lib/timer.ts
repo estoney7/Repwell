@@ -1,6 +1,8 @@
 // Rest timer that survives the phone locking or the page reloading: it stores the
 // end time, not a countdown, and works out what is left from the clock.
 
+import { cancelRestPush, scheduleRestPush } from './push';
+
 const KEY = 'repwell.restTimer';
 
 export interface TimerState {
@@ -60,6 +62,7 @@ export function startRest(totalSec: number, label = 'Rest') {
   if (totalSec <= 0) return;
   state = { endAt: Date.now() + totalSec * 1000, totalSec, label };
   firedFor = null;
+  scheduleRestPush(state.endAt);
   emit();
 }
 
@@ -68,10 +71,13 @@ export function adjustRest(deltaSec: number) {
   const endAt = Math.max(Date.now(), state.endAt + deltaSec * 1000);
   state = { ...state, endAt, totalSec: Math.max(1, state.totalSec + deltaSec) };
   firedFor = null;
+  scheduleRestPush(endAt);
   emit();
 }
 
 export function stopRest() {
+  // Only cancel a rest still running; a finished one has already alerted.
+  if (state && state.endAt > Date.now()) cancelRestPush();
   state = null;
   emit();
 }

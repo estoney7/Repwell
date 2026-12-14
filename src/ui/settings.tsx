@@ -2,6 +2,7 @@ import { ProfileForm } from './strength';
 import { saveBackupNow, UnlockProgram } from './unlock';
 import { CloudSection } from './cloud';
 import { useEffect, useRef, useState } from 'react';
+import { disablePush, enablePush, PUSH_URL, pushState, testPush } from '../lib/push';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveSettings } from '../lib/db';
 import { backupFileName, buildBackup, parseBackup, restoreBackup, workoutsToCsv, BackupError, type BackupFile } from '../lib/backup';
@@ -52,6 +53,7 @@ export function SettingsScreen() {
           Sound when rest ends
           <input type="checkbox" checked={s.timerSound} onChange={(e) => saveSettings({ timerSound: e.target.checked })} />
         </label>
+        {PUSH_URL && <RestAlerts />}
         <label className="inline">
           Keep screen on during workouts
           <input type="checkbox" checked={s.keepAwake} onChange={(e) => saveSettings({ keepAwake: e.target.checked })} />
@@ -244,4 +246,43 @@ function ScreenCheck() {
 /** Older saves may hold a style that was removed; show those as Glow. */
 export function bgValue(b: string | undefined): Background {
   return b === 'grid' || b === 'knurl' || b === 'plain' ? b : 'glow';
+}
+
+/** Rest alerts that arrive with the screen locked, through the push server. */
+function RestAlerts() {
+  const [on, setOn] = useState(() => !!pushState());
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <label className="inline">
+        Rest alerts with the screen locked
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={busy}
+          onChange={async (e) => {
+            setBusy(true);
+            setMsg('');
+            if (e.target.checked) {
+              const err = await enablePush().catch((x) => String(x));
+              setOn(!err);
+              setMsg(err ?? 'On. You will get a notification when each rest ends, even with the phone locked.');
+            } else {
+              await disablePush();
+              setOn(false);
+            }
+            setBusy(false);
+          }}
+        />
+      </label>
+      {msg && <p className="muted small">{msg}</p>}
+      {on && (
+        <button className="btn block" disabled={busy} onClick={async () => setMsg((await testPush()) ? 'Test sent. A notification should show in a few seconds.' : 'The test did not go through. Check your connection and try again.')}>
+          Send a test alert
+        </button>
+      )}
+      {!on && !msg && <p className="muted small">Sends a notification when rest ends, even when the phone is locked. Needs a connection at the gym. Only a random device code and the end time leave your phone.</p>}
+    </>
+  );
 }
