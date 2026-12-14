@@ -63,6 +63,8 @@ function templateMeta(t: Template) {
 
 function Hero({ templates, finished, onStart }: { templates: Template[]; finished: Workout[]; onStart: (t?: Template) => void }) {
   const plan = usePlan(7);
+  const [pickedId, setPickedId] = useState<string>();
+  const swipe = useRef<{ x: number; y: number }>();
   const schedule = useSchedule();
   const { byId } = useExercises();
   const programs = [...new Set(templates.map((t) => t.program).filter(Boolean))] as string[];
@@ -72,7 +74,7 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
   const todayPlan = plan[0];
   const nextTrain = plan.find((p) => p.kind === 'train');
   const program = schedule.mode !== 'off' ? schedule.program ?? programs[0] : programs[0];
-  const inProgram = templates.filter((t) => t.program === program);
+  const inProgram = templates.filter((t) => t.program === program).sort((a, b) => (a.programOrder ?? 999) - (b.programOrder ?? 999));
   // Without a schedule, suggest the next workout in the first program.
   const suggestion = todayPlan?.kind === 'train' ? todayPlan.template : !plan.length && program ? nextInProgram(templates, finished, program) : undefined;
 
@@ -117,20 +119,63 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
   }
 
   if (suggestion) {
-    const last = lastDone(suggestion);
+    // The suggested day is the default; tap a day chip or swipe the card to pick another.
+    const canPick = !!suggestion.program && inProgram.length > 1 && inProgram.some((t) => t.id === suggestion.id);
+    const picked = (canPick && inProgram.find((t) => t.id === pickedId)) || suggestion;
+    const isSuggested = picked.id === suggestion.id;
+    const last = lastDone(picked);
+    const idx = inProgram.findIndex((t) => t.id === picked.id);
+    const step = (d: number) => {
+      const next = inProgram[(idx + d + inProgram.length) % inProgram.length];
+      if (next) setPickedId(next.id);
+    };
     return (
-      <div className="hero">
+      <div
+        className="hero"
+        onTouchStart={(e) => canPick && (swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
+        onTouchEnd={(e) => {
+          const s0 = swipe.current;
+          swipe.current = undefined;
+          if (!s0) return;
+          const dx = e.changedTouches[0].clientX - s0.x;
+          const dy = e.changedTouches[0].clientY - s0.y;
+          if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+        }}
+      >
         <div className="hero-label">
-          {todayPlan ? 'Today' : 'Up next'} · {suggestion.program}
-          {position(suggestion)}
+          {isSuggested ? (todayPlan ? 'Today' : 'Up next') : 'Your pick'} · {picked.program}
+          {position(picked)}
         </div>
-        <div className="hero-title">{shortName(suggestion)}</div>
+        <div className="hero-title">{shortName(picked)}</div>
         <div className="hero-meta">
-          {templateMeta(suggestion)}
+          {templateMeta(picked)}
           {last ? ` · last done ${fmtDate(last.startedAt, { month: 'short', day: 'numeric' })}` : ''}
         </div>
-        <div className="hero-preview">{preview(suggestion)}</div>
-        <button className="btn primary block big" onClick={() => onStart(suggestion)}>Start workout</button>
+        <div className="hero-preview">{preview(picked)}</div>
+        {canPick && (
+          <div className="day-pick" role="radiogroup" aria-label="Choose a day">
+            {inProgram.map((t, i) => (
+              <button
+                key={t.id}
+                role="radio"
+                aria-checked={t.id === picked.id}
+                aria-label={`Day ${i + 1}: ${shortName(t)}${t.id === suggestion.id ? ', suggested' : ''}`}
+                className={`day-chip ${t.id === picked.id ? 'on' : ''} ${t.id === suggestion.id ? 'sug' : ''}`}
+                onClick={() => setPickedId(t.id)}
+              >
+                {i + 1}
+              </button>
+            ))}
+          </div>
+        )}
+        {canPick && (
+          <div className="day-pick-note">
+            {isSuggested ? 'Tap a day or swipe to pick another' : (
+              <button className="link-btn" onClick={() => setPickedId(undefined)}>Back to {todayPlan ? "today's" : 'the suggested'} day {inProgram.findIndex((t) => t.id === suggestion.id) + 1}</button>
+            )}
+          </div>
+        )}
+        <button className="btn primary block big" onClick={() => onStart(picked)}>Start {isSuggested ? 'workout' : `day ${idx + 1}`}</button>
       </div>
     );
   }
