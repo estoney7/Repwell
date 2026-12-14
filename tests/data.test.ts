@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../src/lib/db';
 import { buildBackup, parseBackup, restoreBackup, BackupError } from '../src/lib/backup';
-import { finishWorkout, makeEntry, nextInProgram, restAfterSet, startWorkout, toggleSupersetWithNext, saveWorkout } from '../src/lib/workouts';
+import { finishWorkout, makeEntry, nextInProgram, programQueue, restAfterSet, startWorkout, toggleSupersetWithNext, saveWorkout } from '../src/lib/workouts';
 import type { Template, Workout } from '../src/lib/types';
 
 beforeEach(async () => {
@@ -83,6 +83,19 @@ describe('workouts', () => {
     expect(nextInProgram([t1, t2], [done('p1', 1)], 'P')?.id).toBe('p2');
     expect(nextInProgram([t1, t2], [done('p1', 1), done('p2', 2)], 'P')?.id).toBe('p1');
   });
+
+  it('skips a day done out of order and starts a new round when all are done', () => {
+    const t = (id: string, order: number) => ({ id, name: id, notes: '', items: [], program: 'P', programOrder: order, createdAt: '', updatedAt: '' });
+    const days = [t('d1', 1), t('d2', 2), t('d3', 3), t('d4', 4)];
+    const w = (id: string, n: number) => ({ id: 'w' + n, name: id, templateId: id, startedAt: `2026-01-0${n}T10:00:00Z`, endedAt: `2026-01-0${n}T11:00:00Z`, notes: '', entries: [], updatedAt: '' });
+    // Did day 1, then day 3 early: day 2 is next, then day 4, then a new round.
+    const hist = [w('d1', 1), w('d3', 2)];
+    expect(nextInProgram(days, hist, 'P')?.id).toBe('d2');
+    expect(programQueue(days, hist, 'P').slice(0, 3).map((x) => x.id)).toEqual(['d2', 'd4', 'd1']);
+    expect(nextInProgram(days, [...hist, w('d2', 3), w('d4', 4)], 'P')?.id).toBe('d1');
+    // Repeating a day starts a new round: d1, d2, d3 then d1 again suggests d2.
+    expect(nextInProgram(days, [w('d1', 1), w('d2', 2), w('d3', 3), w('d1', 4)], 'P')?.id).toBe('d2');
+  });
 });
 
 describe('backup', () => {
@@ -137,8 +150,8 @@ describe('schedule', () => {
   });
   it('marks today done and follows set weekdays', () => {
     const p = planDays({ mode: 'weekdays', program: 'P', intervalDays: 2, weekdays: [1, 3] }, ts, [done('d2', 2026, 11, 12)], today, 5);
-    // Sat 12 done, Sun rest, Mon 14 train d3, Tue rest, Wed 16 train d1
-    expect(p.map((x) => x.kind + (x.template?.id ?? ''))).toEqual(['doned2', 'rest', 'traind3', 'rest', 'traind1']);
+    // Sat 12 done (d2), Sun rest, Mon 14 train d1 (first day not done this round), Tue rest, Wed 16 train d3
+    expect(p.map((x) => x.kind + (x.template?.id ?? ''))).toEqual(['doned2', 'rest', 'traind1', 'rest', 'traind3']);
   });
 });
 

@@ -1,5 +1,5 @@
 import type { Schedule, Template, Workout } from './types';
-import { nextInProgram } from './workouts';
+import { programQueue } from './workouts';
 
 export interface PlanDay {
   date: Date;
@@ -35,11 +35,13 @@ export function planDays(schedule: Schedule, templates: Template[], workouts: Wo
   const t0 = startOfDay(today);
   const out: PlanDay[] = [];
 
-  let next = nextInProgram(templates, workouts, program)!;
-  let idx = list.findIndex((t) => t.id === next.id);
+  // Upcoming days in order; days done early this round are already left out.
+  const queue = programQueue(templates, workouts, program);
+  let qi = 0;
+  let next = queue[0];
   const advance = () => {
-    idx = (idx + 1) % list.length;
-    next = list[idx];
+    qi++;
+    next = queue[qi] ?? list[(qi - queue.length) % list.length];
   };
 
   const doneToday = last && sameDay(new Date(last.startedAt), t0) ? last : undefined;

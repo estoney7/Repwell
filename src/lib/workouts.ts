@@ -288,15 +288,32 @@ function tidyGroups(list: { supersetId: string | null }[]) {
   for (const x of list) if (x.supersetId && counts.get(x.supersetId)! < 2) x.supersetId = null;
 }
 
-/** Next template in a program: the one after the most recently finished, wrapping round. */
-export function nextInProgram(templates: Template[], workouts: Workout[], program: string): Template | undefined {
+/**
+ * The program days still to come, in order. Days are done once per round: a day done
+ * early (out of order) is skipped when its turn comes, and the next suggestion is the
+ * first day not yet done this round. A new round starts once every day has been done,
+ * or when a day already done this round is done again.
+ * Returns this round's remaining days followed by one full round.
+ */
+export function programQueue(templates: Template[], workouts: Workout[], program: string): Template[] {
   const list = templates.filter((t) => t.program === program && !t.archived).sort((a, b) => (a.programOrder ?? 0) - (b.programOrder ?? 0));
-  if (!list.length) return undefined;
+  if (!list.length) return [];
   const ids = new Set(list.map((t) => t.id));
-  const last = [...workouts]
+  const done = [...workouts]
     .filter((w) => w.endedAt && w.templateId && ids.has(w.templateId))
-    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
-  if (!last) return list[0];
-  const i = list.findIndex((t) => t.id === last.templateId);
-  return list[(i + 1) % list.length];
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  let round = new Set<string>();
+  for (const w of done) {
+    // Doing a day already done this round starts a new round with it, so days
+    // skipped on purpose (or missing from imported history) are not held over.
+    if (round.has(w.templateId!)) round = new Set();
+    round.add(w.templateId!);
+    if (round.size === list.length) round = new Set();
+  }
+  return [...list.filter((t) => !round.has(t.id)), ...list];
+}
+
+/** Next template in a program: the first day not yet done this round (see programQueue). */
+export function nextInProgram(templates: Template[], workouts: Workout[], program: string): Template | undefined {
+  return programQueue(templates, workouts, program)[0];
 }
