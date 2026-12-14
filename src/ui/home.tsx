@@ -3,13 +3,19 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { formatDuration, formatTotal, formatWeight, prsInWorkout, weekStart, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
 import { parseBackup, restoreBackup } from '../lib/backup';
-import { nextInProgram, startWorkout } from '../lib/workouts';
+import { nextInProgram, startWorkout, type Ease } from '../lib/workouts';
+import { COMEBACK_DAYS } from '../lib/progression';
+import { saveSettings } from '../lib/db';
 import type { Template, Workout } from '../lib/types';
 import { exerciseName, fmtDate, Icon, plural, Sheet, useExercises, useSettings } from './common';
 import { WorkoutDetail } from './history';
 import { BackupReminder, UnlockProgram } from './unlock';
 import { GymSelect } from './gyms';
 import { usePlan, useSchedule } from './schedule';
+
+/** YYYY-MM-DD in local time. */
+export const localDateKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const PR_SHORT: Record<PRKind, string> = { weight: 'Heaviest', '1rm': 'Best 1RM', volume: 'Best set', reps: 'Most reps' };
@@ -25,7 +31,7 @@ export function HomeScreen({ onStart }: { onStart: (w: Workout) => void }) {
   const templates = (templatesQ ?? []).filter((t) => !t.archived).sort(sortTemplates);
   const finished = finishedQ ?? [];
   const loaded = templatesQ !== undefined && finishedQ !== undefined;
-  const start = async (t?: Template) => onStart(await startWorkout(t));
+  const start = async (t?: Template, ease?: Ease) => onStart(await startWorkout(t, ease));
   const today = new Date();
 
   return (
@@ -61,8 +67,30 @@ function templateMeta(t: Template) {
   return `${plural(t.items.length, 'exercise')} · ${plural(sets, 'set')}`;
 }
 
-function Hero({ templates, finished, onStart }: { templates: Template[]; finished: Workout[]; onStart: (t?: Template) => void }) {
+function Hero({ templates, finished, onStart }: { templates: Template[]; finished: Workout[]; onStart: (t?: Template, ease?: Ease) => void }) {
   const plan = usePlan(7);
+  const { deloadUntil } = useSettings();
+  const [fullWeights, setFullWeights] = useState(false);
+  const todayKey = localDateKey(new Date());
+  const deload = !!deloadUntil && todayKey <= deloadUntil;
+  const lastAny = finished[0];
+  const daysOff = lastAny ? Math.floor((startOfDay(new Date()).getTime() - startOfDay(new Date(lastAny.startedAt)).getTime()) / 86_400_000) : 0;
+  const comeback = !deload && daysOff >= COMEBACK_DAYS;
+  const ease: Ease | undefined = deload ? 'deload' : comeback && !fullWeights ? 'comeback' : undefined;
+  const easeNote = (deload || comeback) && (
+    <div className="hero-ease">
+      {deload
+        ? `Deload week until ${new Date(deloadUntil + 'T12:00').toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' })}: weights 10% under last time, one set fewer where there are 3 or more.`
+        : fullWeights
+          ? `Back after ${daysOff} days. Using your full weights from last time.`
+          : `Back after ${daysOff} days. Weights start 10% under last time so you can ease back in.`}
+      {deload ? (
+        <button className="link-btn" onClick={() => saveSettings({ deloadUntil: null })}>End the deload now</button>
+      ) : (
+        <button className="link-btn" onClick={() => setFullWeights(!fullWeights)}>{fullWeights ? 'Ease back in instead' : 'Use full weights'}</button>
+      )}
+    </div>
+  );
   const [pickedId, setPickedId] = useState<string>();
   const swipe = useRef<{ x: number; y: number }>();
   const schedule = useSchedule();
@@ -109,7 +137,8 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
           <>
             <div className="hero-title">Next: {t.name}</div>
             <div className="hero-meta">{nextTrain!.date.toLocaleDateString('en-CA', { weekday: 'long' })} · {templateMeta(t)}</div>
-            <button className="btn block" onClick={() => onStart(t)}>Train anyway</button>
+            {easeNote}
+            <button className="btn block" onClick={() => onStart(t, ease)}>Train anyway</button>
           </>
         ) : (
           <div className="hero-title">Nothing planned</div>
@@ -175,7 +204,8 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
             )}
           </div>
         )}
-        <button className="btn primary block big" onClick={() => onStart(picked)}>Start {isSuggested ? 'workout' : `day ${idx + 1}`}</button>
+        {easeNote}
+        <button className="btn primary block big" onClick={() => onStart(picked, ease)}>Start {isSuggested ? 'workout' : `day ${idx + 1}`}</button>
       </div>
     );
   }

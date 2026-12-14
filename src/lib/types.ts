@@ -88,6 +88,8 @@ export interface Workout {
   endedAt: string | null;
   notes: string;
   entries: WorkoutEntry[];
+  /** Started with lighter weights: after a break (comeback) or in a deload week. */
+  eased?: 'comeback' | 'deload';
   updatedAt: string;
 }
 
@@ -122,6 +124,8 @@ export interface Settings {
   /** Smallest plate jump used to round suggestions, in the display unit. */
   weightStep: number;
   timerSound: boolean;
+  /** Try to sound the rest alert with the screen locked, using an audio file. */
+  timerLockAlert?: boolean;
   keepAwake: boolean;
   lastBackupAt: string | null;
   activeGymId: string | null;
@@ -134,6 +138,8 @@ export interface Settings {
   profile?: Profile;
   /** Decorative background behind the screens. */
   background?: Background;
+  /** Last day (YYYY-MM-DD) of a deload week; workouts started until then are lighter. */
+  deloadUntil?: string | null;
   updatedAt: string;
 }
 export type Background = 'glow' | 'grid' | 'knurl' | 'plain';

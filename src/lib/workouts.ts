@@ -2,6 +2,8 @@ import { db, getSettings } from './db';
 import { newId, nowIso } from './ids';
 import type { LoggedSet, Template, TemplateItem, Workout, WorkoutEntry } from './types';
 import { takeSnapshot } from './backup';
+import { fromDisplay } from './calc';
+import { easeSets } from './progression';
 
 export function blankSet(prev?: Partial<LoggedSet>): LoggedSet {
   return {
@@ -73,8 +75,12 @@ async function autofillSets(exerciseId: string, item?: TemplateItem, templateId?
   return [blankSet(), blankSet(), blankSet()];
 }
 
-export async function startWorkout(template?: Template): Promise<Workout> {
+/** comeback: easing back in after a break. deload: a lighter week. Both lower carried weights. */
+export type Ease = 'comeback' | 'deload';
+
+export async function startWorkout(template?: Template, ease?: Ease): Promise<Workout> {
   const settings = await getSettings();
+  const stepKg = fromDisplay(settings.weightStep, settings.unit) ?? 0;
   const entries: WorkoutEntry[] = [];
   // Superset ids are re-issued so a workout never shares group ids with its template.
   const groupMap = new Map<string, string>();
@@ -91,7 +97,7 @@ export async function startWorkout(template?: Template): Promise<Workout> {
       supersetId,
       notes: item.notes,
       target: item.target,
-      sets: await autofillSets(item.exerciseId, item, template?.id)
+      sets: ease ? easeSets(await autofillSets(item.exerciseId, item, template?.id), stepKg, ease === 'deload') : await autofillSets(item.exerciseId, item, template?.id)
     });
   }
   const w: Workout = {
@@ -103,6 +109,7 @@ export async function startWorkout(template?: Template): Promise<Workout> {
     endedAt: null,
     notes: '',
     entries,
+    ...(ease ? { eased: ease } : {}),
     updatedAt: nowIso()
   };
   await db.workouts.put(w);

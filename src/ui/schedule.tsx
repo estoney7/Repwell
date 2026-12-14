@@ -63,11 +63,12 @@ export function ScheduleEditor({ programs }: { programs: string[] }) {
           <p className="muted small">
             {s.mode === 'interval'
               ? 'Counts from your last workout in the program. Miss a day and the plan just moves forward; nothing is doubled up.'
-              : 'Workouts in the program are given out in order on the days you pick.'}
+              : 'Workouts in the program are given out in order on the days you pick. Miss one and you pick up where you left off on the next training day; nothing is skipped or doubled up.'}
           </p>
         </>
       )}
       {programs.length === 0 && <p className="muted small">Put templates in a program (Program and Order fields) to schedule them.</p>}
+      <DeloadControl />
     </div>
   );
 }
@@ -104,6 +105,32 @@ export function PlanStrip({ onStart }: { onStart: (t: Template) => void }) {
       {today.kind === 'rest' && nextTrain && (
         <button className="link small" onClick={() => onStart(nextTrain.template!)}>Train anyway: start {nextTrain.template!.name}</button>
       )}
+    </div>
+  );
+}
+
+const dateKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** A lighter week: workouts started until the end date use 10% less weight and one set fewer. */
+function DeloadControl() {
+  const { deloadUntil } = useSettings();
+  const today = dateKey(new Date());
+  const on = !!deloadUntil && today <= deloadUntil;
+  const end = new Date();
+  end.setDate(end.getDate() + 6);
+  return (
+    <div className="deload-row">
+      <div className="grow">
+        <div>Deload week</div>
+        <div className="muted small">
+          {on
+            ? `On until ${new Date(deloadUntil + 'T12:00').toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' })}. Weights 10% under last time, one set fewer where there are 3 or more.`
+            : 'A lighter 7 days when you feel run down or stalled. Your program order does not change.'}
+        </div>
+      </div>
+      <button className={`btn small ${on ? '' : 'primary'}`} onClick={() => saveSettings({ deloadUntil: on ? null : dateKey(end) })}>
+        {on ? 'End' : 'Start'}
+      </button>
     </div>
   );
 }

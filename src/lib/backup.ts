@@ -87,6 +87,7 @@ function cleanWorkout(w: any): Workout {
     endedAt: typeof w.endedAt === 'string' ? w.endedAt : null,
     notes: str(w.notes),
     entries: arr(w.entries).map(cleanEntry),
+    ...(w.eased === 'comeback' || w.eased === 'deload' ? { eased: w.eased } : {}),
     updatedAt: str(w.updatedAt, w.startedAt)
   };
 }

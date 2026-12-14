@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { progressionHint, warmupPlan } from '../lib/progression';
 import { db, getSettings } from '../lib/db';
 import { nowIso } from '../lib/ids';
 import { formatClock, formatDuration, formatTotal, formatWeight, fromDisplay, prsInWorkout, toDisplay, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
@@ -200,6 +201,11 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
         Started {new Date(w.startedAt).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} · {formatDuration(now - new Date(w.startedAt).getTime())} ·{' '}
         {plural(workoutSetCount(w), 'set')} done
       </p>
+      {w.eased && (
+        <p className="carried-hint small">
+          {w.eased === 'deload' ? 'Deload week: weights are 10% under last time and one set is dropped where there were 3 or more.' : 'Easing back in after a break: weights are 10% under last time.'}
+        </p>
+      )}
       {w.entries.some((e) => e.sets.some((x) => x.carried && !x.done)) && (
         <p className="carried-hint small">Grey numbers are from last time. Tick to keep them, or tap to change.</p>
       )}
@@ -379,6 +385,14 @@ function EntryCard({
   };
   const shown = (kg: number | null) => (toDisplay(kg, unit) != null ? Number(formatWeight(kg, unit)) : null);
   const lastSets = last?.entry.sets.filter((s) => s.done) ?? [];
+  // Progression hint: every working set hit the top of the range last time.
+  const [hintGone, setHintGone] = useState(false);
+  const hint = progressionHint(entry.target, lastSets, fromDisplay(weightStep, unit) ?? 0);
+  const hintSets = hint ? entry.sets.filter((x) => !x.done && x.type !== 'warmup' && x.type !== 'drop' && x.weightKg != null && Math.abs(x.weightKg - hint.fromKg) < 0.01) : [];
+  const showHint = !!hint && !hintGone && hintSets.length > 0;
+  // Warm up ramp for barbell lifts, offered until the first set is ticked.
+  const firstWork = entry.sets.find((x) => x.type !== 'warmup');
+  const warmups = usesBar && firstWork?.weightKg && !entry.sets.some((x) => x.type === 'warmup' || x.done) ? warmupPlan(shown(firstWork.weightKg) ?? 0, kit.bar, kit.plates) : [];
   const cls = ['card', 'entry', group.inGroup ? 'superset' : '', group.first ? 'ss-first' : '', group.last ? 'ss-last' : ''].join(' ');
   let workingIndex = 0;
 
@@ -402,6 +416,46 @@ function EntryCard({
       </div>
       {entry.target && <p className="target small">{entry.target}</p>}
       {entry.notes && <p className="muted small">{entry.notes}</p>}
+      {showHint && hint && (
+        <div className="coach-tip">
+          <Icon name="trophy" size={16} />
+          <div className="grow">
+            <div className="small">You hit {hint.range.high} reps on every set last time. Time to go up.</div>
+            <div className="coach-actions">
+              <button
+                className="btn small primary"
+                onClick={() =>
+                  onChange((e) => {
+                    for (const x of e.sets) {
+                      if (!x.done && x.type !== 'warmup' && x.type !== 'drop' && x.weightKg != null && Math.abs(x.weightKg - hint.fromKg) < 0.01) {
+                        x.weightKg = hint.toKg;
+                        x.reps = hint.range.low;
+                        x.carried = true;
+                      }
+                    }
+                  })
+                }
+              >
+                Use {formatWeight(hint.toKg, unit)} {unit} x {hint.range.low}
+              </button>
+              <button className="link small muted" onClick={() => setHintGone(true)}>Not today</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {warmups.length > 0 && (
+        <button
+          className="warmup-chip small"
+          onClick={() =>
+            onChange((e) => {
+              const add = warmups.map((x) => ({ ...blankSet(), type: 'warmup' as const, weightKg: fromDisplay(x.weight, unit), reps: x.reps }));
+              e.sets.unshift(...add);
+            })
+          }
+        >
+          <Icon name="plus" size={14} /> Warm ups: {warmups.map((x) => `${x.weight} x ${x.reps}`).join(' · ')}
+        </button>
+      )}
       <div className="set-grid head">
         <span>Set</span>
         <span>Last</span>
@@ -412,7 +466,8 @@ function EntryCard({
       </div>
       {entry.sets.map((s, i) => {
         const label = s.type === 'normal' ? String(++workingIndex) : TYPE_LABEL[s.type];
-        const prev = lastSets[i];
+        // Line up with last time by set type, so added warm ups do not shift the working sets.
+        const prev = lastSets.filter((x) => x.type === s.type)[entry.sets.slice(0, i).filter((x) => x.type === s.type).length];
         const pr = prs.get(s.id);
         return (
           <SwipeRow key={s.id} rightLabel={s.done ? 'Not done' : 'Done'} leftLabel="Delete" onRight={() => tick(s)} onLeft={() => removeSet(i)}>
