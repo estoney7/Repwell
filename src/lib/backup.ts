@@ -248,7 +248,7 @@ export function workoutsToCsv(workouts: Workout[], exerciseName: (id: string) =>
     const s = v == null ? '' : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const rows = [['workout_id', 'date', 'workout', 'exercise', 'set', 'type', 'weight_kg', 'weight_lb', 'reps', 'rpe', 'done', 'superset', 'notes']];
+  const rows = [['workout_id', 'date', 'workout', 'exercise', 'set', 'type', 'weight_kg', 'weight_lb', 'reps', 'rpe', 'rir', 'done', 'superset', 'notes']];
   const sorted = [...workouts].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   for (const w of sorted)
     for (const e of w.entries)
@@ -264,6 +264,7 @@ export function workoutsToCsv(workouts: Workout[], exerciseName: (id: string) =>
           s.weightKg == null ? '' : (Math.round((s.weightKg / 0.45359237) * 10) / 10).toString(),
           s.reps?.toString() ?? '',
           s.rpe?.toString() ?? '',
+          s.rpe != null ? String(Math.max(0, 10 - s.rpe)) : '',
           s.done ? 'yes' : 'no',
           e.supersetId ?? '',
           e.notes

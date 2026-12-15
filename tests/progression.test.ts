@@ -93,3 +93,16 @@ describe('nextSetPosition', () => {
     expect(nextSetPosition(w)).toBeNull();
   });
 });
+
+describe('RIR', () => {
+  it('converts stored RPE to reps in reserve and back', async () => {
+    const { rirFromRpe, rirLabel, rpeFromRir } = await import('../src/lib/calc');
+    expect(rirFromRpe(8)).toBe(2);
+    expect(rirLabel(8.5)).toBe('1.5');
+    expect(rirLabel(6)).toBe('4+');
+    expect(rirLabel(5)).toBe('4+');
+    expect(rirLabel(null)).toBe('');
+    expect(rpeFromRir(0)).toBe(10);
+    expect(rpeFromRir(4)).toBe(6);
+  });
+});

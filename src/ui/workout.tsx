@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { progressionHint, warmupPlan } from '../lib/progression';
 import { db, getSettings } from '../lib/db';
 import { nowIso } from '../lib/ids';
-import { formatClock, formatDuration, formatTotal, formatWeight, fromDisplay, prsInWorkout, toDisplay, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
+import { formatClock, formatDuration, formatTotal, formatWeight, fromDisplay, prsInWorkout, rirLabel, rpeFromRir, toDisplay, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
 import { startRest, stopRest, unlockAudio } from '../lib/timer';
 import type { LoggedSet, SetType, Template, Workout, WorkoutEntry } from '../lib/types';
 import {
@@ -37,7 +37,8 @@ import { BackupReminder } from './unlock';
 import { cloudBackup } from '../lib/cloud';
 import { SendToHealthButton, shortcutUrl } from './health';
 
-const RPE_OPTIONS = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+/** RIR choices; 4 stands for 4 or more. Stored as RPE (10 - RIR). */
+const RIR_OPTIONS = [0, 1, 2, 3, 4];
 const SET_TYPES: SetType[] = ['normal', 'warmup', 'drop', 'failure'];
 const TYPE_LABEL: Record<SetType, string> = { normal: '', warmup: 'W', drop: 'D', failure: 'F' };
 const PR_LABEL: Record<PRKind, string> = { weight: 'Weight PR', '1rm': '1RM PR', volume: 'Volume PR', reps: 'Rep PR' };
@@ -486,7 +487,7 @@ function EntryCard({
         <span>Last</span>
         <span>{unit}</span>
         <span>Reps</span>
-        <span>RPE</span>
+        <span>RIR</span>
         <span />
       </div>
       {entry.sets.map((s, i) => {
@@ -527,13 +528,15 @@ function EntryCard({
               </button>
               <select
                 className="rpe"
-                aria-label={`Set ${i + 1} RPE`}
+                aria-label={`Set ${i + 1} reps in reserve`}
                 value={s.rpe ?? ''}
                 onChange={(ev) => onChange((e) => void (e.sets[i].rpe = ev.target.value ? Number(ev.target.value) : null))}
               >
                 <option value="">-</option>
-                {RPE_OPTIONS.map((r) => (
-                  <option key={r} value={r}>{r}</option>
+                {/* An older half point value (e.g. RPE 8.5 = RIR 1.5) stays selectable as it was. */}
+                {s.rpe != null && !RIR_OPTIONS.some((r) => rpeFromRir(r) === s.rpe) && <option value={s.rpe}>{rirLabel(s.rpe)}</option>}
+                {RIR_OPTIONS.map((r) => (
+                  <option key={r} value={rpeFromRir(r)!}>{r === 4 ? '4+' : r}</option>
                 ))}
               </select>
               <button className={`check ${s.done ? 'on' : ''} ${s.done && pop === s.id ? 'pop' : ''}`} aria-label={s.done ? 'Mark set not done' : 'Mark set done'} onClick={() => tick(s)}>

@@ -196,3 +196,20 @@ export function formatTotal(kg: number, unit: Unit, compact = false): string {
   if (compact && v >= 10000) return `${(v / 1000).toFixed(v >= 100000 ? 0 : 1)}k`;
   return Math.round(v).toLocaleString('en-CA');
 }
+
+/**
+ * Effort is shown as RIR (reps in reserve) but stored as RPE, so older sets and
+ * imports keep their values: RIR = 10 - RPE, so RPE 8 is RIR 2. RIR 4 or more is
+ * shown as "4+". No calculation (1RM, records, volume) uses effort.
+ */
+export function rirFromRpe(rpe: number | null | undefined): number | null {
+  return rpe == null ? null : Math.max(0, 10 - rpe);
+}
+export function rpeFromRir(rir: number | null): number | null {
+  return rir == null ? null : Math.min(10, Math.max(1, 10 - rir));
+}
+export function rirLabel(rpe: number | null | undefined): string {
+  const r = rirFromRpe(rpe);
+  if (r == null) return '';
+  return r >= 4 ? '4+' : String(r);
+}

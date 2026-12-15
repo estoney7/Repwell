@@ -56,7 +56,7 @@ export function jsonToTable(text: string): Table {
   return { headers, rows: objs.map((o) => headers.map((h) => (o[h] == null ? '' : String(o[h])))) };
 }
 
-export type Field = 'date' | 'endDate' | 'workout' | 'exercise' | 'setOrder' | 'setType' | 'weight' | 'weightKg' | 'weightLb' | 'reps' | 'rpe' | 'notes' | 'workoutNotes' | 'duration';
+export type Field = 'date' | 'endDate' | 'workout' | 'exercise' | 'setOrder' | 'setType' | 'weight' | 'weightKg' | 'weightLb' | 'reps' | 'rpe' | 'rir' | 'notes' | 'workoutNotes' | 'duration';
 
 export const FIELD_LABELS: Record<Field, string> = {
   date: 'Date or start time',
@@ -70,6 +70,7 @@ export const FIELD_LABELS: Record<Field, string> = {
   weightLb: 'Weight in lb',
   reps: 'Reps',
   rpe: 'RPE',
+  rir: 'RIR (reps in reserve)',
   notes: 'Set or exercise notes',
   workoutNotes: 'Workout notes',
   duration: 'Workout duration'
@@ -87,6 +88,7 @@ const GUESSES: Record<Field, string[]> = {
   weightLb: ['weight_lbs', 'weight_lb', 'weight (lb)', 'weight (lbs)', 'lbs', 'lb', 'weight lbs'],
   reps: ['reps', 'repetitions', 'rep', 'reps completed'],
   rpe: ['rpe'],
+  rir: ['rir', 'reps in reserve'],
   notes: ['notes', 'exercise_notes', 'exercise notes', 'set notes', 'note'],
   workoutNotes: ['workout notes', 'workout_notes', 'description'],
   duration: ['duration', 'workout duration', 'time']
@@ -317,7 +319,8 @@ export function buildWorkouts(t: Table, o: ImportOptions): ParsedImport {
       const reps = num(get(r, 'reps'));
       const note = (get(r, 'notes') ?? '').trim();
       if (note && !current.notes.includes(note)) current.notes = current.notes ? `${current.notes}; ${note}` : note;
-      const rpe = num(get(r, 'rpe'));
+      const rir = num(get(r, 'rir'));
+      const rpe = num(get(r, 'rpe')) ?? (rir != null && rir >= 0 && rir <= 9 ? 10 - rir : null);
       const set: LoggedSet = {
         id: stableId(wid, 'r', String(i)),
         type: setTypeFrom(get(r, 'setType')),

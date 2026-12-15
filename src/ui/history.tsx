@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { db } from '../lib/db';
-import { formatDuration, formatWeight, fromDisplay, prsInWorkout, toDisplay } from '../lib/calc';
+import { formatDuration, formatWeight, fromDisplay, prsInWorkout, toDisplay, rirLabel } from '../lib/calc';
 import { nowIso } from '../lib/ids';
 import { templateFromWorkout } from '../lib/workouts';
 import type { Workout } from '../lib/types';
@@ -76,7 +76,7 @@ export function WorkoutDetail({ w, all, onClose }: { w: Workout; all: Workout[];
               <div key={s.id} className="set-line">
                 <span className="muted">{s.type === 'warmup' ? 'W' : s.type === 'drop' ? 'D' : s.type === 'failure' ? 'F' : si + 1}</span>
                 <span>{s.weightKg != null ? `${formatWeight(s.weightKg, unit)} ${unit}` : 'Body weight'} x {s.reps ?? 0}</span>
-                {s.rpe != null && <span className="muted">RPE {s.rpe}</span>}
+                {s.rpe != null && <span className="muted">RIR {rirLabel(s.rpe)}</span>}
                 {prs.has(s.id) && <span className="pr-line inline"><Icon name="trophy" size={14} /> PR</span>}
               </div>
             )

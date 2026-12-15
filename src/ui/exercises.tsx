@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { newId, nowIso } from '../lib/ids';
 import { imageUrl, normaliseName } from '../lib/library';
-import { epley1RM, formatWeight, isWorkingSet, recordsFor } from '../lib/calc';
+import { epley1RM, formatWeight, isWorkingSet, recordsFor, rirLabel } from '../lib/calc';
 import type { Exercise } from '../lib/types';
 import { fmtDate, Icon, Sheet, titleCase, useExercises, useSettings } from './common';
 import { EQUIPMENT, MUSCLES, searchExercises } from './exercisePicker';
@@ -184,7 +184,7 @@ export function ExerciseDetail({ id, onClose }: { id: string; onClose: () => voi
               <div key={s.id} className="set-line">
                 <span className="muted">{s.type === 'warmup' ? 'W' : i + 1}</span>
                 <span>{s.weightKg != null ? `${formatWeight(s.weightKg, unit)} ${unit}` : 'Body weight'} x {s.reps ?? 0}</span>
-                {s.rpe != null && <span className="muted">RPE {s.rpe}</span>}
+                {s.rpe != null && <span className="muted">RIR {rirLabel(s.rpe)}</span>}
               </div>
             ))
           )}
