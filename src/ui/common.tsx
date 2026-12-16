@@ -164,7 +164,8 @@ export function NumberBox({
   placeholder,
   label,
   step = 'any',
-  className = ''
+  className = '',
+  autoFocus = false
 }: {
   value: number | null;
   onChange: (v: number | null) => void;
@@ -172,9 +173,14 @@ export function NumberBox({
   label: string;
   step?: string;
   className?: string;
+  autoFocus?: boolean;
 }) {
   const [text, setText] = useState(value == null ? '' : String(value));
   const focused = useRef(false);
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (autoFocus) box.current?.focus({ preventScroll: true });
+  }, [autoFocus]);
   useEffect(() => {
     if (!focused.current) setText(value == null ? '' : String(value));
   }, [value]);
@@ -189,6 +195,7 @@ export function NumberBox({
   };
   return (
     <input
+      ref={box}
       className={`num ${className}`}
       aria-label={label}
       inputMode="decimal"

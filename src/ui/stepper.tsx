@@ -5,21 +5,58 @@ import { Icon, NumberBox } from './common';
 /** Rounds away float noise such as 102.49999. */
 const clean = (n: number) => Math.round(n * 100) / 100;
 
-function Stepper({ label, value, step, big, fine, min = 0, onChange, integer = false }: { label: string; value: number | null; step: number; big: number; fine?: number; min?: number; onChange: (v: number | null) => void; integer?: boolean }) {
-  const [typing, setTyping] = useState(false);
-  const bump = (d: number) => onChange(Math.max(min, clean((value ?? 0) + d)));
+/**
+ * iPhone does not move focus to a tapped button, so a typed number would still be
+ * sitting in its field. Blurring first saves it (the field saves on blur) before a
+ * plus, minus, Done or tick acts on it.
+ */
+const saveTyped = () => {
+  const a = document.activeElement;
+  if (a instanceof HTMLInputElement && a.id !== 'kb-prime') a.blur();
+};
+
+/**
+ * iPhone only brings up the keyboard when a field is focused during the tap itself, but
+ * the stepper's field does not exist yet at that moment. So the tap focuses this hidden
+ * field first, and the stepper then moves focus to its own field, keeping the keyboard up.
+ */
+export function primeKeyboard() {
+  let el = document.getElementById('kb-prime') as HTMLInputElement | null;
+  if (!el) {
+    el = document.createElement('input');
+    el.id = 'kb-prime';
+    el.setAttribute('inputmode', 'decimal');
+    el.setAttribute('aria-hidden', 'true');
+    el.tabIndex = -1;
+    el.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;pointer-events:none;';
+    document.body.appendChild(el);
+  }
+  el.focus({ preventScroll: true });
+}
+
+function Stepper({ label, value, step, big, fine, min = 0, onChange, integer = false, startTyping = false }: { label: string; value: number | null; step: number; big: number; fine?: number; min?: number; onChange: (v: number | null) => void; integer?: boolean; startTyping?: boolean }) {
+  // A typed number is saved when the field loses focus, which happens just before a
+  // plus or minus tap runs, so the bump starts from what was typed, not the old value.
+  const latest = useRef(value);
+  latest.current = value;
+  const bump = (d: number) => (saveTyped(), onChange(Math.max(min, clean((latest.current ?? 0) + d))));
   return (
     <div className="stp">
       <div className="stp-label">{label}</div>
       <div className="stp-row">
         <button className="stp-btn" aria-label={`${label} minus ${step}`} onClick={() => bump(-step)}>−</button>
-        {typing ? (
-          <NumberBox className="stp-input" label={label} value={value} onChange={(v) => { onChange(v == null ? null : integer ? Math.round(v) : v); setTyping(false); }} />
-        ) : (
-          <button className={`stp-val ${String(value ?? '').length > 4 ? 'long' : ''}`} aria-label={`${label}, tap to type`} onClick={() => setTyping(true)}>
-            {value ?? '–'}
-          </button>
-        )}
+        {/* Always a field, so one tap on the number brings up the keyboard. */}
+        <NumberBox
+          className="stp-input"
+          label={label}
+          value={value}
+          autoFocus={startTyping}
+          onChange={(v) => {
+            const n = v == null ? null : integer ? Math.round(v) : v;
+            latest.current = n;
+            onChange(n);
+          }}
+        />
         <button className="stp-btn" aria-label={`${label} plus ${step}`} onClick={() => bump(step)}>+</button>
       </div>
       {/* Weight also gets a half step (2.5 lb or 1.25 kg) for small jumps, beside the big jumps. */}
@@ -49,7 +86,8 @@ export function SetStepper({
   onTick,
   onClose,
   info,
-  onTools
+  onTools,
+  focus
 }: {
   title: string;
   unit: string;
@@ -63,17 +101,35 @@ export function SetStepper({
   onClose: () => void;
   info?: ReactNode;
   onTools?: () => void;
+  /** Open with this number ready to type, keyboard up. */
+  focus?: 'weight' | 'reps';
 }) {
+  // Keep the panel just above the iPhone keyboard while typing.
+  const [lift, setLift] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const on = () => setLift(Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)));
+    on();
+    vv.addEventListener('resize', on);
+    vv.addEventListener('scroll', on);
+    return () => {
+      vv.removeEventListener('resize', on);
+      vv.removeEventListener('scroll', on);
+      const a = document.activeElement;
+      if (a instanceof HTMLInputElement && a.id === 'kb-prime') a.blur();
+    };
+  }, []);
   return createPortal(
-    <div className="stp-backdrop" onClick={onClose}>
+    <div className="stp-backdrop" onClick={() => { saveTyped(); onClose(); }} style={lift ? { paddingBottom: lift } : undefined}>
       <div className="stp-panel" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="stp-head">
           <span className="clamp">{title}</span>
-          <button className="link" onClick={onClose}>Done</button>
+          <button className="link" onClick={() => { saveTyped(); onClose(); }}>Done</button>
         </div>
         <div className="stp-grid">
-          <Stepper label={`Weight (${unit})`} value={weight} step={weightStep} big={weightStep * 4} fine={weightStep / 2} onChange={onWeight} />
-          <Stepper label="Reps" value={reps} step={1} big={5} onChange={onReps} integer />
+          <Stepper label={`Weight (${unit})`} value={weight} step={weightStep} big={weightStep * 4} fine={weightStep / 2} onChange={onWeight} startTyping={focus === 'weight'} />
+          <Stepper label="Reps" value={reps} step={1} big={5} onChange={onReps} integer startTyping={focus === 'reps'} />
         </div>
         {(info || onTools) && (
           <div className="stp-info">
@@ -88,6 +144,7 @@ export function SetStepper({
         <button
           className={`btn block big ${done ? '' : 'primary'}`}
           onClick={() => {
+            saveTyped();
             onTick();
             onClose();
           }}

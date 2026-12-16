@@ -695,3 +695,4 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; d
 .tpl-item.ss-linked::after { content: ''; position: absolute; left: -4px; bottom: -14px; width: 4px; height: 14px; background: var(--ss); }
 .tpl-list.dragging .ro-link { visibility: hidden; }
 .tpl-item .ro-tag { flex: none; }
+.stp-input { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 0; width: 100%; }
