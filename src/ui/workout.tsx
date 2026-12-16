@@ -18,6 +18,7 @@ import {
   saveWorkout,
   startWorkout,
   templateFromWorkout,
+  supersetTags,
   toggleSupersetWithNext,
   diffFromTemplate,
   updateTemplateFromWorkout
@@ -161,7 +162,11 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
     }
   };
 
+  const tags = supersetTags(w.entries);
+  const groupSize = (id: string | null) => w.entries.filter((x) => x.supersetId === id).length;
   const groups = w.entries.map((e, i) => ({
+    tag: tags[i],
+    size: groupSize(e.supersetId),
     inGroup: !!e.supersetId,
     first: !!e.supersetId && w.entries[i - 1]?.supersetId !== e.supersetId,
     last: !!e.supersetId && w.entries[i + 1]?.supersetId !== e.supersetId,
@@ -259,8 +264,13 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       {reorder && (
         <ReorderSheet
           title="Reorder exercises"
-          items={w.entries.map((e) => ({ id: e.id, label: exerciseName(byId, e.exerciseId) }))}
-          onSave={(ids) => update((d) => void d.entries.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)))}
+          items={w.entries.map((e) => ({ id: e.id, label: exerciseName(byId, e.exerciseId), supersetId: e.supersetId }))}
+          onSave={(ids, ss) =>
+            update((d) => {
+              d.entries.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+              for (const e of d.entries) e.supersetId = ss.get(e.id) ?? null;
+            })
+          }
           onClose={() => setReorder(false)}
         />
       )}
@@ -370,7 +380,7 @@ function EntryCard({
   occurrence: number;
   workoutId: string;
   templateId: string | null;
-  group: { inGroup: boolean; first: boolean; last: boolean; linkedNext: boolean };
+  group: { tag: string | null; size: number; inGroup: boolean; first: boolean; last: boolean; linkedNext: boolean };
   prs: Map<string, PRKind[]>;
   onOpen: () => void;
   onMenu: () => void;
@@ -428,8 +438,13 @@ function EntryCard({
 
   return (
     <div className={cls}>
-      {group.first && <div className="ss-label">Superset</div>}
+      {group.first && group.tag && (
+        <div className="ss-label">
+          Superset {group.tag[0]} <span className="ss-sub">{group.size} exercises, rest after the last</span>
+        </div>
+      )}
       <div className="entry-head">
+        {group.tag && <span className="ro-tag">{group.tag}</span>}
         <button className="link grow left" onClick={onOpen}>
           {exerciseName(byId, entry.exerciseId)}
         </button>

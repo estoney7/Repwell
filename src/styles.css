@@ -669,3 +669,29 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; d
 .hist-part { margin: 6px 0 2px; }
 .other-src { color: var(--warn); margin: 2px 0 6px; }
 .prev.other { font-style: italic; border-color: rgba(242, 180, 90, 0.45); }
+/* Supersets in the reorder sheet: lettered rows joined by a link button. */
+.ro-list.grouped { gap: 12px; }
+.ro-list li { position: relative; }
+.ro-list li.ss { border-left: 4px solid var(--ss); padding-left: 8px; }
+.ro-list li.ss-linked { border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; }
+.ro-list li.ss:not(.ss-top) { border-top-left-radius: 4px; border-top-right-radius: 4px; }
+.ro-list li.ss-linked::after { content: ''; position: absolute; left: -4px; bottom: -14px; width: 4px; height: 14px; background: var(--ss); }
+.ro-tag { min-width: 30px; height: 24px; padding: 0 6px; border-radius: 6px; display: grid; place-items: center; background: rgba(122, 167, 255, 0.16); color: var(--ss); font-weight: 800; font-size: 0.8rem; }
+.ro-link { position: absolute; z-index: 1; left: 50%; bottom: -15px; margin-left: -14px; width: 28px; height: 18px; border-radius: 9px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); background: var(--bg); color: var(--muted); opacity: 0.75; }
+.ro-link::before { content: ''; position: absolute; inset: -10px -14px; }
+.ro-link.on { background: var(--ss); border-color: var(--ss); color: #0b1320; opacity: 1; }
+.ro-list.dragging .ro-link { visibility: hidden; }
+/* Supersets on the workout screen: joined cards with a lettered tag on each exercise. */
+.entry.superset:not(.ss-last) { margin-bottom: 2px; border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; }
+.entry.superset:not(.ss-first) { margin-top: 2px; }
+.entry.superset { position: relative; }
+.entry.superset:not(.ss-last)::after { content: ''; position: absolute; left: -4px; bottom: -5px; width: 4px; height: 6px; background: var(--ss); }
+.ss-sub { color: var(--muted); font-weight: 500; text-transform: none; letter-spacing: 0; margin-left: 4px; }
+.entry-head .ro-tag { margin-right: 4px; }
+.tpl-list { display: grid; gap: 12px; }
+.tpl-list > .tpl-item { position: relative; margin: 0; }
+.tpl-item.ss-linked { border-bottom-left-radius: 4px; border-bottom-right-radius: 4px; }
+.tpl-item.superset:not(.ss-first) { border-top-left-radius: 4px; border-top-right-radius: 4px; }
+.tpl-item.ss-linked::after { content: ''; position: absolute; left: -4px; bottom: -14px; width: 4px; height: 14px; background: var(--ss); }
+.tpl-list.dragging .ro-link { visibility: hidden; }
+.tpl-item .ro-tag { flex: none; }

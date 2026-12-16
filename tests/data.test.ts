@@ -236,3 +236,23 @@ describe('same exercise in two program days', () => {
     expect(r?.entry.sets[0].weightKg).toBe(77);
   });
 });
+
+describe('supersets when moving exercises', () => {
+  const row = (id: string, g: string | null) => ({ id, supersetId: g });
+  it('letters groups in order', async () => {
+    const { supersetTags } = await import('../src/lib/workouts');
+    expect(supersetTags([row('a', 'x'), row('b', 'x'), row('c', null), row('d', 'y'), row('e', 'y'), row('f', 'y')])).toEqual(['A1', 'A2', null, 'B1', 'B2', 'B3']);
+  });
+  it('joins when dropped inside, leaves when dragged away, keeps when moved within', async () => {
+    const { moveWithSupersets } = await import('../src/lib/workouts');
+    const list = [row('a', 'x'), row('b', 'x'), row('c', null), row('d', null)];
+    // c dropped between a and b joins x.
+    expect(moveWithSupersets(list, 2, 1).map((r) => r.supersetId)).toEqual(['x', 'x', 'x', null]);
+    // b dragged to the end leaves x, and x with one exercise is dissolved.
+    expect(moveWithSupersets(list, 1, 3).map((r) => [r.id, r.supersetId])).toEqual([['a', null], ['c', null], ['d', null], ['b', null]]);
+    // a moved below b stays in x.
+    expect(moveWithSupersets(list, 0, 1).map((r) => [r.id, r.supersetId])).toEqual([['b', 'x'], ['a', 'x'], ['c', null], ['d', null]]);
+    // the original list is not changed.
+    expect(list[2].supersetId).toBeNull();
+  });
+});

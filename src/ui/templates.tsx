@@ -3,13 +3,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { newId, nowIso } from '../lib/ids';
 import { formatClock, formatWeight, fromDisplay } from '../lib/calc';
-import { toggleSupersetWithNext } from '../lib/workouts';
+import { moveWithSupersets, supersetTags, toggleSupersetWithNext } from '../lib/workouts';
 import type { Template } from '../lib/types';
 import { exerciseName, Icon, NumberBox, Sheet, useExercises, useSettings } from './common';
 import { ExercisePicker } from './exercisePicker';
 import { shortName } from './home';
 import { ScheduleEditor, useSchedule } from './schedule';
-import { moveItem, useDragReorder } from './reorder';
+import { useDragReorder } from './reorder';
 import { dismissUndo, offerUndo } from '../lib/undo';
 
 export function TemplatesScreen() {
@@ -85,7 +85,7 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const toggle = (id: string) => setExpanded((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const listRef = useRef<HTMLDivElement>(null);
-  useDragReorder(listRef, (from, to) => setT((p) => ({ ...p, items: moveItem(p.items, from, to) })));
+  useDragReorder(listRef, (from, to) => setT((p) => ({ ...p, items: moveWithSupersets(p.items, from, to) })));
   useEffect(() => () => dismissUndo(), []);
   const { byId } = useExercises();
   const { unit } = useSettings();
@@ -95,6 +95,7 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
       fn(d);
       return d;
     });
+  const tags = supersetTags(t.items);
   const menuIndex = t.items.findIndex((x) => x.id === menu);
   const menuItem = menuIndex >= 0 ? t.items[menuIndex] : null;
   const menuLinked = !!menuItem?.supersetId && t.items[menuIndex + 1]?.supersetId === menuItem.supersetId;
@@ -128,6 +129,8 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
       </div>
       <div className="tpl-list" ref={listRef}>
         {t.items.map((item, i) => {
+          const tag = tags[i];
+          const linked = !!item.supersetId && t.items[i + 1]?.supersetId === item.supersetId;
           const first = !!item.supersetId && t.items[i - 1]?.supersetId !== item.supersetId;
           const inGroup = !!item.supersetId && (t.items[i - 1]?.supersetId === item.supersetId || t.items[i + 1]?.supersetId === item.supersetId);
           const open = expanded.has(item.id);
@@ -140,12 +143,12 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
             item.restSec ? `rest ${formatClock(item.restSec)}` : 'no timer'
           ].filter(Boolean).join(' · ');
           return (
-            <div key={item.id} className={`card tpl-item ${inGroup ? 'superset' : ''} ${open ? 'open' : ''}`}>
+            <div key={item.id} className={`card tpl-item ${inGroup ? 'superset' : ''} ${first && inGroup ? 'ss-first' : ''} ${linked ? 'ss-linked' : ''} ${open ? 'open' : ''}`}>
               <div className="tpl-item-head">
                 <button className="tpl-item-main" aria-expanded={open} onClick={() => toggle(item.id)}>
-                  <span className="tpl-num">{i + 1}</span>
+                  {tag ? <span className="ro-tag">{tag}</span> : <span className="tpl-num">{i + 1}</span>}
                   <span className="grow">
-                    {first && inGroup && <span className="ss-label">Superset</span>}
+                    {first && inGroup && <span className="ss-label">Superset {tag?.[0]}</span>}
                     <span className="clamp tpl-name">{exerciseName(byId, item.exerciseId)}</span>
                     <span className="muted small clamp">{summary}</span>
                     {item.target && <span className="target small clamp">{item.target}</span>}
@@ -156,6 +159,16 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
                 </button>
                 <span className="ro-grip" data-own-drag="" aria-label="Drag to move"><Icon name="grip" size={22} /></span>
               </div>
+              {i < t.items.length - 1 && (
+                <button
+                  className={`ro-link ${linked ? 'on' : ''}`}
+                  aria-label={linked ? 'Split superset here' : 'Superset with the next exercise'}
+                  aria-pressed={linked}
+                  onClick={() => edit((d) => toggleSupersetWithNext(d, i))}
+                >
+                  <Icon name="link" size={14} />
+                </button>
+              )}
               {open && (
                 <div className="tpl-item-body">
                   <input

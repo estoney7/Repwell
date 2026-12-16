@@ -407,3 +407,39 @@ export function nextSetPosition(w: Workout): { entryIndex: number; setIndex: num
   }
   return null;
 }
+
+/**
+ * Letters for superset groups in list order: the first group is A, the next B, and so
+ * on, with each member numbered (A1, A2). Exercises not in a superset get null.
+ */
+export function supersetTags(list: { supersetId: string | null }[]): (string | null)[] {
+  const letters = new Map<string, string>();
+  const seen = new Map<string, number>();
+  return list.map((x, i) => {
+    const g = x.supersetId;
+    const grouped = !!g && (list[i - 1]?.supersetId === g || list[i + 1]?.supersetId === g);
+    if (!g || !grouped) return null;
+    if (!letters.has(g)) letters.set(g, String.fromCharCode(65 + (letters.size % 26)));
+    const n = (seen.get(g) ?? 0) + 1;
+    seen.set(g, n);
+    return `${letters.get(g)}${n}`;
+  });
+}
+
+/**
+ * Move one exercise and update its superset to match where it was dropped. Dropped
+ * between two exercises of the same superset, it joins that superset. Dropped next to
+ * its own superset, it stays in it. Anywhere else it leaves its superset. Supersets
+ * left with one exercise are dissolved.
+ */
+export function moveWithSupersets<T extends { supersetId: string | null }>(arr: T[], from: number, to: number): T[] {
+  const next = arr.map((x) => ({ ...x }));
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  const above = next[to - 1];
+  const below = next[to + 1];
+  if (above?.supersetId && above.supersetId === below?.supersetId) item.supersetId = above.supersetId;
+  else if (!(item.supersetId && (above?.supersetId === item.supersetId || below?.supersetId === item.supersetId))) item.supersetId = null;
+  tidyGroups(next);
+  return next;
+}

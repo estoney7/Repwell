@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Icon, Sheet } from './common';
+import { moveWithSupersets, supersetTags, toggleSupersetWithNext } from '../lib/workouts';
+import type { Template } from '../lib/types';
 
 /**
  * Drag to reorder the direct children of a list. Press a `.ro-grip` inside a row and
@@ -119,30 +121,71 @@ export function moveItem<T>(arr: T[], from: number, to: number): T[] {
   return next;
 }
 
-/** Sheet with a short list of names; drag the grip on a row to move it. Saves on Done. */
-export function ReorderSheet({ title, items, onSave, onClose }: { title: string; items: { id: string; label: string; note?: string }[]; onSave: (ids: string[]) => void; onClose: () => void }) {
-  const [order, setOrder] = useState(items.map((i) => i.id));
+/**
+ * Sheet with a short list of names; drag the grip on a row to move it. Saves on Done.
+ * With groups, supersets show as lettered, joined rows: drop a row between two rows of a
+ * superset to add it, drag it away to take it out, or tap the link between two rows.
+ */
+export function ReorderSheet({
+  title,
+  items,
+  onSave,
+  onClose
+}: {
+  title: string;
+  items: { id: string; label: string; note?: string; supersetId?: string | null }[];
+  onSave: (ids: string[], supersets: Map<string, string | null>) => void;
+  onClose: () => void;
+}) {
+  const grouped = items.some((i) => i.supersetId !== undefined);
+  const [rows, setRows] = useState(items.map((i) => ({ id: i.id, supersetId: i.supersetId ?? null })));
   const byId = new Map(items.map((i) => [i.id, i]));
   const list = useRef<HTMLOListElement>(null);
-  useDragReorder(list, (from, to) => setOrder((o) => moveItem(o, from, to)));
+  useDragReorder(list, (from, to) => setRows((o) => (grouped ? moveWithSupersets(o, from, to) : moveItem(o, from, to))));
+  const tags = supersetTags(rows);
+  const link = (i: number) =>
+    setRows((o) => {
+      const d = o.map((x) => ({ ...x }));
+      toggleSupersetWithNext({ items: d } as unknown as Template, i);
+      return d;
+    });
   return (
     <Sheet
       title={title}
       onClose={onClose}
-      actions={<button className="btn small primary" onClick={() => { onSave(order); onClose(); }}>Done</button>}
+      actions={<button className="btn small primary" onClick={() => { onSave(rows.map((r) => r.id), new Map(rows.map((r) => [r.id, r.supersetId]))); onClose(); }}>Done</button>}
     >
-      <p className="muted small">Press the grip on the right and drag a row up or down.</p>
-      <ol className="ro-list" ref={list}>
-        {order.map((id, i) => (
-          <li key={id}>
-            <span className="ro-num">{i + 1}</span>
-            <span className="grow">
-              <span className="clamp">{byId.get(id)?.label}</span>
-              {byId.get(id)?.note && <span className="muted small"> {byId.get(id)?.note}</span>}
-            </span>
-            <span className="ro-grip" data-own-drag="" aria-label="Drag to move"><Icon name="grip" size={22} /></span>
-          </li>
-        ))}
+      <p className="muted small">
+        {grouped
+          ? 'Drag the grip to move a row. Drop it between two rows of a superset to add it, or drag it away to take it out. Tap a link to join or split two rows.'
+          : 'Press the grip on the right and drag a row up or down.'}
+      </p>
+      <ol className={`ro-list ${grouped ? 'grouped' : ''}`} ref={list}>
+        {rows.map((r, i) => {
+          const tag = tags[i];
+          const linked = !!r.supersetId && rows[i + 1]?.supersetId === r.supersetId;
+          const cls = [tag ? 'ss' : '', tag && rows[i - 1]?.supersetId !== r.supersetId ? 'ss-top' : '', linked ? 'ss-linked' : ''].join(' ');
+          return (
+            <li key={r.id} className={cls}>
+              {tag ? <span className="ro-tag">{tag}</span> : <span className="ro-num">{i + 1}</span>}
+              <span className="grow">
+                <span className="clamp">{byId.get(r.id)?.label}</span>
+                {byId.get(r.id)?.note && <span className="muted small"> {byId.get(r.id)?.note}</span>}
+              </span>
+              <span className="ro-grip" data-own-drag="" aria-label="Drag to move"><Icon name="grip" size={22} /></span>
+              {grouped && i < rows.length - 1 && (
+                <button
+                  className={`ro-link ${linked ? 'on' : ''}`}
+                  aria-label={linked ? 'Split superset here' : 'Superset with the next exercise'}
+                  aria-pressed={linked}
+                  onClick={() => link(i)}
+                >
+                  <Icon name="link" size={14} />
+                </button>
+              )}
+            </li>
+          );
+        })}
       </ol>
     </Sheet>
   );
