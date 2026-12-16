@@ -39,7 +39,12 @@ function Stepper({ label, value, step, big, fine, min = 0, onChange, integer = f
   // plus or minus tap runs, so the bump starts from what was typed, not the old value.
   const latest = useRef(value);
   latest.current = value;
-  const bump = (d: number) => (saveTyped(), onChange(Math.max(min, clean((latest.current ?? 0) + d))));
+  const bump = (d: number) => {
+    saveTyped();
+    const n = Math.max(min, clean((latest.current ?? 0) + d));
+    latest.current = n;
+    onChange(n);
+  };
   return (
     <div className="stp">
       <div className="stp-label">{label}</div>

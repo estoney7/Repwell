@@ -24,7 +24,7 @@ import {
   updateTemplateFromWorkout
 } from '../lib/workouts';
 import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useNow, useSettings } from './common';
-import { primeKeyboard, SetStepper, SwipeRow } from './stepper';
+import { SetStepper, SwipeRow } from './stepper';
 import { ReorderSheet } from './reorder';
 import { plateLine, ToolsSheet, useBarAndPlates } from './tools';
 import { epley1RM } from '../lib/calc';
@@ -391,7 +391,6 @@ function EntryCard({
   const { unit, weightStep } = useSettings();
   const last = useLiveQuery(() => lastEntryFor(entry.exerciseId, workoutId, templateId, occurrence), [entry.exerciseId, workoutId, templateId, occurrence]);
   const [editId, setEditId] = useState<string | null>(null);
-  const [editField, setEditField] = useState<'weight' | 'reps'>('weight');
   // Only a set ticked off just now gets the check animation, not ones already done.
   const [pop, setPop] = useState<string | null>(null);
   const tick = (s: LoggedSet) => {
@@ -544,11 +543,11 @@ function EntryCard({
               >
                 {prev ? `${prev.weightKg != null ? formatWeight(prev.weightKg, unit) : 'BW'} x ${prev.reps ?? 0}` : '-'}
               </button>
-              <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} weight`} onClick={(ev) => { primeKeyboard(); ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditField('weight'); setEditId(s.id); }}>
+              <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} weight`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
                 {shown(s.weightKg) ?? ''}
                 {usesBar && perSide(shown(s.weightKg)) && <span className="per-side">{perSide(shown(s.weightKg))}</span>}
               </button>
-              <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} reps`} onClick={(ev) => { primeKeyboard(); ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditField('reps'); setEditId(s.id); }}>
+              <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} reps`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
                 {s.reps ?? ''}
               </button>
               <select
@@ -588,7 +587,6 @@ function EntryCard({
           onReps={(v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) { x.reps = v == null ? null : Math.round(v); x.carried = undefined; } })}
           onTick={() => tick(editSet)}
           onClose={() => setEditId(null)}
-          focus={editField}
           info={stepperInfo(shown(editSet.weightKg), editSet.reps)}
           onTools={() => { setToolsFor({ w: shown(editSet.weightKg), r: editSet.reps }); setEditId(null); }}
         />
