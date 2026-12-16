@@ -72,7 +72,7 @@ export function SetStepper({
           <button className="link" onClick={onClose}>Done</button>
         </div>
         <div className="stp-grid">
-          <Stepper label={`Weight (${unit})`} value={weight} step={weightStep} big={weightStep * 2} fine={weightStep / 2} onChange={onWeight} />
+          <Stepper label={`Weight (${unit})`} value={weight} step={weightStep} big={weightStep * 4} fine={weightStep / 2} onChange={onWeight} />
           <Stepper label="Reps" value={reps} step={1} big={5} onChange={onReps} integer />
         </div>
         {(info || onTools) && (
