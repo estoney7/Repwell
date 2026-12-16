@@ -221,6 +221,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
         <EntryCard
           key={entry.id}
           entry={entry}
+          occurrence={w.entries.slice(0, i).filter((x) => x.exerciseId === entry.exerciseId).length}
           workoutId={w.id}
           templateId={w.templateId}
           group={groups[i]}
@@ -264,7 +265,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
         />
       )}
       {picker && <ExercisePicker single={!!picker.replace} title={picker.replace ? 'Replace exercise' : 'Add exercises'} onPick={addExercises} onClose={() => setPicker(null)} />}
-      {detail && <ExerciseDetail id={detail} onClose={() => setDetail(null)} />}
+      {detail && <ExerciseDetail id={detail} onClose={() => setDetail(null)} liveTemplateId={w.templateId} liveWorkoutId={w.id} />}
 
       {menuEntry && (
         <Sheet title={exerciseName(byId, menuEntry.exerciseId)} onClose={() => setMenu(null)}>
@@ -354,6 +355,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
 
 function EntryCard({
   entry,
+  occurrence,
   workoutId,
   templateId,
   group,
@@ -364,6 +366,8 @@ function EntryCard({
   onChange
 }: {
   entry: WorkoutEntry;
+  /** Which time this exercise appears in the workout (0 = first). */
+  occurrence: number;
   workoutId: string;
   templateId: string | null;
   group: { inGroup: boolean; first: boolean; last: boolean; linkedNext: boolean };
@@ -375,7 +379,7 @@ function EntryCard({
 }) {
   const { byId } = useExercises();
   const { unit, weightStep } = useSettings();
-  const last = useLiveQuery(() => lastEntryFor(entry.exerciseId, workoutId, templateId), [entry.exerciseId, workoutId, templateId]);
+  const last = useLiveQuery(() => lastEntryFor(entry.exerciseId, workoutId, templateId, occurrence), [entry.exerciseId, workoutId, templateId, occurrence]);
   const [editId, setEditId] = useState<string | null>(null);
   // Only a set ticked off just now gets the check animation, not ones already done.
   const [pop, setPop] = useState<string | null>(null);

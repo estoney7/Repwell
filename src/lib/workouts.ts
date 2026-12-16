@@ -32,16 +32,27 @@ export async function finishedWorkouts(): Promise<Workout[]> {
  * The most recent finished entry for an exercise, used to autofill new sets. With a
  * template id, the last time that same template was done wins, so a program day
  * picks up where that day left off; otherwise the last time the exercise was done.
+ * When an exercise is in a workout more than once (e.g. chest press first and last),
+ * `occurrence` says which one: 0 for the first, 1 for the second, and so on, so each
+ * picks up its own numbers. Outside the same template, the first one done is used.
  */
-export async function lastEntryFor(exerciseId: string, excludeWorkoutId?: string, templateId?: string | null): Promise<{ workout: Workout; entry: WorkoutEntry } | null> {
+export async function lastEntryFor(exerciseId: string, excludeWorkoutId?: string, templateId?: string | null, occurrence = 0): Promise<{ workout: Workout; entry: WorkoutEntry } | null> {
   const all = await db.workouts.orderBy('startedAt').reverse().toArray();
   let any: { workout: Workout; entry: WorkoutEntry } | null = null;
   for (const w of all) {
     if (w.id === excludeWorkoutId || w.endedAt == null) continue;
-    const entry = w.entries.find((e) => e.exerciseId === exerciseId && e.sets.some((s) => s.done));
-    if (!entry) continue;
-    if (!templateId || w.templateId === templateId) return { workout: w, entry };
-    any ??= { workout: w, entry };
+    const done = w.entries.filter((e) => e.exerciseId === exerciseId && e.sets.some((s) => s.done));
+    if (!done.length) continue;
+    if (templateId && w.templateId === templateId) {
+      // Same program day: line up by position among this exercise's entries.
+      const pick = done[occurrence];
+      if (pick) return { workout: w, entry: pick };
+      // Not done at that position that time: look further back for this template.
+      any ??= { workout: w, entry: done[done.length - 1] };
+      continue;
+    }
+    if (!templateId) return { workout: w, entry: done[0] };
+    any ??= { workout: w, entry: done[0] };
   }
   return any;
 }
@@ -52,8 +63,8 @@ export async function lastEntryFor(exerciseId: string, excludeWorkoutId?: string
  * template's own numbers. Carried values are flagged so the screen can show them
  * as suggestions until they are changed or ticked off.
  */
-async function autofillSets(exerciseId: string, item?: TemplateItem, templateId?: string | null): Promise<LoggedSet[]> {
-  const last = await lastEntryFor(exerciseId, undefined, templateId);
+async function autofillSets(exerciseId: string, item?: TemplateItem, templateId?: string | null, occurrence = 0): Promise<LoggedSet[]> {
+  const last = await lastEntryFor(exerciseId, undefined, templateId, occurrence);
   const lastDone = last?.entry.sets.filter((s) => s.done) ?? [];
   if (item && item.sets.length) {
     return item.sets.map((t, i) => {
@@ -84,7 +95,11 @@ export async function startWorkout(template?: Template, ease?: Ease): Promise<Wo
   const entries: WorkoutEntry[] = [];
   // Superset ids are re-issued so a workout never shares group ids with its template.
   const groupMap = new Map<string, string>();
+  const seen = new Map<string, number>();
   for (const item of template?.items ?? []) {
+    // Which time this exercise appears in the template (0 = first).
+    const occ = seen.get(item.exerciseId) ?? 0;
+    seen.set(item.exerciseId, occ + 1);
     let supersetId: string | null = null;
     if (item.supersetId) {
       if (!groupMap.has(item.supersetId)) groupMap.set(item.supersetId, newId());
@@ -97,7 +112,7 @@ export async function startWorkout(template?: Template, ease?: Ease): Promise<Wo
       supersetId,
       notes: item.notes,
       target: item.target,
-      sets: ease ? easeSets(await autofillSets(item.exerciseId, item, template?.id), stepKg, ease === 'deload') : await autofillSets(item.exerciseId, item, template?.id)
+      sets: ease ? easeSets(await autofillSets(item.exerciseId, item, template?.id, occ), stepKg, ease === 'deload') : await autofillSets(item.exerciseId, item, template?.id, occ)
     });
   }
   const w: Workout = {

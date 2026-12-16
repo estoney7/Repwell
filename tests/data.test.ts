@@ -174,3 +174,24 @@ describe('template changes on finish', () => {
     expect((await db.templates.get('t1'))!.items).toHaveLength(3);
   });
 });
+
+describe('same exercise twice in a workout', () => {
+  it('each copy picks up its own numbers from last time', async () => {
+    const { lastEntryFor } = await import('../src/lib/workouts');
+    const t = tpl({ items: [
+      { id: 'i1', exerciseId: 'lib:a', restSec: 60, supersetId: null, notes: '', sets: [{ reps: 10, weightKg: null, rpe: null, type: 'normal' }] },
+      { id: 'i2', exerciseId: 'lib:b', restSec: 60, supersetId: null, notes: '', sets: [{ reps: 10, weightKg: null, rpe: null, type: 'normal' }] },
+      { id: 'i3', exerciseId: 'lib:a', restSec: 60, supersetId: null, notes: '', sets: [{ reps: 10, weightKg: null, rpe: null, type: 'normal' }] }
+    ] });
+    const w1 = await startWorkout(t);
+    w1.entries[0].sets[0] = { ...w1.entries[0].sets[0], weightKg: 100, reps: 12, done: true };
+    w1.entries[1].sets[0] = { ...w1.entries[1].sets[0], weightKg: 20, reps: 10, done: true };
+    w1.entries[2].sets[0] = { ...w1.entries[2].sets[0], weightKg: 60, reps: 15, done: true };
+    await finishWorkout(w1, true);
+    const w2 = await startWorkout(t);
+    expect(w2.entries[0].sets[0].weightKg).toBe(100);
+    expect(w2.entries[2].sets[0].weightKg).toBe(60);
+    expect(w2.entries[2].sets[0].reps).toBe(15);
+    expect((await lastEntryFor('lib:a', w2.id, t.id, 1))?.entry.sets[0].weightKg).toBe(60);
+  });
+});

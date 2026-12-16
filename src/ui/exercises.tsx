@@ -4,7 +4,7 @@ import { db } from '../lib/db';
 import { newId, nowIso } from '../lib/ids';
 import { imageUrl, normaliseName } from '../lib/library';
 import { epley1RM, formatWeight, isWorkingSet, recordsFor, rirLabel } from '../lib/calc';
-import type { Exercise } from '../lib/types';
+import type { Exercise, Workout } from '../lib/types';
 import { fmtDate, Icon, Sheet, titleCase, useExercises, useSettings } from './common';
 import { EQUIPMENT, MUSCLES, searchExercises } from './exercisePicker';
 
@@ -122,19 +122,29 @@ export function TrendChart({ points, unit, label = 'Best estimated 1RM per sessi
   );
 }
 
-export function ExerciseDetail({ id, onClose }: { id: string; onClose: () => void }) {
+/**
+ * With `liveTemplateId` (opened from a running workout) the sheet leads with history:
+ * best sets with their dates, then past sessions, starting with this program day so the
+ * numbers match what you are doing now. Photos and steps follow below.
+ */
+export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: { id: string; onClose: () => void; liveTemplateId?: string | null; liveWorkoutId?: string }) {
   const { byId } = useExercises();
   const { unit } = useSettings();
   const ex = byId.get(id);
   const [editing, setEditing] = useState(false);
   const workouts = useLiveQuery(() => db.workouts.orderBy('startedAt').reverse().toArray(), []) ?? [];
-  const finished = workouts.filter((w) => w.endedAt);
-  const sessions = finished
+  const finished = workouts.filter((w) => w.endedAt && w.id !== liveWorkoutId);
+  const live = liveTemplateId !== undefined;
+  const sameDayCount = liveTemplateId ? finished.filter((w) => w.templateId === liveTemplateId && w.entries.some((e) => e.exerciseId === id && e.sets.some(isWorkingSet))).length : 0;
+  const [pick, setScope] = useState<'day' | 'all' | null>(null);
+  const scope = pick ?? (sameDayCount ? 'day' : 'all');
+  const allSessions = finished
     .map((w) => ({ w, entries: w.entries.filter((e) => e.exerciseId === id) }))
     .filter((x) => x.entries.some((e) => e.sets.some(isWorkingSet)));
+  const sessions = live && scope === 'day' ? allSessions.filter(({ w }) => w.templateId === liveTemplateId) : allSessions;
   const rec = recordsFor(id, finished);
   const conv = (kg: number) => Number(formatWeight(kg, unit));
-  const trend = sessions
+  const trend = allSessions
     .map(({ w, entries }) => {
       let best = 0;
       for (const e of entries) for (const s of e.sets) if (isWorkingSet(s)) best = Math.max(best, epley1RM(s.weightKg, s.reps) ?? 0);
@@ -157,6 +167,57 @@ export function ExerciseDetail({ id, onClose }: { id: string; onClose: () => voi
       onClose={onClose}
       actions={ex.source === 'custom' && <button className="btn small" onClick={() => setEditing(true)}>Edit</button>}
     >
+      {live ? (
+        <>
+      {live && <LiveBests id={id} workouts={finished} />}
+      {sessions.length > 0 && <h3>History</h3>}
+      {live && sameDayCount > 0 && (
+        <div className="seg">
+          <button className={scope === 'day' ? 'on' : ''} onClick={() => setScope('day')}>This workout ({sameDayCount})</button>
+          <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>Everywhere ({allSessions.length})</button>
+        </div>
+      )}
+      {sessions.slice(0, 30).map(({ w, entries }) => (
+        <div key={w.id} className="card">
+          <div className="muted small">{fmtDate(w.startedAt, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })} · {w.name}</div>
+          {entries.map((e, ei) => {
+            let n = 0;
+            return (
+              <div key={e.id}>
+                {entries.length > 1 && <div className="muted small hist-part">{ei === 0 ? 'First time in the workout' : `Time ${ei + 1} in the workout`}</div>}
+                {e.sets.filter((s) => s.done).map((s) => (
+                  <div key={s.id} className="set-line">
+                    <span className="muted">{s.type === 'warmup' ? 'W' : ++n}</span>
+                    <span>{s.weightKg != null ? `${formatWeight(s.weightKg, unit)} ${unit}` : 'Body weight'} x {s.reps ?? 0}</span>
+                    {s.rpe != null && <span className="muted">RIR {rirLabel(s.rpe)}</span>}
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      <Pictures images={ex.images} name={ex.name} />
+      <p className="muted">
+        {titleCase(ex.primaryMuscles.join(', '))}
+        {ex.secondaryMuscles.length ? `, also ${ex.secondaryMuscles.join(', ')}` : ''} · {titleCase(ex.equipment)}
+      </p>
+      {ex.notes && <p>{ex.notes}</p>}
+      <h3>Records</h3>
+      {rec.heaviestKg == null ? (
+        <p className="muted">No working sets logged yet.</p>
+      ) : (
+        <div className="stats">
+          <div><span className="muted small">Heaviest</span><strong>{formatWeight(rec.heaviestKg, unit)} {unit}</strong></div>
+          <div><span className="muted small">Est. 1RM</span><strong>{formatWeight(rec.best1RMKg, unit)} {unit}</strong></div>
+          <div><span className="muted small">Best set</span><strong>{formatWeight(rec.bestSetVolumeKg, unit)} {unit}</strong></div>
+        </div>
+      )}
+      <p className="muted small">Estimated 1RM uses the Epley formula: weight x (1 + reps / 30). Warmup sets are not counted.</p>
+      <TrendChart points={trend} unit={unit} />
+        </>
+      ) : (
+        <>
       <Pictures images={ex.images} name={ex.name} />
       <p className="muted">
         {titleCase(ex.primaryMuscles.join(', '))}
@@ -176,20 +237,34 @@ export function ExerciseDetail({ id, onClose }: { id: string; onClose: () => voi
       <p className="muted small">Estimated 1RM uses the Epley formula: weight x (1 + reps / 30). Warmup sets are not counted.</p>
       <TrendChart points={trend} unit={unit} />
       {sessions.length > 0 && <h3>History</h3>}
+      {live && sameDayCount > 0 && (
+        <div className="seg">
+          <button className={scope === 'day' ? 'on' : ''} onClick={() => setScope('day')}>This workout ({sameDayCount})</button>
+          <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>Everywhere ({allSessions.length})</button>
+        </div>
+      )}
       {sessions.slice(0, 30).map(({ w, entries }) => (
         <div key={w.id} className="card">
           <div className="muted small">{fmtDate(w.startedAt, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })} · {w.name}</div>
-          {entries.flatMap((e) =>
-            e.sets.filter((s) => s.done).map((s, i) => (
-              <div key={s.id} className="set-line">
-                <span className="muted">{s.type === 'warmup' ? 'W' : i + 1}</span>
-                <span>{s.weightKg != null ? `${formatWeight(s.weightKg, unit)} ${unit}` : 'Body weight'} x {s.reps ?? 0}</span>
-                {s.rpe != null && <span className="muted">RIR {rirLabel(s.rpe)}</span>}
+          {entries.map((e, ei) => {
+            let n = 0;
+            return (
+              <div key={e.id}>
+                {entries.length > 1 && <div className="muted small hist-part">{ei === 0 ? 'First time in the workout' : `Time ${ei + 1} in the workout`}</div>}
+                {e.sets.filter((s) => s.done).map((s) => (
+                  <div key={s.id} className="set-line">
+                    <span className="muted">{s.type === 'warmup' ? 'W' : ++n}</span>
+                    <span>{s.weightKg != null ? `${formatWeight(s.weightKg, unit)} ${unit}` : 'Body weight'} x {s.reps ?? 0}</span>
+                    {s.rpe != null && <span className="muted">RIR {rirLabel(s.rpe)}</span>}
+                  </div>
+                ))}
               </div>
-            ))
-          )}
+            );
+          })}
         </div>
       ))}
+        </>
+      )}
       {ex.baseId && byId.get(ex.baseId) && (
         <p className="muted small">Photos and steps are from {byId.get(ex.baseId)!.name}, the closest exercise in the library. Your sets here are kept separate.</p>
       )}
@@ -289,4 +364,46 @@ export function Thumb({ e }: { e: Exercise }) {
   const [failed, setFailed] = useState(false);
   if (!e.images[0] || failed) return <span className="thumb blank">{e.name.slice(0, 1)}</span>;
   return <img className="thumb" src={imageUrl(e.images[0])} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
+}
+
+/** Best sets with the date each was done, for the history view during a workout. */
+function LiveBests({ id, workouts }: { id: string; workouts: Workout[] }) {
+  const { unit } = useSettings();
+  let heavy: { kg: number; reps: number; at: string } | null = null;
+  let oneRm: { kg: number; at: string } | null = null;
+  let reps: { reps: number; kg: number | null; at: string } | null = null;
+  let vol: { kg: number; w: number; reps: number; at: string } | null = null;
+  for (const w of workouts)
+    for (const e of w.entries)
+      if (e.exerciseId === id)
+        for (const s of e.sets) {
+          if (!isWorkingSet(s)) continue;
+          const kg = s.weightKg ?? 0;
+          const r = s.reps ?? 0;
+          if (kg > 0 && (!heavy || kg > heavy.kg || (kg === heavy.kg && r > heavy.reps))) heavy = { kg, reps: r, at: w.startedAt };
+          const e1 = epley1RM(s.weightKg, s.reps);
+          if (e1 && (!oneRm || e1 > oneRm.kg)) oneRm = { kg: e1, at: w.startedAt };
+          if (!reps || r > reps.reps) reps = { reps: r, kg: s.weightKg, at: w.startedAt };
+          if (kg * r > 0 && (!vol || kg * r > vol.kg)) vol = { kg: kg * r, w: kg, reps: r, at: w.startedAt };
+        }
+  if (!heavy && !reps) return <p className="muted">No sets logged for this exercise yet.</p>;
+  const d = (at: string) => fmtDate(at, { month: 'short', day: 'numeric', year: 'numeric' });
+  const rows: [string, string, string][] = [];
+  if (heavy) rows.push(['Heaviest', `${formatWeight(heavy.kg, unit)} ${unit} x ${heavy.reps}`, d(heavy.at)]);
+  if (oneRm) rows.push(['Est. 1RM', `${formatWeight(oneRm.kg, unit)} ${unit}`, d(oneRm.at)]);
+  if (reps) rows.push(['Most reps', `${reps.reps}${reps.kg ? ` at ${formatWeight(reps.kg, unit)} ${unit}` : ''}`, d(reps.at)]);
+  if (vol) rows.push(['Most volume', `${formatWeight(vol.w, unit)} ${unit} x ${vol.reps} = ${Math.round(Number(formatWeight(vol.kg, unit))).toLocaleString('en-CA')} ${unit}`, d(vol.at)]);
+  return (
+    <>
+      <h3>Best sets</h3>
+      <div className="card bests">
+        {rows.map(([k, v, at]) => (
+          <div key={k} className="best-row">
+            <span>{k}</span>
+            <span className="best-v">{v}<span className="muted small">{at}</span></span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
 }
