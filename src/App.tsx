@@ -43,7 +43,12 @@ export function App() {
     void requestPersistentStorage();
     void runMigrations();
     cloudDaily();
-    const onVis = () => document.visibilityState === 'visible' && cloudDaily();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') cloudDaily();
+      // Leaving the app mid edit: save and close the field, so iPhone does not reopen
+      // with a stale typing session (and its "Undo Typing" prompt).
+      else if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
+    };
     document.addEventListener('visibilitychange', onVis);
     // Hide the tab bar while typing so it does not sit on top of the iPhone keyboard.
     const isField = (e: Event) => e.target instanceof HTMLElement && e.target.matches('input:not([type=checkbox]):not([type=file]), textarea');
