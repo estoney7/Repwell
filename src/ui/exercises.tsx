@@ -135,13 +135,17 @@ export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: {
   const workouts = useLiveQuery(() => db.workouts.orderBy('startedAt').reverse().toArray(), []) ?? [];
   const finished = workouts.filter((w) => w.endedAt && w.id !== liveWorkoutId);
   const live = liveTemplateId !== undefined;
-  const sameDayCount = liveTemplateId ? finished.filter((w) => w.templateId === liveTemplateId && w.entries.some((e) => e.exerciseId === id && e.sets.some(isWorkingSet))).length : 0;
+  const tName = useLiveQuery(async () => (liveTemplateId ? (await db.templates.get(liveTemplateId))?.name ?? '' : ''), [liveTemplateId]) ?? '';
+  const norm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, ' ');
+  // Same program day: started from this template, or imported under the same name.
+  const isDay = (w: Workout) => !!liveTemplateId && (w.templateId === liveTemplateId || (w.templateId == null && !!tName && norm(w.name) === norm(tName)));
+  const sameDayCount = liveTemplateId ? finished.filter((w) => isDay(w) && w.entries.some((e) => e.exerciseId === id && e.sets.some(isWorkingSet))).length : 0;
   const [pick, setScope] = useState<'day' | 'all' | null>(null);
   const scope = pick ?? (sameDayCount ? 'day' : 'all');
   const allSessions = finished
     .map((w) => ({ w, entries: w.entries.filter((e) => e.exerciseId === id) }))
     .filter((x) => x.entries.some((e) => e.sets.some(isWorkingSet)));
-  const sessions = live && scope === 'day' ? allSessions.filter(({ w }) => w.templateId === liveTemplateId) : allSessions;
+  const sessions = live && scope === 'day' ? allSessions.filter(({ w }) => isDay(w)) : allSessions;
   const rec = recordsFor(id, finished);
   const conv = (kg: number) => Number(formatWeight(kg, unit));
   const trend = allSessions

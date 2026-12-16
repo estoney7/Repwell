@@ -36,25 +36,43 @@ export async function finishedWorkouts(): Promise<Workout[]> {
  * `occurrence` says which one: 0 for the first, 1 for the second, and so on, so each
  * picks up its own numbers. Outside the same template, the first one done is used.
  */
-export async function lastEntryFor(exerciseId: string, excludeWorkoutId?: string, templateId?: string | null, occurrence = 0): Promise<{ workout: Workout; entry: WorkoutEntry } | null> {
+/** Names compared loosely, so an imported "Day 3: Strength" counts as that program day. */
+const sameName = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, ' ') === b.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * The last time this exercise was done. With a template, only that template counts as
+ * "last time": a workout started from it, or an imported workout with the same name.
+ * If the exercise was only ever done in other workouts, the most recent of those is
+ * returned with other set, so the screen can name where the numbers came from and
+ * prefill and progression hints can leave them alone.
+ */
+export async function lastEntryFor(
+  exerciseId: string,
+  excludeWorkoutId?: string,
+  templateId?: string | null,
+  occurrence = 0
+): Promise<{ workout: Workout; entry: WorkoutEntry; other?: boolean } | null> {
   const all = await db.workouts.orderBy('startedAt').reverse().toArray();
-  let any: { workout: Workout; entry: WorkoutEntry } | null = null;
+  const tName = templateId ? (await db.templates.get(templateId))?.name ?? null : null;
+  const isSame = (w: Workout) => !!templateId && (w.templateId === templateId || (w.templateId == null && tName != null && sameName(w.name, tName)));
+  let sameFallback: { workout: Workout; entry: WorkoutEntry } | null = null;
+  let other: { workout: Workout; entry: WorkoutEntry; other: true } | null = null;
   for (const w of all) {
     if (w.id === excludeWorkoutId || w.endedAt == null) continue;
     const done = w.entries.filter((e) => e.exerciseId === exerciseId && e.sets.some((s) => s.done));
     if (!done.length) continue;
-    if (templateId && w.templateId === templateId) {
+    if (!templateId) return { workout: w, entry: done[0] };
+    if (isSame(w)) {
       // Same program day: line up by position among this exercise's entries.
       const pick = done[occurrence];
       if (pick) return { workout: w, entry: pick };
       // Not done at that position that time: look further back for this template.
-      any ??= { workout: w, entry: done[done.length - 1] };
+      sameFallback ??= { workout: w, entry: done[done.length - 1] };
       continue;
     }
-    if (!templateId) return { workout: w, entry: done[0] };
-    any ??= { workout: w, entry: done[0] };
+    other ??= { workout: w, entry: done[0], other: true };
   }
-  return any;
+  return sameFallback ?? other;
 }
 
 /**
@@ -65,7 +83,8 @@ export async function lastEntryFor(exerciseId: string, excludeWorkoutId?: string
  */
 async function autofillSets(exerciseId: string, item?: TemplateItem, templateId?: string | null, occurrence = 0): Promise<LoggedSet[]> {
   const last = await lastEntryFor(exerciseId, undefined, templateId, occurrence);
-  const lastDone = last?.entry.sets.filter((s) => s.done) ?? [];
+  // Numbers from a different program day are not carried into this one.
+  const lastDone = last && !last.other ? last.entry.sets.filter((s) => s.done) : [];
   if (item && item.sets.length) {
     return item.sets.map((t, i) => {
       // Match by position among sets of the same type, so warm ups line up with warm ups.
@@ -82,7 +101,9 @@ async function autofillSets(exerciseId: string, item?: TemplateItem, templateId?
       };
     });
   }
-  if (lastDone.length) return lastDone.map((s) => ({ ...blankSet(), type: s.type, reps: s.reps, weightKg: s.weightKg, carried: true }));
+  // An exercise added on the spot is not part of the day, so any last time will do.
+  const anyDone = last?.entry.sets.filter((s) => s.done) ?? [];
+  if (anyDone.length) return anyDone.map((s) => ({ ...blankSet(), type: s.type, reps: s.reps, weightKg: s.weightKg, carried: true }));
   return [blankSet(), blankSet(), blankSet()];
 }
 

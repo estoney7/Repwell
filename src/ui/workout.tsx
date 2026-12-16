@@ -417,7 +417,7 @@ function EntryCard({
   const lastSets = last?.entry.sets.filter((s) => s.done) ?? [];
   // Progression hint: every working set hit the top of the range last time.
   const [hintGone, setHintGone] = useState(false);
-  const hint = progressionHint(entry.target, lastSets, fromDisplay(weightStep, unit) ?? 0);
+  const hint = last?.other ? null : progressionHint(entry.target, lastSets, fromDisplay(weightStep, unit) ?? 0);
   const hintSets = hint ? entry.sets.filter((x) => !x.done && x.type !== 'warmup' && x.type !== 'drop' && x.weightKg != null && Math.abs(x.weightKg - hint.fromKg) < 0.01) : [];
   const showHint = !!hint && !hintGone && hintSets.length > 0;
   // Warm up ramp for barbell lifts, offered until the first set is ticked.
@@ -486,6 +486,11 @@ function EntryCard({
           <Icon name="plus" size={14} /> Warm ups: {warmups.map((x) => `${x.weight} x ${x.reps}`).join(' · ')}
         </button>
       )}
+      {last?.other && (
+        <p className="other-src small">
+          New to this workout. Last shows {last.workout.name || 'another workout'}, {fmtDate(last.workout.startedAt, { month: 'short', day: 'numeric' })}.
+        </p>
+      )}
       <div className="set-grid head">
         <span>Set</span>
         <span>Last</span>
@@ -510,7 +515,7 @@ function EntryCard({
                 {label}
               </button>
               <button
-                className="prev"
+                className={last?.other ? 'prev other' : 'prev'}
                 disabled={!prev}
                 onClick={() =>
                   prev &&

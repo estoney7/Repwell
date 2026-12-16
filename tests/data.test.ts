@@ -195,3 +195,44 @@ describe('same exercise twice in a workout', () => {
     expect((await lastEntryFor('lib:a', w2.id, t.id, 1))?.entry.sets[0].weightKg).toBe(60);
   });
 });
+
+describe('same exercise in two program days', () => {
+  it('a day only carries its own numbers, and names where others came from', async () => {
+    const { lastEntryFor } = await import('../src/lib/workouts');
+    const item = (reps: number) => ({ id: 'i1', exerciseId: 'lib:a', restSec: 60, supersetId: null, notes: '', sets: [{ reps, weightKg: null, rpe: null, type: 'normal' as const }] });
+    const strength = tpl({ id: 'ts', name: 'Day 1: Strength', items: [item(5)] });
+    const hyper = tpl({ id: 'th', name: 'Day 5: Hypertrophy', items: [item(12)] });
+    await db.templates.bulkPut([strength, hyper]);
+    const s1 = await startWorkout(strength);
+    s1.entries[0].sets[0] = { ...s1.entries[0].sets[0], weightKg: 140, reps: 5, done: true };
+    await finishWorkout(s1, true);
+    // Hypertrophy never done: template numbers, not the strength weight.
+    const h1 = await startWorkout(hyper);
+    expect(h1.entries[0].sets[0].weightKg).toBeNull();
+    expect(h1.entries[0].sets[0].reps).toBe(12);
+    expect((await lastEntryFor('lib:a', h1.id, hyper.id))?.other).toBe(true);
+    h1.entries[0].sets[0] = { ...h1.entries[0].sets[0], weightKg: 90, reps: 12, done: true };
+    await finishWorkout(h1, true);
+    // Strength done again later: hypertrophy still carries its own 90.
+    const s2 = await startWorkout(strength);
+    expect(s2.entries[0].sets[0].weightKg).toBe(140);
+    s2.entries[0].sets[0] = { ...s2.entries[0].sets[0], weightKg: 145, reps: 5, done: true };
+    await finishWorkout(s2, true);
+    const h2 = await startWorkout(hyper);
+    expect(h2.entries[0].sets[0].weightKg).toBe(90);
+    expect((await lastEntryFor('lib:a', h2.id, hyper.id))?.other).toBeUndefined();
+  });
+
+  it('an imported workout with the same name counts as that day', async () => {
+    const { lastEntryFor } = await import('../src/lib/workouts');
+    const hyper = tpl({ id: 'th2', name: 'Day 5: Hypertrophy' });
+    await db.templates.put(hyper);
+    const w = await startWorkout(hyper);
+    w.entries[0].sets[0] = { ...w.entries[0].sets[0], weightKg: 77, reps: 10, done: true };
+    await finishWorkout(w, true);
+    await db.workouts.update(w.id, { templateId: null, name: 'day 5:  hypertrophy' });
+    const r = await lastEntryFor('lib:a', undefined, hyper.id);
+    expect(r?.other).toBeUndefined();
+    expect(r?.entry.sets[0].weightKg).toBe(77);
+  });
+});

@@ -667,3 +667,5 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; d
 .best-row:first-child { border-top: 0; }
 .best-v { display: flex; flex-direction: column; align-items: flex-end; font-weight: 600; }
 .hist-part { margin: 6px 0 2px; }
+.other-src { color: var(--warn); margin: 2px 0 6px; }
+.prev.other { font-style: italic; border-color: rgba(242, 180, 90, 0.45); }
