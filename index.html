@@ -61,6 +61,17 @@
       (function () {
         var el = document.getElementById('splash');
         var gone = false;
+        // iPhone often closes a home screen app in the background. Coming back from
+        // another app should feel instant, so the animation only plays when the app has
+        // not been open for 30 minutes.
+        var KEY = 'rw-last-seen';
+        function seen() { try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} }
+        document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') seen(); });
+        addEventListener('pagehide', seen);
+        setInterval(seen, 60000);
+        var last = 0;
+        try { last = Number(localStorage.getItem(KEY)) || 0; } catch (e) {}
+        if (Date.now() - last < 30 * 60 * 1000) { el.remove(); return; }
         function hide() {
           if (gone) return;
           gone = true;

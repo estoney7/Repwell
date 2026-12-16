@@ -23,19 +23,44 @@ export async function activeWorkout(): Promise<Workout | undefined> {
   return open[0];
 }
 
-export async function finishedWorkouts(): Promise<Workout[]> {
-  const all = await db.workouts.orderBy('startedAt').reverse().toArray();
-  return all.filter((w) => w.endedAt != null);
-}
-
-/**
- * The most recent finished entry for an exercise, used to autofill new sets. With a
- * template id, the last time that same template was done wins, so a program day
- * picks up where that day left off; otherwise the last time the exercise was done.
- * When an exercise is in a workout more than once (e.g. chest press first and last),
- * `occurrence` says which one: 0 for the first, 1 for the second, and so on, so each
- * picks up its own numbers. Outside the same template, the first one done is used.
+/*
+ * Finished workouts, newest first, kept in memory. Every exercise card asks for "last
+ * time", and each set ticked saves the active workout, so reading the whole table each
+ * time made the workout screen slow with a long history. The copy is dropped whenever a
+ * finished workout is added, changed or removed; ticks on the active one leave it alone.
  */
+let finishedCache: { rev: number; count: number; list: Workout[] } | null = null;
+let rev = 0;
+db.workouts.hook('creating', () => void rev++);
+db.workouts.hook('deleting', () => void rev++);
+db.workouts.hook('updating', (mods: object, _key, obj: Workout) => {
+  if (obj.endedAt != null || 'endedAt' in mods) rev++;
+});
+
+export async function finishedWorkouts(): Promise<Workout[]> {
+  const count = await db.workouts.count();
+  if (finishedCache && finishedCache.rev === rev && finishedCache.count === count) return finishedCache.list;
+  // Cards ask at the same moment on open: share one read between them.
+  const key = `${rev}:${count}`;
+  if (pending && pending.key === key) return pending.p;
+  const r = rev;
+  const p = db.workouts
+    .orderBy('startedAt')
+    .reverse()
+    .toArray()
+    .then((all) => {
+      const list = all.filter((w) => w.endedAt != null);
+      finishedCache = { rev: r, count, list };
+      return list;
+    })
+    .finally(() => {
+      if (pending?.p === p) pending = null;
+    });
+  pending = { key, p };
+  return p;
+}
+let pending: { key: string; p: Promise<Workout[]> } | null = null;
+
 /** Names compared loosely, so an imported "Day 3: Strength" counts as that program day. */
 const sameName = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, ' ') === b.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -44,7 +69,8 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g
  * "last time": a workout started from it, or an imported workout with the same name.
  * If the exercise was only ever done in other workouts, the most recent of those is
  * returned with other set, so the screen can name where the numbers came from and
- * prefill and progression hints can leave them alone.
+ * prefill and progression hints can leave them alone. When an exercise is in a day more
+ * than once, `occurrence` says which copy (0 first, 1 second), so each lines up with itself.
  */
 export async function lastEntryFor(
   exerciseId: string,
@@ -52,7 +78,7 @@ export async function lastEntryFor(
   templateId?: string | null,
   occurrence = 0
 ): Promise<{ workout: Workout; entry: WorkoutEntry; other?: boolean } | null> {
-  const all = await db.workouts.orderBy('startedAt').reverse().toArray();
+  const all = await finishedWorkouts();
   const tName = templateId ? (await db.templates.get(templateId))?.name ?? null : null;
   const isSame = (w: Workout) => !!templateId && (w.templateId === templateId || (w.templateId == null && tName != null && sameName(w.name, tName)));
   let sameFallback: { workout: Workout; entry: WorkoutEntry } | null = null;
