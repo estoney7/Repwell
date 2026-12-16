@@ -5,7 +5,7 @@ import { Icon, NumberBox } from './common';
 /** Rounds away float noise such as 102.49999. */
 const clean = (n: number) => Math.round(n * 100) / 100;
 
-function Stepper({ label, value, step, big, min = 0, onChange, integer = false }: { label: string; value: number | null; step: number; big: number; min?: number; onChange: (v: number | null) => void; integer?: boolean }) {
+function Stepper({ label, value, step, big, fine, min = 0, onChange, integer = false }: { label: string; value: number | null; step: number; big: number; fine?: number; min?: number; onChange: (v: number | null) => void; integer?: boolean }) {
   const [typing, setTyping] = useState(false);
   const bump = (d: number) => onChange(Math.max(min, clean((value ?? 0) + d)));
   return (
@@ -22,8 +22,11 @@ function Stepper({ label, value, step, big, min = 0, onChange, integer = false }
         )}
         <button className="stp-btn" aria-label={`${label} plus ${step}`} onClick={() => bump(step)}>+</button>
       </div>
-      <div className="stp-chips">
+      {/* Weight also gets a half step (2.5 lb or 1.25 kg) for small jumps, beside the big jumps. */}
+      <div className={`stp-chips ${fine ? 'four' : ''}`}>
         <button onClick={() => bump(-big)}>−{big}</button>
+        {fine && <button className="fine" aria-label={`${label} minus ${fine}`} onClick={() => bump(-fine)}>−{fine}</button>}
+        {fine && <button className="fine" aria-label={`${label} plus ${fine}`} onClick={() => bump(fine)}>+{fine}</button>}
         <button onClick={() => bump(big)}>+{big}</button>
       </div>
     </div>
@@ -69,7 +72,7 @@ export function SetStepper({
           <button className="link" onClick={onClose}>Done</button>
         </div>
         <div className="stp-grid">
-          <Stepper label={`Weight (${unit})`} value={weight} step={weightStep} big={weightStep * 4} onChange={onWeight} />
+          <Stepper label={`Weight (${unit})`} value={weight} step={weightStep} big={weightStep * 4} fine={weightStep / 2} onChange={onWeight} />
           <Stepper label="Reps" value={reps} step={1} big={5} onChange={onReps} integer />
         </div>
         {(info || onTools) && (
