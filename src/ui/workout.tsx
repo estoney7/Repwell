@@ -32,7 +32,7 @@ import {
   setTemplateRepRange
 } from '../lib/workouts';
 import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useNow, useSettings } from './common';
-import { SetStepper, SwipeRow } from './stepper';
+import { keepRowAbovePanel, SetStepper, SwipeRow } from './stepper';
 import { haptic } from '../lib/haptic';
 import { ReorderSheet } from './reorder';
 import { plateLine, ToolsSheet, useBarAndPlates } from './tools';
@@ -615,7 +615,7 @@ function EntryCard({
         const pr = prs.get(s.id);
         return (
           <SwipeRow key={s.id} rightLabel={s.done ? 'Not done' : 'Done'} leftLabel="Delete" onRight={() => tick(s)} onLeft={() => removeSet(i)}>
-            <div className={`set-grid ${s.done ? 'done' : ''}`}>
+            <div className={`set-grid ${s.done ? 'done' : ''} ${editId === s.id ? 'editing' : ''}`}>
               <button
                 className={`set-type t-${s.type}`}
                 aria-label={`Set ${i + 1} type ${s.type}, tap to change`}
@@ -637,11 +637,11 @@ function EntryCard({
               >
                 {prev ? `${prev.weightKg != null ? formatWeight(prev.weightKg, unit) : 'BW'} x ${prev.reps ?? 0}` : '-'}
               </button>
-              <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} weight`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
+              <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} weight`} onClick={(ev) => { keepRowAbovePanel(ev.currentTarget); setEditId(s.id); }}>
                 {shown(s.weightKg) ?? ''}
                 {usesBar && perSide(shown(s.weightKg)) && <span className="per-side">{perSide(shown(s.weightKg))}</span>}
               </button>
-              <button className={`num ${s.carried && !s.done ? 'carried' : ''} ${range && s.done && s.type !== 'warmup' && s.reps != null ? (s.reps >= range.high ? 'r-top' : s.reps < range.low ? 'r-low' : '') : ''}`} aria-label={`Set ${i + 1} reps`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
+              <button className={`num ${s.carried && !s.done ? 'carried' : ''} ${range && s.done && s.type !== 'warmup' && s.reps != null ? (s.reps >= range.high ? 'r-top' : s.reps < range.low ? 'r-low' : '') : ''}`} aria-label={`Set ${i + 1} reps`} onClick={(ev) => { keepRowAbovePanel(ev.currentTarget); setEditId(s.id); }}>
                 {s.reps ?? ''}
               </button>
               <select

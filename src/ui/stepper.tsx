@@ -20,6 +20,18 @@ const saveTyped = () => {
  * the stepper's field does not exist yet at that moment. So the tap focuses this hidden
  * field first, and the stepper then moves focus to its own field, keeping the keyboard up.
  */
+/**
+ * Before opening the panel for a set: if that row would end up under the panel, move
+ * the page just enough to show it above, at once (no smooth scroll still running when
+ * the page is held still). Rows already in view are left where they are.
+ */
+export function keepRowAbovePanel(row: Element) {
+  const r = row.getBoundingClientRect();
+  const panelTop = window.innerHeight - 380;
+  if (r.bottom > panelTop) window.scrollBy(0, r.bottom - panelTop + 12);
+  else if (r.top < 70) window.scrollBy(0, r.top - 70);
+}
+
 export function primeKeyboard() {
   let el = document.getElementById('kb-prime') as HTMLInputElement | null;
   if (!el) {
@@ -113,6 +125,23 @@ export function SetStepper({
   /** Open with this number ready to type, keyboard up. */
   focus?: 'weight' | 'reps';
 }) {
+  // Hold the page still while the panel is open. Otherwise iPhone scrolls the page when
+  // the keyboard opens for a typed number, and you lose your place in the list.
+  // The scroll position is put back exactly on close.
+  useEffect(() => {
+    const y = window.scrollY;
+    const b = document.body.style;
+    const prev = { position: b.position, top: b.top, left: b.left, right: b.right, width: b.width };
+    b.position = 'fixed';
+    b.top = `-${y}px`;
+    b.left = '0';
+    b.right = '0';
+    b.width = '100%';
+    return () => {
+      Object.assign(b, prev);
+      window.scrollTo(0, y);
+    };
+  }, []);
   // Keep the panel just above the iPhone keyboard while typing.
   const [lift, setLift] = useState(0);
   useEffect(() => {

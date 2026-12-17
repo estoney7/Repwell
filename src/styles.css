@@ -970,3 +970,4 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .streak-flame .streak-u { font-size: 0.7rem; font-weight: 700; color: var(--muted); }
 @keyframes fl-flick { 0%, 100% { transform: scale(1, 1) skewX(0); } 30% { transform: scale(0.96, 1.05) skewX(-2deg); } 60% { transform: scale(1.03, 0.97) skewX(2deg); } }
 @media (prefers-reduced-motion: reduce) { .streak-flame .fl-outer, .streak-flame .fl-inner { animation: none; } }
+.set-grid.editing { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 10px; }
