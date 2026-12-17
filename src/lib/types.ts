@@ -3,6 +3,11 @@ import type { Accent } from './theme';
 // library exercises) so backups, imports and any future sync never duplicate data.
 // Weights are always stored in kilograms; the unit setting only changes display.
 
+export interface RepRangeValue {
+  low: number;
+  high: number;
+}
+
 export type Unit = 'kg' | 'lb';
 export type SetType = 'normal' | 'warmup' | 'drop' | 'failure';
 
@@ -42,6 +47,8 @@ export interface TemplateItem {
   notes: string;
   /** Free text target shown while lifting, e.g. "3 x 1-6, rest 2-5 min". */
   target?: string;
+  /** Rep range set by hand, e.g. 6 to 8. When missing, the range in target is used. */
+  repRange?: RepRangeValue | null;
   sets: TemplateSet[];
 }
 
@@ -77,6 +84,7 @@ export interface WorkoutEntry {
   supersetId: string | null;
   notes: string;
   target?: string;
+  repRange?: RepRangeValue | null;
   sets: LoggedSet[];
 }
 

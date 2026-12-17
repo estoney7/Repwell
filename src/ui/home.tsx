@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { formatDuration, formatTotal, formatWeight, prsInWorkout, weekStart, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
 import { parseBackup, restoreBackup } from '../lib/backup';
-import { nextInProgram, startWorkout, type Ease } from '../lib/workouts';
+import { nextInProgram, programRound, startWorkout, type Ease, type ProgramRound } from '../lib/workouts';
 import { COMEBACK_DAYS } from '../lib/progression';
 import { saveSettings } from '../lib/db';
 import type { Template, Workout } from '../lib/types';
@@ -108,6 +108,8 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
 
   const lastDone = (t: Template) => finished.find((w) => w.templateId === t.id);
   const preview = (t: Template) => t.items.map((i) => exerciseName(byId, i.exerciseId)).join(' · ');
+  const round = program ? programRound(templates, finished, program) : null;
+  const doneIds = new Set(round?.days.filter((d) => d.done).map((d) => d.template.id) ?? []);
   const position = (t: Template) => (t.program && t.programOrder ? ` · Day ${inProgram.findIndex((x) => x.id === t.id) + 1} of ${inProgram.length}` : '');
 
   if (todayPlan?.kind === 'done') {
@@ -124,6 +126,7 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
         {nextTrain?.template && (
           <div className="hero-meta">Next: {nextTrain.template.name}, {nextTrain.date.toLocaleDateString('en-CA', { weekday: 'long' })}</div>
         )}
+        {round && <RoundLine round={round} />}
       </div>
     );
   }
@@ -138,6 +141,7 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
             <div className="hero-title">Next: {t.name}</div>
             <div className="hero-meta">{nextTrain!.date.toLocaleDateString('en-CA', { weekday: 'long' })} · {templateMeta(t)}</div>
             {easeNote}
+            {round && <RoundLine round={round} />}
             <button className="btn block" onClick={() => onStart(t, ease)}>Train anyway</button>
           </>
         ) : (
@@ -188,8 +192,8 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
                 key={t.id}
                 role="radio"
                 aria-checked={t.id === picked.id}
-                aria-label={`Day ${i + 1}: ${shortName(t)}${t.id === suggestion.id ? ', suggested' : ''}`}
-                className={`day-chip ${t.id === picked.id ? 'on' : ''} ${t.id === suggestion.id ? 'sug' : ''}`}
+                aria-label={`Day ${i + 1}: ${shortName(t)}${doneIds.has(t.id) ? ', done this round' : ''}${t.id === suggestion.id ? ', suggested' : ''}`}
+                className={`day-chip ${t.id === picked.id ? 'on' : ''} ${t.id === suggestion.id ? 'sug' : ''} ${doneIds.has(t.id) ? 'done' : ''}`}
                 onClick={() => setPickedId(t.id)}
               >
                 {i + 1}
@@ -197,6 +201,7 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
             ))}
           </div>
         )}
+        {round && <RoundLine round={round} />}
         {canPick && (
           <div className="day-pick-note">
             {isSuggested ? 'Tap a day or swipe to pick another' : (
@@ -216,6 +221,47 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
       <div className="hero-title">Pick a template below</div>
       <div className="hero-meta">Or put your templates in a program and set a schedule on the Templates tab, and the next workout will show here.</div>
     </div>
+  );
+}
+
+/** "Round 4 · 3 of 8 done", a thin progress bar, and a tap for the list of days. */
+function RoundLine({ round }: { round: ProgramRound }) {
+  const [open, setOpen] = useState(false);
+  const done = round.days.filter((d) => d.done).length;
+  const total = round.days.length;
+  return (
+    <>
+      <button className="round-line" onClick={() => setOpen(true)} aria-label={`Round ${round.number}, ${done} of ${total} days done. Show the round.`}>
+        <span className="round-segs" aria-hidden="true">
+          {round.days.map((d) => (
+            <span key={d.template.id} className={`round-seg ${d.done ? 'on' : ''} ${d.template.id === round.next.id ? 'next' : ''}`} />
+          ))}
+        </span>
+        <span className="round-text">Round {round.number} · {done} of {total} done</span>
+      </button>
+      {open && (
+        <Sheet title={`Round ${round.number}`} onClose={() => setOpen(false)}>
+          <p className="muted small">Each day counts once a round. A new round starts when all {total} are done, or when you repeat a day.</p>
+          <ul className="list round-list">
+            {round.days.map((d, i) => (
+              <li key={d.template.id} className={`round-day ${d.done ? 'done' : ''} ${d.template.id === round.next.id ? 'next' : ''}`}>
+                <span className="round-num">{d.done ? <Icon name="check" size={16} /> : i + 1}</span>
+                <span className="grow">
+                  <span className="round-name">{shortName(d.template)}</span>
+                  <span className="muted small">
+                    {d.done
+                      ? `Done ${fmtDate(d.done.startedAt, { weekday: 'short', month: 'short', day: 'numeric' })}`
+                      : d.template.id === round.next.id
+                        ? 'Up next'
+                        : 'To do'}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
+      )}
+    </>
   );
 }
 

@@ -1,6 +1,6 @@
 import { db, getSettings } from './db';
 import { newId, nowIso } from './ids';
-import type { LoggedSet, Template, TemplateItem, Workout, WorkoutEntry } from './types';
+import type { LoggedSet, RepRangeValue, Template, TemplateItem, Workout, WorkoutEntry } from './types';
 import { takeSnapshot } from './backup';
 import { fromDisplay } from './calc';
 import { easeSets } from './progression';
@@ -159,6 +159,7 @@ export async function startWorkout(template?: Template, ease?: Ease): Promise<Wo
       supersetId,
       notes: item.notes,
       target: item.target,
+      ...(item.repRange ? { repRange: item.repRange } : {}),
       sets: ease ? easeSets(await autofillSets(item.exerciseId, item, template?.id, occ), stepKg, ease === 'deload') : await autofillSets(item.exerciseId, item, template?.id, occ)
     });
   }
@@ -182,6 +183,53 @@ export function defaultWorkoutName(d = new Date()): string {
   const h = d.getHours();
   const part = h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening';
   return `${part} workout`;
+}
+
+/**
+ * Swap an exercise for another mid workout (machine busy). Sets already ticked off stay
+ * with the old exercise, so nothing logged is lost; the sets still to do move to the new
+ * one, same count and types, with weight and reps from the last time it was done
+ * (blank weight and the planned reps if never). Rest, superset, target and rep range carry over.
+ * Returns the entries that take the old entry's place.
+ */
+export async function swapEntry(old: WorkoutEntry, exerciseId: string): Promise<WorkoutEntry[]> {
+  const done = old.sets.filter((s) => s.done);
+  const todo = old.sets.filter((s) => !s.done);
+  const last = await lastEntryFor(exerciseId);
+  const lastDone = last?.entry.sets.filter((s) => s.done) ?? [];
+  const plan = todo.length ? todo : [blankSet(old.sets[old.sets.length - 1])];
+  const sets: LoggedSet[] = plan.map((t, i) => {
+    const sameType = lastDone.filter((s) => s.type === t.type);
+    const pos = plan.slice(0, i).filter((x) => x.type === t.type).length;
+    const prev = sameType[pos] ?? sameType[sameType.length - 1];
+    return { ...blankSet(), type: t.type, weightKg: prev?.weightKg ?? null, reps: prev?.reps ?? t.reps ?? null, carried: !!prev };
+  });
+  const fresh: WorkoutEntry = {
+    id: newId(),
+    exerciseId,
+    restSec: old.restSec,
+    supersetId: old.supersetId,
+    notes: '',
+    // A superset label at the start of the target ("A1: ...") belongs to the old position.
+    target: done.length && old.target ? old.target.replace(/^[A-Z]\d+:\s*/, '') || undefined : old.target,
+    ...(old.repRange ? { repRange: old.repRange } : {}),
+    sets
+  };
+  return done.length ? [{ ...old, sets: done }, fresh] : [fresh];
+}
+
+/**
+ * Saves a rep range on the template a workout came from, for the same exercise at the
+ * same position (its first, second... appearance), so next time starts with it.
+ */
+export async function setTemplateRepRange(templateId: string, exerciseId: string, occurrence: number, range: RepRangeValue | null): Promise<boolean> {
+  const t = await db.templates.get(templateId);
+  if (!t) return false;
+  const item = t.items.filter((i) => i.exerciseId === exerciseId)[occurrence];
+  if (!item) return false;
+  item.repRange = range;
+  await db.templates.put({ ...t, updatedAt: nowIso() });
+  return true;
 }
 
 export async function makeEntry(exerciseId: string, restSec?: number): Promise<WorkoutEntry> {
@@ -237,6 +285,7 @@ export async function templateFromWorkout(w: Workout, name: string): Promise<Tem
         supersetId,
         notes: e.notes,
         target: e.target,
+        ...(e.repRange ? { repRange: e.repRange } : {}),
         sets: e.sets.map((s) => ({ reps: s.reps, weightKg: null, rpe: null, type: s.type }))
       };
     })
@@ -301,6 +350,7 @@ export async function updateTemplateFromWorkout(t: Template, w: Workout): Promis
       supersetId,
       notes: e.notes,
       target: e.target,
+      ...(e.repRange ? { repRange: e.repRange } : {}),
       sets: e.sets.map((s) => ({ reps: s.reps, weightKg: null, rpe: null, type: s.type }))
     };
   });
@@ -358,21 +408,48 @@ function tidyGroups(list: { supersetId: string | null }[]) {
  * Returns this round's remaining days followed by one full round.
  */
 export function programQueue(templates: Template[], workouts: Workout[], program: string): Template[] {
+  const r = programRound(templates, workouts, program);
+  if (!r) return [];
+  return [...r.days.filter((d) => !d.done).map((d) => d.template), ...r.days.map((d) => d.template)];
+}
+
+export interface ProgramRound {
+  /** 1 for the first round ever done, counting up. */
+  number: number;
+  days: { template: Template; done: Workout | null }[];
+  /** The day suggested next: the first not done this round. */
+  next: Template;
+}
+
+/**
+ * Where a program stands this round: each day in order, with the workout that ticked
+ * it off this round if there is one. The rule matches programQueue: a round ends once
+ * every day is done, or when a day already done this round is done again.
+ */
+export function programRound(templates: Template[], workouts: Workout[], program: string): ProgramRound | null {
   const list = templates.filter((t) => t.program === program && !t.archived).sort((a, b) => (a.programOrder ?? 0) - (b.programOrder ?? 0));
-  if (!list.length) return [];
+  if (!list.length) return null;
   const ids = new Set(list.map((t) => t.id));
   const done = [...workouts]
     .filter((w) => w.endedAt && w.templateId && ids.has(w.templateId))
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-  let round = new Set<string>();
+  let round = new Map<string, Workout>();
+  let number = 1;
   for (const w of done) {
     // Doing a day already done this round starts a new round with it, so days
     // skipped on purpose (or missing from imported history) are not held over.
-    if (round.has(w.templateId!)) round = new Set();
-    round.add(w.templateId!);
-    if (round.size === list.length) round = new Set();
+    if (round.has(w.templateId!)) {
+      round = new Map();
+      number++;
+    }
+    round.set(w.templateId!, w);
+    if (round.size === list.length) {
+      round = new Map();
+      number++;
+    }
   }
-  return [...list.filter((t) => !round.has(t.id)), ...list];
+  const days = list.map((t) => ({ template: t, done: round.get(t.id) ?? null }));
+  return { number, days, next: days.find((d) => !d.done)!.template };
 }
 
 /** Next template in a program: the first day not yet done this round (see programQueue). */

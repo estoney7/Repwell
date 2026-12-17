@@ -1,12 +1,9 @@
 // Training helpers added in v2.18: progression hints, warm up sets, comeback and deload.
 // These only suggest numbers. They never change how records, 1RM or volume are worked out.
 
-import type { LoggedSet } from './types';
+import type { LoggedSet, RepRangeValue } from './types';
 
-export interface RepRange {
-  low: number;
-  high: number;
-}
+export type RepRange = RepRangeValue;
 
 /**
  * Reads a rep range from a target such as "A1: 3 x 12-15" or "3 × 6-8, rest 2 min".
@@ -24,6 +21,30 @@ export function parseRepRange(target: string | undefined | null): RepRange | nul
   return high > low && low > 0 ? { low, high } : null;
 }
 
+/** The range in use for an exercise: one set by hand wins over one read from the target text. */
+export function rangeFor(x: { repRange?: RepRange | null; target?: string }): RepRange | null {
+  const r = x.repRange;
+  if (r && r.high >= r.low && r.low > 0) return r;
+  return parseRepRange(x.target);
+}
+
+/** Working sets: done sets that are not warm ups or drop sets. */
+const working = (sets: LoggedSet[]) => sets.filter((s) => s.done && s.type !== 'warmup' && s.type !== 'drop');
+
+/**
+ * True once every working set planned for this exercise is ticked off at the same
+ * weight with reps at or above the top of the range, so next time can go up.
+ */
+export function topOfRange(range: RepRange | null, sets: LoggedSet[]): boolean {
+  if (!range) return false;
+  const planned = sets.filter((s) => s.type !== 'warmup' && s.type !== 'drop');
+  const work = working(sets);
+  if (!work.length || work.length < planned.length) return false;
+  if (work.some((s) => !s.weightKg || s.weightKg <= 0 || s.reps == null || s.reps < range.high)) return false;
+  const top = Math.max(...work.map((s) => s.weightKg!));
+  return !work.some((s) => Math.abs(s.weightKg! - top) > 0.01);
+}
+
 export interface ProgressionHint {
   fromKg: number;
   toKg: number;
@@ -35,10 +56,10 @@ export interface ProgressionHint {
  * range at the same weight, suggest one weight step more and reps back at the bottom.
  * Working sets here are done sets that are not warm ups or drop sets.
  */
-export function progressionHint(target: string | undefined, lastSets: LoggedSet[], stepKg: number): ProgressionHint | null {
-  const range = parseRepRange(target);
+export function progressionHint(target: string | RepRange | null | undefined, lastSets: LoggedSet[], stepKg: number): ProgressionHint | null {
+  const range = typeof target === 'string' || target == null ? parseRepRange(target) : target;
   if (!range || stepKg <= 0) return null;
-  const work = lastSets.filter((s) => s.done && s.type !== 'warmup' && s.type !== 'drop');
+  const work = working(lastSets);
   if (!work.length) return null;
   if (work.some((s) => !s.weightKg || s.weightKg <= 0 || s.reps == null)) return null;
   const top = Math.max(...work.map((s) => s.weightKg!));

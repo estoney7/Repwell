@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFlip } from './motion';
+import { SwapSheet } from './swap';
+import { FinishCelebration } from './celebrate';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { progressionHint, warmupPlan } from '../lib/progression';
+import { progressionHint, rangeFor, topOfRange, warmupPlan } from '../lib/progression';
 import { db, getSettings } from '../lib/db';
 import { nowIso } from '../lib/ids';
 import { formatClock, formatDuration, formatTotal, formatWeight, fromDisplay, prsInWorkout, rirLabel, rpeFromRir, toDisplay, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
@@ -21,7 +24,9 @@ import {
   supersetTags,
   toggleSupersetWithNext,
   diffFromTemplate,
-  updateTemplateFromWorkout
+  updateTemplateFromWorkout,
+  swapEntry,
+  setTemplateRepRange
 } from '../lib/workouts';
 import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useNow, useSettings } from './common';
 import { SetStepper, SwipeRow } from './stepper';
@@ -130,16 +135,34 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
   };
 
   const addExercises = async (ids: string[]) => {
-    const entries = await Promise.all(ids.map((id) => makeEntry(id)));
-    if (picker?.replace) {
-      const replaceId = picker.replace;
-      update((d) => {
-        const i = d.entries.findIndex((e) => e.id === replaceId);
-        if (i >= 0) d.entries.splice(i, 1, { ...entries[0], supersetId: d.entries[i].supersetId, restSec: d.entries[i].restSec });
-      });
-    } else update((d) => d.entries.push(...entries));
+    if (picker?.replace) await swapTo(picker.replace, ids[0]);
+    else {
+      const entries = await Promise.all(ids.map((id) => makeEntry(id)));
+      update((d) => d.entries.push(...entries));
+    }
     setPicker(null);
   };
+
+  // Machine busy: the sets still to do move to the new exercise; ticked sets stay put.
+  const [swapFor, setSwapFor] = useState<string | null>(null);
+  const swapTo = async (entryId: string, exerciseId: string | undefined) => {
+    const old = w.entries.find((e) => e.id === entryId);
+    if (!old || !exerciseId) return;
+    const next = await swapEntry(old, exerciseId);
+    const before = structuredClone(old);
+    update((d) => {
+      const i = d.entries.findIndex((e) => e.id === entryId);
+      if (i >= 0) d.entries.splice(i, 1, ...next);
+    });
+    offerUndo(`Swapped to ${exerciseName(byId, exerciseId)}`, () =>
+      update((d) => {
+        const i = d.entries.findIndex((e) => e.id === next[0].id);
+        if (i >= 0) d.entries.splice(i, next.length, before);
+      })
+    );
+  };
+  const listRef = useRef<HTMLDivElement>(null);
+  useFlip(listRef, w.entries.map((e) => e.id).join());
 
   const completeSet = (entry: WorkoutEntry, set: LoggedSet) => {
     unlockAudio();
@@ -223,6 +246,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
         <p className="carried-hint small">Grey numbers are from last time. Tick to keep them, or tap to change.</p>
       )}
 
+      <div className="entry-list" ref={listRef}>
       {w.entries.map((entry, i) => (
         <EntryCard
           key={entry.id}
@@ -242,6 +266,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
           }
         />
       ))}
+      </div>
 
       <div className="row-2">
         <button className="btn block" onClick={() => setPicker({})}>
@@ -275,6 +300,17 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
           onClose={() => setReorder(false)}
         />
       )}
+      {swapFor && (
+        <SwapSheet
+          exerciseId={w.entries.find((e) => e.id === swapFor)?.exerciseId ?? ''}
+          exclude={w.entries.map((e) => e.exerciseId)}
+          notes={w.entries.find((e) => e.id === swapFor)?.notes}
+          note={w.entries.find((e) => e.id === swapFor)?.sets.some((x) => x.done) ? 'Sets already ticked off stay with the first exercise. The rest move to the new one.' : 'The sets, rest and target move to the new exercise.'}
+          onPick={(id) => { const at = swapFor; setSwapFor(null); void swapTo(at, id); }}
+          onSearch={() => { setPicker({ replace: swapFor }); setSwapFor(null); }}
+          onClose={() => setSwapFor(null)}
+        />
+      )}
       {picker && <ExercisePicker single={!!picker.replace} title={picker.replace ? 'Replace exercise' : 'Add exercises'} onPick={addExercises} onClose={() => setPicker(null)} />}
       {detail && <ExerciseDetail id={detail} onClose={() => setDetail(null)} liveTemplateId={w.templateId} liveWorkoutId={w.id} />}
 
@@ -291,6 +327,17 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
               ))}
             </select>
           </label>
+          <RangeEditor
+            entry={menuEntry}
+            templateName={w.templateId ? w.name : null}
+            onSave={(range, toTemplate) => {
+              update((d) => void (d.entries[menuIndex].repRange = range));
+              if (toTemplate && w.templateId) {
+                const occ = w.entries.slice(0, menuIndex).filter((x) => x.exerciseId === menuEntry.exerciseId).length;
+                void setTemplateRepRange(w.templateId, menuEntry.exerciseId, occ, range);
+              }
+            }}
+          />
           <label>
             Notes for this exercise
             <textarea rows={2} defaultValue={menuEntry.notes} onBlur={(e) => update((d) => void (d.entries[menuIndex].notes = e.target.value))} />
@@ -304,8 +351,8 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
             <button className="btn block" onClick={() => { setMenu(null); setReorder(true); }}>
               Reorder exercises
             </button>
-            <button className="btn block" onClick={() => { setPicker({ replace: menuEntry.id }); setMenu(null); }}>
-              Replace exercise
+            <button className="btn block" onClick={() => { setSwapFor(menuEntry.id); setMenu(null); }}>
+              <Icon name="refresh" size={18} /> Swap exercise (machine busy)
             </button>
             <button
               className="btn block danger-text"
@@ -429,7 +476,12 @@ function EntryCard({
   const lastSets = last?.entry.sets.filter((s) => s.done) ?? [];
   // Progression hint: every working set hit the top of the range last time.
   const [hintGone, setHintGone] = useState(false);
-  const hint = last?.other ? null : progressionHint(entry.target, lastSets, fromDisplay(weightStep, unit) ?? 0);
+  const range = rangeFor(entry);
+  const hint = last?.other ? null : progressionHint(range, lastSets, fromDisplay(weightStep, unit) ?? 0);
+  // Every working set done today at the top of the range: next time goes up a step.
+  const stepKg = fromDisplay(weightStep, unit) ?? 0;
+  const topNow = topOfRange(range, entry.sets);
+  const nextKg = topNow ? Math.max(...entry.sets.filter((x) => x.done && x.type !== 'warmup' && x.type !== 'drop').map((x) => x.weightKg ?? 0)) + stepKg : null;
   const hintSets = hint ? entry.sets.filter((x) => !x.done && x.type !== 'warmup' && x.type !== 'drop' && x.weightKg != null && Math.abs(x.weightKg - hint.fromKg) < 0.01) : [];
   const showHint = !!hint && !hintGone && hintSets.length > 0;
   // Warm up ramp for barbell lifts, offered until the first set is ticked.
@@ -451,7 +503,7 @@ function EntryCard({
   const bestNow = doneSets.reduce<LoggedSet | null>((b, x) => (!b || (x.weightKg ?? 0) > (b.weightKg ?? 0) || ((x.weightKg ?? 0) === (b.weightKg ?? 0) && (x.reps ?? 0) > (b.reps ?? 0)) ? x : b), null);
 
   return (
-    <div className={`${cls} ${folded ? 'folded' : ''}`}>
+    <div className={`${cls} ${folded ? 'folded' : ''}`} data-flip={entry.id}>
       {group.first && group.tag && (
         <div className="ss-label">
           Superset {group.tag[0]} <span className="ss-sub">{group.size} exercises, rest after the last</span>
@@ -490,6 +542,15 @@ function EntryCard({
         <button className="link small fold-again" onClick={() => setUnfolded(false)}>Fold up</button>
       )}
       {entry.target && <p className="target small">{entry.target}</p>}
+      {range && !entry.target?.includes(`${range.low}-${range.high}`) && (
+        <p className="target small">Aim for {range.low} to {range.high} reps</p>
+      )}
+      {topNow && nextKg != null && (
+        <div className="coach-tip top-now">
+          <Icon name="up" size={16} />
+          <div className="small">Top of the range on every set. Next time starts at {formatWeight(nextKg, unit)} {unit} x {range!.low}.</div>
+        </div>
+      )}
       {entry.notes && <p className="muted small">{entry.notes}</p>}
       {showHint && hint && (
         <div className="coach-tip">
@@ -540,7 +601,7 @@ function EntryCard({
         <span>Set</span>
         <span>Last</span>
         <span>{unit}</span>
-        <span>Reps</span>
+        <span>{range ? `Reps ${range.low}-${range.high}` : 'Reps'}</span>
         <span>RIR</span>
         <span />
       </div>
@@ -577,7 +638,7 @@ function EntryCard({
                 {shown(s.weightKg) ?? ''}
                 {usesBar && perSide(shown(s.weightKg)) && <span className="per-side">{perSide(shown(s.weightKg))}</span>}
               </button>
-              <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} reps`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
+              <button className={`num ${s.carried && !s.done ? 'carried' : ''} ${range && s.done && s.type !== 'warmup' && s.reps != null ? (s.reps >= range.high ? 'r-top' : s.reps < range.low ? 'r-low' : '') : ''}`} aria-label={`Set ${i + 1} reps`} onClick={(ev) => { ev.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); setEditId(s.id); }}>
                 {s.reps ?? ''}
               </button>
               <select
@@ -680,6 +741,7 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
   );
   return (
     <section>
+      <FinishCelebration prs={prList.length} />
       <header className="screen-head">
         <div>
           <h1>Workout saved</h1>
@@ -823,4 +885,40 @@ function Delta({ v, text, neutral }: { v: number; text: (d: number) => string; n
 
 function BackupNudge() {
   return <BackupReminder className="card" />;
+}
+
+const RANGE_LOWS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20];
+const RANGE_HIGHS = [3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30];
+
+/** Rep range for one exercise: low and high, saved on the workout and, if wanted, its template. */
+function RangeEditor({ entry, templateName, onSave }: { entry: WorkoutEntry; templateName: string | null; onSave: (r: { low: number; high: number } | null, toTemplate: boolean) => void }) {
+  const current = rangeFor(entry);
+  const [toTemplate, setToTemplate] = useState(true);
+  const set = (low: number | null, high: number | null) => {
+    if (low == null || high == null) return onSave(null, toTemplate);
+    onSave({ low: Math.min(low, high), high: Math.max(low, high) }, toTemplate);
+  };
+  return (
+    <div className="range-edit">
+      <div className="range-row">
+        <span className="grow">Rep range</span>
+        <select aria-label="Lowest reps" value={current?.low ?? ''} onChange={(e) => set(e.target.value ? Number(e.target.value) : null, current?.high ?? (Number(e.target.value) + 2))}>
+          <option value="">Not set</option>
+          {RANGE_LOWS.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+        <span className="muted">to</span>
+        <select aria-label="Highest reps" value={current?.high ?? ''} onChange={(e) => set(current?.low ?? Math.max(1, Number(e.target.value) - 2), e.target.value ? Number(e.target.value) : null)}>
+          <option value="">-</option>
+          {RANGE_HIGHS.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </div>
+      {templateName && (
+        <label className="inline small">
+          Keep it for {templateName}
+          <input type="checkbox" checked={toTemplate} onChange={(e) => setToTemplate(e.target.checked)} />
+        </label>
+      )}
+      <p className="muted small">When every set reaches the top of the range, Repwell suggests the next weight up.{!entry.repRange && current ? ' Read from the target for now.' : ''}</p>
+    </div>
+  );
 }

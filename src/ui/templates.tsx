@@ -1,3 +1,5 @@
+import { SwapSheet } from './swap';
+import { rangeFor } from '../lib/progression';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
@@ -81,6 +83,12 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
   const [t, setT] = useState(initial);
   const [picking, setPicking] = useState(false);
   const [swapFor, setSwapFor] = useState<string | null>(null);
+  const [searchFor, setSearchFor] = useState<string | null>(null);
+  const swapItem = (itemId: string, exerciseId: string | undefined) =>
+    edit((d) => {
+      const it = d.items.find((x) => x.id === itemId);
+      if (it && exerciseId) it.exerciseId = exerciseId;
+    });
   const [menu, setMenu] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const toggle = (id: string) => setExpanded((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -149,9 +157,10 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
                   {tag ? <span className="ro-tag">{tag}</span> : <span className="tpl-num">{i + 1}</span>}
                   <span className="grow">
                     {first && inGroup && <span className="ss-label">Superset {tag?.[0]}</span>}
-                    <span className="clamp tpl-name">{exerciseName(byId, item.exerciseId)}</span>
+                    <span key={item.exerciseId} className="clamp tpl-name swap-in">{exerciseName(byId, item.exerciseId)}</span>
                     <span className="muted small clamp">{summary}</span>
                     {item.target && <span className="target small clamp">{item.target}</span>}
+                    {item.repRange && <span className="target small clamp">Aim for {item.repRange.low} to {item.repRange.high} reps</span>}
                   </span>
                 </button>
                 <button className="icon-btn" aria-label="Exercise options" onClick={() => setMenu(item.id)}>
@@ -178,6 +187,32 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
                     value={item.target ?? ''}
                     onChange={(e) => edit((d) => void (d.items[i].target = e.target.value || undefined))}
                   />
+                  <div className="range-row">
+                    <span className="grow small">Rep range</span>
+                    <select
+                      aria-label="Lowest reps"
+                      value={item.repRange?.low ?? ''}
+                      onChange={(e) => edit((d) => {
+                        const v = Number(e.target.value);
+                        d.items[i].repRange = e.target.value ? { low: v, high: Math.max(v + 1, d.items[i].repRange?.high ?? v + 2) } : null;
+                      })}
+                    >
+                      <option value="">{rangeFor(item) && !item.repRange ? `From target` : 'Not set'}</option>
+                      {[1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    <span className="muted small">to</span>
+                    <select
+                      aria-label="Highest reps"
+                      value={item.repRange?.high ?? ''}
+                      onChange={(e) => edit((d) => {
+                        const v = Number(e.target.value);
+                        d.items[i].repRange = e.target.value ? { low: Math.min(v - 1, d.items[i].repRange?.low ?? Math.max(1, v - 2)), high: v } : null;
+                      })}
+                    >
+                      <option value="">-</option>
+                      {[3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </div>
                   <div className="set-grid tpl head">
                     <span>Set</span>
                     <span>Target {unit}</span>
@@ -273,16 +308,24 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
         </Sheet>
       )}
       {swapFor && (
+        <SwapSheet
+          exerciseId={t.items.find((x) => x.id === swapFor)?.exerciseId ?? ''}
+          exclude={t.items.map((x) => x.exerciseId)}
+          notes={t.items.find((x) => x.id === swapFor)?.notes}
+          note="Swapping keeps the sets, target, rest and position."
+          onPick={(id) => { swapItem(swapFor, id); setSwapFor(null); }}
+          onSearch={() => { setSearchFor(swapFor); setSwapFor(null); }}
+          onClose={() => setSwapFor(null)}
+        />
+      )}
+      {searchFor && (
         <ExercisePicker
           single
           title="Swap exercise"
-          onClose={() => setSwapFor(null)}
+          onClose={() => setSearchFor(null)}
           onPick={([exerciseId]) => {
-            edit((d) => {
-              const it = d.items.find((x) => x.id === swapFor);
-              if (it && exerciseId) it.exerciseId = exerciseId;
-            });
-            setSwapFor(null);
+            swapItem(searchFor, exerciseId);
+            setSearchFor(null);
           }}
         />
       )}
