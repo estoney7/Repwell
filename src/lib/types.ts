@@ -126,6 +126,8 @@ export interface Settings {
   weightStep: number;
   timerSound: boolean;
   keepAwake: boolean;
+  /** Fold an exercise into one line once all its sets are ticked off. */
+  collapseDone?: boolean;
   lastBackupAt: string | null;
   activeGymId: string | null;
   schedule?: Schedule;

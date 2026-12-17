@@ -70,3 +70,19 @@ export function compareWorkout(w: Workout, history: Workout[]): WorkoutCompare {
     exercises
   };
 }
+
+/**
+ * Best working set now against the best working set last time: the heaviest weight,
+ * then the most reps at it. Warm ups are left out. Null until a set is ticked off here
+ * and there is a last time to compare with.
+ */
+export function compareWithLast(now: LoggedSet[], last: LoggedSet[]): { weightKg: number; reps: number } | null {
+  const best = (sets: LoggedSet[]) =>
+    sets
+      .filter((s) => s.done && s.type !== 'warmup' && (s.reps ?? 0) > 0)
+      .reduce<LoggedSet | null>((b, s) => (!b || (s.weightKg ?? 0) > (b.weightKg ?? 0) || ((s.weightKg ?? 0) === (b.weightKg ?? 0) && (s.reps ?? 0) > (b.reps ?? 0)) ? s : b), null);
+  const a = best(now);
+  const b = best(last);
+  if (!a || !b) return null;
+  return { weightKg: Math.round(((a.weightKg ?? 0) - (b.weightKg ?? 0)) * 1000) / 1000, reps: (a.reps ?? 0) - (b.reps ?? 0) };
+}

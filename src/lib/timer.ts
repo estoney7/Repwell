@@ -20,7 +20,7 @@ let firedFor: number | null = null;
 function load(): TimerState | null {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-    return s && s.endAt > Date.now() - 60_000 ? s : null;
+    return s && s.endAt > Date.now() - 5 * 60_000 ? s : null;
   } catch {
     return null;
   }

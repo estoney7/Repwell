@@ -39,10 +39,13 @@ function Stepper({ label, value, step, big, fine, min = 0, onChange, integer = f
   // plus or minus tap runs, so the bump starts from what was typed, not the old value.
   const latest = useRef(value);
   latest.current = value;
+  // Numbers roll up or down like an odometer when a button changes them.
+  const [roll, setRoll] = useState<{ n: number; dir: 'up' | 'down' } | null>(null);
   const bump = (d: number) => {
     saveTyped();
     const n = Math.max(min, clean((latest.current ?? 0) + d));
     latest.current = n;
+    setRoll((r) => ({ n: (r?.n ?? 0) + 1, dir: d > 0 ? 'up' : 'down' }));
     onChange(n);
   };
   return (
@@ -52,7 +55,8 @@ function Stepper({ label, value, step, big, fine, min = 0, onChange, integer = f
         <button className="stp-btn" aria-label={`${label} minus ${step}`} onClick={() => bump(-step)}>−</button>
         {/* Always a field, so one tap on the number brings up the keyboard. */}
         <NumberBox
-          className="stp-input"
+          key={roll?.n ?? 0}
+          className={`stp-input ${roll ? `roll-${roll.dir}` : ''}`}
           label={label}
           value={value}
           autoFocus={startTyping}

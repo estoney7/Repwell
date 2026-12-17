@@ -256,3 +256,14 @@ describe('supersets when moving exercises', () => {
     expect(list[2].supersetId).toBeNull();
   });
 });
+
+describe('compare with last time', () => {
+  const set = (w: number | null, r: number, done = true, type: 'normal' | 'warmup' = 'normal') => ({ id: Math.random().toString(), type, weightKg: w, reps: r, rpe: null, done, completedAt: null });
+  it('compares the best working sets, heaviest first', async () => {
+    const { compareWithLast } = await import('../src/lib/summary');
+    expect(compareWithLast([set(100, 8), set(105, 5)], [set(100, 10)])).toEqual({ weightKg: 5, reps: -5 });
+    expect(compareWithLast([set(100, 10)], [set(100, 8), set(60, 20, true, 'warmup')])).toEqual({ weightKg: 0, reps: 2 });
+    expect(compareWithLast([set(100, 10, false)], [set(100, 8)])).toBeNull();
+    expect(compareWithLast([set(100, 10)], [])).toBeNull();
+  });
+});

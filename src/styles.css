@@ -720,3 +720,45 @@ input[type='search']::-webkit-search-cancel-button { -webkit-appearance: none; d
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
 .swatch { width: 38px; height: 38px; border-radius: 50%; border: 2px solid transparent; padding: 0; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.25); }
 .swatch.on { border-color: var(--text); box-shadow: 0 0 0 3px var(--bg) inset; }
+/* Rest timer shrunk to a chip in the corner, above the tab bar. */
+button.rest-mid { background: none; border: 0; color: inherit; padding: 0; }
+.rest-chip-mini {
+  position: fixed; right: 12px; z-index: 30; bottom: calc(var(--tabs-h) + var(--tabs-pad) + 10px);
+  height: 38px; padding: 0 14px; border-radius: 19px; display: flex; align-items: center; gap: 8px;
+  background: var(--card2); border: 1px solid var(--line); color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); animation: chip-in 0.25s ease-out;
+}
+.rest-chip-mini.done { border-color: rgba(var(--accent-rgb), 0.6); }
+.rest-chip-mini .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+@keyframes chip-in { from { transform: scale(0.8) translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
+/* "vs last time" pill and folded finished exercises. */
+.entry-sum { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 2px 0 4px; }
+.entry-sum-main { display: flex; align-items: center; gap: 6px; background: none; border: 0; padding: 4px 0; color: var(--text); font-weight: 600; font-size: 0.9rem; }
+.entry-sum-main svg { color: var(--accent); }
+.vs-pill { font-size: 0.78rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); color: var(--muted); }
+.vs-pill.up { background: rgba(var(--accent-rgb), 0.16); color: var(--accent); }
+.vs-pill.down { background: rgba(242, 180, 90, 0.14); color: var(--warn); }
+.entry-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 0.35s ease, opacity 0.25s ease; }
+.entry-body-in { min-height: 0; overflow: hidden; }
+.entry.folded .entry-body { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
+.entry.folded { padding-bottom: 6px; }
+.entry:not(.folded) .entry-body-in { overflow: visible; }
+.fold-again { padding: 2px 0 6px; }
+@media (prefers-reduced-motion: reduce) { .entry-body { transition: none; } }
+/* Animations, 2.25. All switched off with reduced motion. */
+.stp-input.roll-up { animation: roll-up 0.22s ease-out; }
+.stp-input.roll-down { animation: roll-down 0.22s ease-out; }
+@keyframes roll-up { from { transform: translateY(40%); opacity: 0.2; } to { transform: none; opacity: 1; } }
+@keyframes roll-down { from { transform: translateY(-40%); opacity: 0.2; } to { transform: none; opacity: 1; } }
+.rest-chip-mini .ring { width: 18px; height: 18px; border-radius: 50%; background: conic-gradient(var(--accent) var(--p), rgba(255, 255, 255, 0.12) 0); -webkit-mask: radial-gradient(circle, transparent 5px, #000 5.5px); mask: radial-gradient(circle, transparent 5px, #000 5.5px); transition: background 0.25s linear; }
+.pr-line.burst { position: relative; animation: pr-pop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.pr-line.burst svg { animation: pr-spin 0.7s ease-out; filter: drop-shadow(0 0 6px rgba(242, 180, 90, 0.9)); }
+.pr-line.burst::before { content: ''; position: absolute; left: -10px; top: 50%; width: 34px; height: 34px; margin-top: -17px; border-radius: 50%; background: radial-gradient(circle, rgba(242, 180, 90, 0.55), transparent 65%); animation: pr-glow 0.9s ease-out forwards; pointer-events: none; }
+@keyframes pr-pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: none; } }
+@keyframes pr-spin { 0% { transform: rotate(-30deg) scale(0.4); } 70% { transform: rotate(12deg) scale(1.3); } 100% { transform: none; } }
+@keyframes pr-glow { 0% { transform: scale(0.3); opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .stp-input.roll-up, .stp-input.roll-down, .pr-line.burst, .pr-line.burst svg, .rest-chip-mini { animation: none; }
+  .pr-line.burst::before { display: none; }
+}

@@ -79,6 +79,10 @@ export function SettingsScreen() {
           Keep screen on during workouts
           <input type="checkbox" checked={s.keepAwake} onChange={(e) => saveSettings({ keepAwake: e.target.checked })} />
         </label>
+        <label className="inline">
+          Fold up finished exercises
+          <input type="checkbox" checked={s.collapseDone !== false} onChange={(e) => saveSettings({ collapseDone: e.target.checked })} />
+        </label>
         <p className="muted small">Changing units only changes what you see. Everything is stored in kilograms, so nothing is lost by switching.</p>
       </div>
 

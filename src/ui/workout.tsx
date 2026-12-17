@@ -25,10 +25,11 @@ import {
 } from '../lib/workouts';
 import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useNow, useSettings } from './common';
 import { SetStepper, SwipeRow } from './stepper';
+import { haptic } from '../lib/haptic';
 import { ReorderSheet } from './reorder';
 import { plateLine, ToolsSheet, useBarAndPlates } from './tools';
 import { epley1RM } from '../lib/calc';
-import { compareWorkout } from '../lib/summary';
+import { compareWithLast, compareWorkout } from '../lib/summary';
 import { dismissUndo, offerUndo } from '../lib/undo';
 import { ExercisePicker } from './exercisePicker';
 import { BigView } from './bigView';
@@ -388,12 +389,13 @@ function EntryCard({
   onChange: (fn: (e: WorkoutEntry) => void) => void;
 }) {
   const { byId } = useExercises();
-  const { unit, weightStep } = useSettings();
+  const { unit, weightStep, collapseDone } = useSettings();
   const last = useLiveQuery(() => lastEntryFor(entry.exerciseId, workoutId, templateId, occurrence), [entry.exerciseId, workoutId, templateId, occurrence]);
   const [editId, setEditId] = useState<string | null>(null);
   // Only a set ticked off just now gets the check animation, not ones already done.
   const [pop, setPop] = useState<string | null>(null);
   const tick = (s: LoggedSet) => {
+    if (!s.done) haptic();
     setPop(s.done ? null : s.id);
     onComplete(s);
   };
@@ -435,9 +437,21 @@ function EntryCard({
   const warmups = usesBar && firstWork?.weightKg && !entry.sets.some((x) => x.type === 'warmup' || x.done) ? warmupPlan(shown(firstWork.weightKg) ?? 0, kit.bar, kit.plates) : [];
   const cls = ['card', 'entry', group.inGroup ? 'superset' : '', group.first ? 'ss-first' : '', group.last ? 'ss-last' : ''].join(' ');
   let workingIndex = 0;
+  // Compared with the same workout last time (not numbers borrowed from another day).
+  const vs = last && !last.other ? compareWithLast(entry.sets, lastSets) : null;
+  const unitDiff = (kg: number) => `${kg > 0 ? '+' : '−'}${formatWeight(Math.abs(kg), unit)} ${unit}`;
+  const vsText = !vs ? null : vs.weightKg !== 0 ? unitDiff(vs.weightKg) : vs.reps !== 0 ? `${vs.reps > 0 ? '+' : '−'}${Math.abs(vs.reps)} ${Math.abs(vs.reps) === 1 ? 'rep' : 'reps'}` : 'Matched';
+  const vsDir = !vs ? '' : vs.weightKg > 0 || (vs.weightKg === 0 && vs.reps > 0) ? 'up' : vs.weightKg < 0 || vs.reps < 0 ? 'down' : 'same';
+  // Fold up once every set is ticked off, unless opened again by a tap.
+  const finished = entry.sets.length > 0 && entry.sets.every((x) => x.done);
+  const [unfolded, setUnfolded] = useState(false);
+  useEffect(() => { if (!finished) setUnfolded(false); }, [finished]);
+  const folded = collapseDone !== false && finished && !unfolded;
+  const doneSets = entry.sets.filter((x) => x.done && x.type !== 'warmup');
+  const bestNow = doneSets.reduce<LoggedSet | null>((b, x) => (!b || (x.weightKg ?? 0) > (b.weightKg ?? 0) || ((x.weightKg ?? 0) === (b.weightKg ?? 0) && (x.reps ?? 0) > (b.reps ?? 0)) ? x : b), null);
 
   return (
-    <div className={cls}>
+    <div className={`${cls} ${folded ? 'folded' : ''}`}>
       {group.first && group.tag && (
         <div className="ss-label">
           Superset {group.tag[0]} <span className="ss-sub">{group.size} exercises, rest after the last</span>
@@ -459,6 +473,22 @@ function EntryCard({
           <Icon name="more" />
         </button>
       </div>
+      {(folded || vsText) && (
+        <div className="entry-sum">
+          {folded && (
+            <button className="entry-sum-main" onClick={() => setUnfolded(true)} aria-label="Show sets">
+              <Icon name="check" size={16} /> {plural(doneSets.length, 'set')}
+              {bestNow && <span className="muted"> · best {bestNow.weightKg != null ? `${formatWeight(bestNow.weightKg, unit)} ${unit}` : 'BW'} x {bestNow.reps ?? 0}</span>}
+            </button>
+          )}
+          {vsText && <span className={`vs-pill ${vsDir}`}>{vsText} vs last time</span>}
+        </div>
+      )}
+      <div className="entry-body" aria-hidden={folded}>
+      <div className="entry-body-in">
+      {finished && unfolded && collapseDone !== false && (
+        <button className="link small fold-again" onClick={() => setUnfolded(false)}>Fold up</button>
+      )}
       {entry.target && <p className="target small">{entry.target}</p>}
       {entry.notes && <p className="muted small">{entry.notes}</p>}
       {showHint && hint && (
@@ -568,7 +598,7 @@ function EntryCard({
               </button>
             </div>
             {pr && s.done && (
-              <div className="pr-line">
+              <div className={`pr-line ${pop === s.id ? 'burst' : ''}`}>
                 <Icon name="trophy" size={14} /> {pr.map((p) => PR_LABEL[p]).join(', ')}
               </div>
             )}
@@ -601,6 +631,8 @@ function EntryCard({
             Remove last set
           </button>
         )}
+      </div>
+      </div>
       </div>
     </div>
   );
