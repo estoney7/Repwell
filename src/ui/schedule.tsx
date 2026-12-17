@@ -1,3 +1,4 @@
+import { finishedWorkouts } from '../lib/workouts';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveSettings } from '../lib/db';
 import { planDays, type PlanDay } from '../lib/schedule';
@@ -13,7 +14,7 @@ export function useSchedule(): Schedule {
 export function usePlan(days = 7): PlanDay[] {
   const schedule = useSchedule();
   const templates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
-  const workouts = useLiveQuery(() => db.workouts.filter((w) => w.endedAt != null).toArray(), []) ?? [];
+  const workouts = useLiveQuery(() => finishedWorkouts(), []) ?? [];
   return planDays(schedule, templates, workouts, new Date(), days);
 }
 

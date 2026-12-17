@@ -1,3 +1,4 @@
+import { finishedWorkouts } from '../lib/workouts';
 import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
@@ -5,6 +6,7 @@ import { formatDuration, formatTotal, formatWeight, prsInWorkout, weekStart, wor
 import { parseBackup, restoreBackup } from '../lib/backup';
 import { nextInProgram, programRound, startWorkout, type Ease, type ProgramRound } from '../lib/workouts';
 import { COMEBACK_DAYS } from '../lib/progression';
+import { flameScale, weekStreak } from '../lib/streak';
 import { saveSettings } from '../lib/db';
 import type { Template, Workout } from '../lib/types';
 import { exerciseName, fmtDate, Icon, plural, Sheet, useExercises, useSettings } from './common';
@@ -27,7 +29,7 @@ const sortTemplates = (a: Template, b: Template) =>
 /** The Workout tab when no workout is running: what to do today, this week, and recent results. */
 export function HomeScreen({ onStart }: { onStart: (w: Workout) => void }) {
   const templatesQ = useLiveQuery(() => db.templates.toArray(), []);
-  const finishedQ = useLiveQuery(() => db.workouts.orderBy('startedAt').reverse().filter((w) => w.endedAt != null).toArray(), []);
+  const finishedQ = useLiveQuery(() => finishedWorkouts(), []);
   const templates = (templatesQ ?? []).filter((t) => !t.archived).sort(sortTemplates);
   const finished = finishedQ ?? [];
   const loaded = templatesQ !== undefined && finishedQ !== undefined;
@@ -381,6 +383,27 @@ export function DayDetail({ d, finished, plan, templates, onStart }: { d: Date; 
   );
 }
 
+/** A flame next to This week that grows with the weeks in a row trained; it flickers unless Reduce Motion is on. */
+function StreakFlame({ weeks }: { weeks: number }) {
+  return (
+    <span className="streak-flame" title={`${weeks} ${weeks === 1 ? 'week' : 'weeks'} in a row`} aria-label={`${weeks} ${weeks === 1 ? 'week' : 'weeks'} in a row with a workout`}>
+      <svg viewBox="0 0 24 30" width="18" height="22" style={{ transform: `scale(${flameScale(weeks)})` }} aria-hidden="true">
+        <defs>
+          <linearGradient id="fl-g" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0" stopColor="#ff5a1f" />
+            <stop offset="0.6" stopColor="#ff9f1c" />
+            <stop offset="1" stopColor="#ffd166" />
+          </linearGradient>
+        </defs>
+        <path className="fl-outer" d="M12 1c1 5 6 8 7 14a8 8 0 1 1-16 0c0-4 2-6 4-8 0 3 1 4 2 5 0-4 1-8 3-11z" fill="url(#fl-g)" />
+        <path className="fl-inner" d="M12 14c1 3 4 4 4 8a4 4 0 1 1-8 0c0-2 1-3 2-4 0 1 1 2 1 2 0-2 0-4 1-6z" fill="#fff3c4" />
+      </svg>
+      <span className="streak-n">{weeks}</span>
+      <span className="streak-u">{weeks === 1 ? 'wk' : 'wks'}</span>
+    </span>
+  );
+}
+
 function ThisWeek({ finished, templates, onStart }: { finished: Workout[]; templates: Template[]; onStart: (t?: Template) => void }) {
   const { unit } = useSettings();
   const plan = usePlan(14);
@@ -392,10 +415,12 @@ function ThisWeek({ finished, templates, onStart }: { finished: Workout[]; templ
   const volume = week.reduce((n, w) => n + workoutVolumeKg(w), 0);
   const [picked, setPicked] = useState<Date | null>(null);
   const [month, setMonth] = useState(false);
+  const streak = useMemo(() => weekStreak(finished), [finished]);
   return (
     <div className="panel">
       <div className="panel-head">
         <h3>This week</h3>
+        {streak > 0 && <StreakFlame weeks={streak} />}
         <button className="link small" onClick={() => setMonth(true)} aria-label="Open the month calendar">
           <Icon name="calendar" size={16} /> Month
         </button>

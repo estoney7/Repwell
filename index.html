@@ -14,7 +14,7 @@
       // Chosen accent colour, applied before anything is drawn (see src/lib/theme.ts).
       try {
         var a = JSON.parse(localStorage.getItem('rw-accent') || 'null');
-        if (a) { var r = document.documentElement.style; r.setProperty('--accent', a.hex); r.setProperty('--accent-rgb', a.rgb); r.setProperty('--accent-ink', a.ink); }
+        if (a) { var r = document.documentElement.style; r.setProperty('--accent', a.hex); r.setProperty('--accent-rgb', a.rgb); r.setProperty('--accent-ink', a.ink); if (a.theme) document.documentElement.dataset.theme = a.theme; }
       } catch (e) {}
     </script>
     <style>

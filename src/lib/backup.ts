@@ -224,17 +224,44 @@ export async function restoreBackup(file: BackupFile, mode: 'merge' | 'replace')
   return result;
 }
 
-const MAX_SNAPSHOTS = 15;
+/** The newest restore points always kept, whatever their age. */
+const KEEP_RECENT = 10;
+/** Restore points older than this are removed (about 4 months). */
+export const SNAPSHOT_MAX_DAYS = 120;
+
+/**
+ * Which restore points to delete (2.27). The newest 10 always stay. Beyond those, one
+ * per week stays (the newest in that week) for about 4 months, and anything older goes.
+ * So there is a daily-ish trail for recent weeks and a weekly one back to 4 months.
+ */
+export function snapshotsToPrune(list: { id: number; createdAt: string }[], now = new Date()): number[] {
+  const sorted = [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const cutoff = now.getTime() - SNAPSHOT_MAX_DAYS * 86400000;
+  const weeks = new Set<number>();
+  const drop: number[] = [];
+  sorted.forEach((s, i) => {
+    const t = new Date(s.createdAt).getTime();
+    const wk = Math.floor((t - 4 * 86400000) / (7 * 86400000)); // weeks starting Monday
+    if (i < KEEP_RECENT) {
+      weeks.add(wk);
+      return;
+    }
+    if (t < cutoff || weeks.has(wk)) drop.push(s.id);
+    else weeks.add(wk);
+  });
+  return drop;
+}
 
 /** Automatic on device restore point. Kept separate from backup files. */
 export async function takeSnapshot(reason: string): Promise<void> {
   const b = await buildBackup();
   await db.snapshots.add({ createdAt: b.exportedAt, reason, json: JSON.stringify(b) });
-  const count = await db.snapshots.count();
-  if (count > MAX_SNAPSHOTS) {
-    const old = await db.snapshots.orderBy('createdAt').limit(count - MAX_SNAPSHOTS).primaryKeys();
-    await db.snapshots.bulkDelete(old);
-  }
+  // Dates and ids only, read from the index, so the stored copies are not loaded.
+  const dates = (await db.snapshots.orderBy('createdAt').keys()) as string[];
+  const ids = (await db.snapshots.orderBy('createdAt').primaryKeys()) as number[];
+  const meta = ids.map((id, i) => ({ id, createdAt: dates[i] }));
+  const old = snapshotsToPrune(meta);
+  if (old.length) await db.snapshots.bulkDelete(old);
 }
 
 export function backupFileName(d = new Date()): string {

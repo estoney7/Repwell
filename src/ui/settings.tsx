@@ -8,7 +8,7 @@ import { db, saveSettings } from '../lib/db';
 import { backupFileName, buildBackup, parseBackup, restoreBackup, workoutsToCsv, BackupError, type BackupFile } from '../lib/backup';
 import { epley1RM, formatClock, formatWeight, platesPerSide } from '../lib/calc';
 import type { Background, Unit } from '../lib/types';
-import { ACCENTS, accentOf } from '../lib/theme';
+import { ACCENTS, THEMES, accentOf } from '../lib/theme';
 import { ImportWizard } from './importer';
 import { HealthSection } from './health';
 import { GymsSection } from './gyms';
@@ -33,6 +33,16 @@ export function SettingsScreen() {
             <option value="kg">Kilograms (kg)</option>
           </select>
         </label>
+        <div className="accent-pick">
+          <span>Theme</span>
+          <div className="mini-seg theme-seg" role="radiogroup" aria-label="Theme">
+            {THEMES.map((t) => (
+              <button key={t.id} role="radio" aria-checked={(s.theme ?? 'dark') === t.id} className={(s.theme ?? 'dark') === t.id ? 'on' : ''} onClick={() => saveSettings({ theme: t.id })}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="accent-pick">
           <span>Colour</span>
           <div className="swatches" role="radiogroup" aria-label="Colour">
@@ -67,6 +77,10 @@ export function SettingsScreen() {
             <option value="dust">Chalk dust (moves)</option>
             <option value="plain">Plain</option>
           </select>
+        </label>
+        <label className="inline">
+          Share card after a workout
+          <input type="checkbox" checked={s.shareCard !== false} onChange={(e) => saveSettings({ shareCard: e.target.checked })} />
         </label>
         <label className="inline">
           Default rest
@@ -131,7 +145,8 @@ function BackupSection() {
   const [importing, setImporting] = useState(false);
   const [importFile, setImportFile] = useState<File | undefined>();
   const counts = useLiveQuery(async () => ({ w: await db.workouts.count(), t: await db.templates.count(), e: await db.customExercises.count() }), []);
-  const snaps = useLiveQuery(() => db.snapshots.orderBy('createdAt').reverse().toArray(), []) ?? [];
+  // Only the count here; the copies themselves are read when the list is opened.
+  const snapCount = useLiveQuery(() => db.snapshots.count(), []) ?? 0;
   const [persisted, setPersisted] = useState<boolean | null>(null);
   useEffect(() => {
     navigator.storage?.persisted?.().then(setPersisted).catch(() => {});
@@ -200,7 +215,7 @@ function BackupSection() {
         <input ref={fileRef} type="file" hidden onChange={(e) => pick(e.target.files?.[0])} />
         <button className="btn block" onClick={() => setImporting(true)}>Import from Caliber, Strong or Hevy</button>
         <button className="btn block" onClick={csv}>Export all sets as CSV</button>
-        <button className="btn block" onClick={() => setShowSnaps(true)}>Restore points ({snaps.length})</button>
+        <button className="btn block" onClick={() => setShowSnaps(true)}>Restore points ({snapCount})</button>
         {persisted === false && (
           <button className="link small" onClick={async () => setPersisted(await navigator.storage.persist())}>
             Ask the browser to keep this data permanently
@@ -226,7 +241,17 @@ function BackupSection() {
 
       {showSnaps && (
         <Sheet title="Restore points" onClose={() => setShowSnaps(false)}>
-          <p className="muted small">Saved automatically on this device after each workout and before every import. The last 15 are kept. These are not a substitute for backup files.</p>
+          <p className="muted small">Saved automatically on this device after each workout and before every import. The newest 10 are kept, then one a week back to about 4 months; older ones are removed. They live inside the app, so also save a backup file now and then.</p>
+          <SnapList onUse={(json) => { setPending(parseBackup(json)); setShowSnaps(false); }} />
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+function SnapList({ onUse }: { onUse: (json: string) => void }) {
+  const snaps = useLiveQuery(() => db.snapshots.orderBy('createdAt').reverse().toArray(), []) ?? [];
+  return (
           <ul className="list">
             {snaps.map((sn) => (
               <li key={sn.id} className="row static">
@@ -234,13 +259,10 @@ function BackupSection() {
                   <div>{fmtDate(sn.createdAt)}, {fmtTime(sn.createdAt)}</div>
                   <div className="muted small">{sn.reason}</div>
                 </div>
-                <button className="btn small" onClick={() => { setPending(parseBackup(sn.json)); setShowSnaps(false); }}>Use</button>
+                <button className="btn small" onClick={() => onUse(sn.json)}>Use</button>
               </li>
             ))}
           </ul>
-        </Sheet>
-      )}
-    </>
   );
 }
 

@@ -1,3 +1,4 @@
+import { finishedWorkouts } from '../lib/workouts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
@@ -13,6 +14,7 @@ import { TrendChart } from './exercises';
 import { ExercisePicker } from './exercisePicker';
 import { PullRefresh, refreshApp } from './pullRefresh';
 import { HeatMap } from './heatmap';
+import { weekStreak } from '../lib/streak';
 
 type View = 'overview' | 'log' | 'lifts' | 'muscles';
 const VIEWS: [View, string][] = [['overview', 'Overview'], ['log', 'Log'], ['lifts', 'Lifts'], ['muscles', 'Muscles']];
@@ -22,7 +24,7 @@ const VIEW_KEY = 'repwell.progressView';
 
 /** The Progress tab: overview, the workout log (calendar or list), per lift charts and muscle volume. */
 export function ProgressScreen() {
-  const loaded = useLiveQuery(() => db.workouts.orderBy('startedAt').reverse().filter((w) => w.endedAt != null).toArray(), []);
+  const loaded = useLiveQuery(() => finishedWorkouts(), []);
   const templates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
   const workouts = loaded ?? [];
   const [view, setViewState] = useState<View>(() => (sessionStorage.getItem(VIEW_KEY) as View) || 'overview');
@@ -85,18 +87,6 @@ function Delta({ now, before }: { now: number; before: number }) {
   return <span className={`delta ${pct > 0 ? 'up' : 'down'}`}>{pct > 0 ? '+' : ''}{pct}%</span>;
 }
 
-/** Weeks in a row, ending this week or last, with at least one workout. */
-function weekStreak(workouts: Workout[]) {
-  const weeks = new Set(workouts.map((w) => weekStart(new Date(w.startedAt)).getTime()));
-  let wk = weekStart(new Date()).getTime();
-  if (!weeks.has(wk)) wk -= WEEK;
-  let n = 0;
-  while (weeks.has(wk)) {
-    n++;
-    wk = weekStart(new Date(wk - 3 * DAY)).getTime();
-  }
-  return n;
-}
 
 function Overview({ workouts, onLift, onLog }: { workouts: Workout[]; onLift: (id: string) => void; onLog: () => void }) {
   const { unit } = useSettings();

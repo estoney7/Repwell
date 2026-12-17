@@ -1,7 +1,10 @@
+import { finishedWorkouts } from '../lib/workouts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFlip } from './motion';
 import { SwapSheet } from './swap';
 import { FinishCelebration } from './celebrate';
+import { shareCard, shareSetText } from './shareCard';
+import { accentOf } from '../lib/theme';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { progressionHint, rangeFor, topOfRange, warmupPlan } from '../lib/progression';
 import { db, getSettings } from '../lib/db';
@@ -120,7 +123,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
   const now = useNow(15000);
   useWakeLock(settings.keepAwake);
 
-  const history = useLiveQuery(() => db.workouts.filter((x) => x.endedAt != null).toArray(), []) ?? [];
+  const history = useLiveQuery(() => finishedWorkouts(), []) ?? [];
   const prs = useMemo(() => prsInWorkout(w, history), [w, history]);
 
   // Every change is written straight to the device, so nothing is lost if Safari reloads.
@@ -729,13 +732,42 @@ function FinishSheet({ w, onClose, onFinish, onDiscard }: { w: Workout; onClose:
 }
 
 function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone: () => void }) {
-  const { unit } = useSettings();
+  const settingsNow = useSettings();
+  const { unit } = settingsNow;
   const { byId } = useExercises();
-  const history = useLiveQuery(() => db.workouts.filter((x) => x.endedAt != null).toArray(), []) ?? [];
+  const history = useLiveQuery(() => finishedWorkouts(), []) ?? [];
   const prs = prsInWorkout(w, history);
   const cmp = compareWorkout(w, history);
   const [saved, setSaved] = useState(false);
   const [name, setName] = useState(w.name);
+  const shareOn = settingsNow.shareCard !== false;
+  const share = (kind: 'workout' | 'record') => {
+    // The card is always drawn dark, so use the bright accent even in the light theme.
+    const acc = accentOf(settingsNow.accent);
+    const best = (sets: LoggedSet[]) => sets.filter((x) => x.done && x.type !== 'warmup').sort((a, b) => (b.weightKg ?? 0) - (a.weightKg ?? 0) || (b.reps ?? 0) - (a.reps ?? 0))[0];
+    const lines =
+      kind === 'record'
+        ? prList.map(({ ex, s, kinds }) => ({ name: ex, best: shareSetText(s.weightKg, s.reps, unit), pr: kinds.map((k) => PR_LABEL[k]).join(', ') }))
+        : w.entries
+            .map((e) => ({ e, b: best(e.sets) }))
+            .filter((x) => x.b)
+            .map(({ e, b }) => {
+              const pr = prList.find((p) => p.s.id === b!.id || e.sets.some((x) => x.id === p.s.id));
+              return { name: exerciseName(byId, e.exerciseId), best: shareSetText(b!.weightKg, b!.reps, unit), pr: pr ? PR_LABEL[pr.kinds[0]] : undefined };
+            });
+    return shareCard({
+      kind,
+      title: w.name,
+      date: fmtDate(w.startedAt, { weekday: 'long', month: 'long', day: 'numeric' }),
+      durationMs: cmp.durationMs,
+      sets: cmp.sets,
+      volumeKg: cmp.volumeKg,
+      unit,
+      lines,
+      accent: acc.hex,
+      accentRgb: acc.rgb
+    });
+  };
   const prList = w.entries.flatMap((e) =>
     e.sets.filter((s) => prs.has(s.id)).map((s) => ({ ex: exerciseName(byId, e.exerciseId), s, kinds: prs.get(s.id)! }))
   );
@@ -821,6 +853,18 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
         </div>
       )}
       {saved && <p className="muted">Template saved.</p>}
+      {shareOn && (
+        <div className="share-row">
+          <button className="btn block" onClick={() => void share('workout')}>
+            <Icon name="up" size={18} /> Share workout
+          </button>
+          {prList.length > 0 && (
+            <button className="btn block" onClick={() => void share('record')}>
+              <Icon name="trophy" size={18} /> Share record
+            </button>
+          )}
+        </div>
+      )}
       <TemplateChanges w={planned} saved={w} />
       <SendToHealthButton w={w} />
       <BackupNudge />

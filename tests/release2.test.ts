@@ -106,3 +106,31 @@ describe('program round', () => {
     expect(r.days.filter((d) => d.done)).toHaveLength(1);
   });
 });
+
+import { snapshotsToPrune } from '../src/lib/backup';
+import { weekStreak } from '../src/lib/streak';
+describe('restore point pruning', () => {
+  const now = new Date('2026-12-17T12:00:00Z');
+  const at = (daysAgo: number, id: number) => ({ id, createdAt: new Date(now.getTime() - daysAgo * 86400000).toISOString() });
+  it('keeps the newest 10, one a week after that, and nothing past 4 months', () => {
+    const list = Array.from({ length: 60 }, (_, i) => at(i * 3, i + 1)); // every 3 days for 180 days
+    const drop = new Set(snapshotsToPrune(list, now));
+    for (let i = 1; i <= 10; i++) expect(drop.has(i)).toBe(false);
+    const kept = list.filter((s) => !drop.has(s.id));
+    expect(kept.every((s) => now.getTime() - new Date(s.createdAt).getTime() <= 120 * 86400000)).toBe(true);
+    expect(kept.length).toBeGreaterThan(14);
+    expect(kept.length).toBeLessThan(30);
+  });
+  it('keeps old points when there are fewer than 10', () => {
+    expect(snapshotsToPrune([at(200, 1), at(150, 2)], now)).toEqual([]);
+  });
+});
+describe('week streak', () => {
+  it('counts weeks in a row ending this week or last', () => {
+    const now = new Date('2026-12-17T12:00:00');
+    const d = (s: string) => ({ startedAt: new Date(s).toISOString() });
+    expect(weekStreak([d('2026-12-15T10:00'), d('2026-12-08T10:00'), d('2026-12-01T10:00'), d('2026-11-17T10:00')], now)).toBe(3);
+    expect(weekStreak([d('2026-12-08T10:00')], now)).toBe(1);
+    expect(weekStreak([d('2026-11-24T10:00')], now)).toBe(0);
+  });
+});

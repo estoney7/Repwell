@@ -36,7 +36,7 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 export function App() {
   const [tab, setTab] = useState<Tab>(tabFromHash);
   const settings = useLiveQuery(() => getSettings(), []) ?? DEFAULT_SETTINGS;
-  useEffect(() => applyAccent(settings.accent), [settings.accent]);
+  useEffect(() => applyAccent(settings.accent, settings.theme), [settings.accent, settings.theme]);
   const custom = useLiveQuery(() => db.customExercises.toArray(), []);
   const [library, setLibrary] = useState<Exercise[]>([]);
 

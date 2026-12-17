@@ -21,14 +21,32 @@ export function accentOf(id: string | undefined) {
  * Apply the accent to the page, and keep a copy in local storage so the launch
  * animation (which runs before the database opens) starts in the same colour.
  */
-export function applyAccent(id: string | undefined) {
-  const a = accentOf(id);
-  const r = document.documentElement.style;
+export type Theme = 'dark' | 'black' | 'light';
+export const THEMES: { id: Theme; label: string }[] = [
+  { id: 'dark', label: 'Dark' },
+  { id: 'black', label: 'True black' },
+  { id: 'light', label: 'Light' }
+];
+const BG: Record<Theme, string> = { dark: '#111418', black: '#000000', light: '#eef1f5' };
+
+/** On a light screen the accent is deepened (mixed with black) so text in it reads on white, with white ink on buttons. */
+export function deepen(rgb: string, keep = 0.55): { hex: string; rgb: string } {
+  const v = rgb.split(',').map((x) => Math.round(Number(x) * keep));
+  return { hex: '#' + v.map((x) => x.toString(16).padStart(2, '0')).join(''), rgb: v.join(', ') };
+}
+
+export function applyAccent(id: string | undefined, theme: Theme = 'dark') {
+  const base = accentOf(id);
+  const a = theme === 'light' ? { ...base, ...deepen(base.rgb), ink: '#ffffff' } : base;
+  const root = document.documentElement;
+  const r = root.style;
+  root.dataset.theme = theme;
   r.setProperty('--accent', a.hex);
   r.setProperty('--accent-rgb', a.rgb);
   r.setProperty('--accent-ink', a.ink);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BG[theme]);
   try {
-    localStorage.setItem('rw-accent', JSON.stringify({ hex: a.hex, rgb: a.rgb, ink: a.ink }));
+    localStorage.setItem('rw-accent', JSON.stringify({ hex: a.hex, rgb: a.rgb, ink: a.ink, theme }));
   } catch {
     /* private mode */
   }
