@@ -59,6 +59,12 @@ export function SettingsScreen() {
             <option value="tread">Tread plate</option>
             <option value="rubber">Rubber floor</option>
             <option value="chalk">Chalk</option>
+            <option value="aurora">Aurora (moves)</option>
+            <option value="carbon">Carbon fibre</option>
+            <option value="brushed">Brushed steel</option>
+            <option value="neon">Neon</option>
+            <option value="lights">Gym lights</option>
+            <option value="dust">Chalk dust (moves)</option>
             <option value="plain">Plain</option>
           </select>
         </label>
@@ -268,9 +274,11 @@ function ScreenCheck() {
   );
 }
 
+const BACKGROUNDS: Background[] = ['glow', 'grid', 'knurl', 'tread', 'rubber', 'chalk', 'aurora', 'carbon', 'brushed', 'neon', 'lights', 'dust', 'plain'];
+
 /** Older saves may hold a style that was removed; show those as Glow. */
 export function bgValue(b: string | undefined): Background {
-  return b === 'grid' || b === 'knurl' || b === 'tread' || b === 'rubber' || b === 'chalk' || b === 'plain' ? b : 'glow';
+  return BACKGROUNDS.includes(b as Background) ? (b as Background) : 'glow';
 }
 
 /** Rest alerts that arrive with the screen locked, through the push server. */

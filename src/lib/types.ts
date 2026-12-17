@@ -153,7 +153,7 @@ export interface Settings {
   deloadUntil?: string | null;
   updatedAt: string;
 }
-export type Background = 'glow' | 'grid' | 'knurl' | 'tread' | 'rubber' | 'chalk' | 'plain';
+export type Background = 'glow' | 'grid' | 'knurl' | 'tread' | 'rubber' | 'chalk' | 'aurora' | 'carbon' | 'brushed' | 'neon' | 'lights' | 'dust' | 'plain';
 export interface Profile {
   /** Which published standards to compare with: men's or women's. */
   sex: 'male' | 'female' | null;

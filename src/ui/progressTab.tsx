@@ -12,6 +12,7 @@ import { MuscleVolume } from './volume';
 import { TrendChart } from './exercises';
 import { ExercisePicker } from './exercisePicker';
 import { PullRefresh, refreshApp } from './pullRefresh';
+import { HeatMap } from './heatmap';
 
 type View = 'overview' | 'log' | 'lifts' | 'muscles';
 const VIEWS: [View, string][] = [['overview', 'Overview'], ['log', 'Log'], ['lifts', 'Lifts'], ['muscles', 'Muscles']];
@@ -151,6 +152,8 @@ function Overview({ workouts, onLift, onLog }: { workouts: Workout[]; onLift: (i
           {streak ? <span><strong>{streak}</strong> {streak === 1 ? 'week' : 'weeks in a row'} with a workout</span> : <span className="muted">Log a workout this week to start a streak</span>}
         </div>
       </div>
+
+      <HeatMap workouts={workouts} onOpen={setOpen} />
 
       <StrengthCard finished={workouts} />
 
