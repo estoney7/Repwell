@@ -1,3 +1,4 @@
+import type { Accent } from './theme';
 // Core data model. Every stored record has a permanent id (UUID, or "lib:..." for
 // library exercises) so backups, imports and any future sync never duplicate data.
 // Weights are always stored in kilograms; the unit setting only changes display.
@@ -136,11 +137,13 @@ export interface Settings {
   profile?: Profile;
   /** Decorative background behind the screens. */
   background?: Background;
+  /** Main colour for buttons, ticks and highlights (see lib/theme.ts). */
+  accent?: Accent;
   /** Last day (YYYY-MM-DD) of a deload week; workouts started until then are lighter. */
   deloadUntil?: string | null;
   updatedAt: string;
 }
-export type Background = 'glow' | 'grid' | 'knurl' | 'plain';
+export type Background = 'glow' | 'grid' | 'knurl' | 'tread' | 'rubber' | 'chalk' | 'plain';
 export interface Profile {
   /** Which published standards to compare with: men's or women's. */
   sex: 'male' | 'female' | null;

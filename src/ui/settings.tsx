@@ -8,6 +8,7 @@ import { db, saveSettings } from '../lib/db';
 import { backupFileName, buildBackup, parseBackup, restoreBackup, workoutsToCsv, BackupError, type BackupFile } from '../lib/backup';
 import { epley1RM, formatClock, formatWeight, platesPerSide } from '../lib/calc';
 import type { Background, Unit } from '../lib/types';
+import { ACCENTS, accentOf } from '../lib/theme';
 import { ImportWizard } from './importer';
 import { HealthSection } from './health';
 import { GymsSection } from './gyms';
@@ -32,12 +33,32 @@ export function SettingsScreen() {
             <option value="kg">Kilograms (kg)</option>
           </select>
         </label>
+        <div className="accent-pick">
+          <span>Colour</span>
+          <div className="swatches" role="radiogroup" aria-label="Colour">
+            {ACCENTS.map((a) => (
+              <button
+                key={a.id}
+                role="radio"
+                aria-checked={accentOf(s.accent).id === a.id}
+                aria-label={a.label}
+                className={`swatch ${accentOf(s.accent).id === a.id ? 'on' : ''}`}
+                style={{ background: a.hex }}
+                onClick={() => saveSettings({ accent: a.id })}
+              />
+            ))}
+          </div>
+          <span className="muted small">{accentOf(s.accent).label}. The home screen icon stays green; iPhone does not let web apps change it.</span>
+        </div>
         <label className="inline">
           Background
           <select value={bgValue(s.background)} onChange={(e) => saveSettings({ background: e.target.value as Background })}>
             <option value="glow">Glow</option>
             <option value="grid">Grid</option>
             <option value="knurl">Knurling</option>
+            <option value="tread">Tread plate</option>
+            <option value="rubber">Rubber floor</option>
+            <option value="chalk">Chalk</option>
             <option value="plain">Plain</option>
           </select>
         </label>
@@ -245,7 +266,7 @@ function ScreenCheck() {
 
 /** Older saves may hold a style that was removed; show those as Glow. */
 export function bgValue(b: string | undefined): Background {
-  return b === 'grid' || b === 'knurl' || b === 'plain' ? b : 'glow';
+  return b === 'grid' || b === 'knurl' || b === 'tread' || b === 'rubber' || b === 'chalk' || b === 'plain' ? b : 'glow';
 }
 
 /** Rest alerts that arrive with the screen locked, through the push server. */

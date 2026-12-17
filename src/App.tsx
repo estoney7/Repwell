@@ -12,6 +12,7 @@ import { runMigrations } from './lib/migrations';
 import { TemplatesScreen } from './ui/templates';
 import { ExercisesScreen } from './ui/exercises';
 import { bgValue, SettingsScreen } from './ui/settings';
+import { applyAccent } from './lib/theme';
 import { RestTimerBar } from './ui/restTimer';
 import { UndoBar } from './ui/undoBar';
 
@@ -35,6 +36,7 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 export function App() {
   const [tab, setTab] = useState<Tab>(tabFromHash);
   const settings = useLiveQuery(() => getSettings(), []) ?? DEFAULT_SETTINGS;
+  useEffect(() => applyAccent(settings.accent), [settings.accent]);
   const custom = useLiveQuery(() => db.customExercises.toArray(), []);
   const [library, setLibrary] = useState<Exercise[]>([]);
 

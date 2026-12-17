@@ -10,12 +10,19 @@
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <title>Repwell</title>
+    <script>
+      // Chosen accent colour, applied before anything is drawn (see src/lib/theme.ts).
+      try {
+        var a = JSON.parse(localStorage.getItem('rw-accent') || 'null');
+        if (a) { var r = document.documentElement.style; r.setProperty('--accent', a.hex); r.setProperty('--accent-rgb', a.rgb); r.setProperty('--accent-ink', a.ink); }
+      } catch (e) {}
+    </script>
     <style>
       /* Launch animation: the logo's dumbbell gets loaded plate by plate, then the app shows. */
       #splash { position: fixed; inset: 0; z-index: 9999; background: #111418; display: grid; place-items: center; animation: sp-out 0.35s 1.25s ease-in forwards; -webkit-tap-highlight-color: transparent; }
       #splash .sp-wrap { position: relative; display: grid; justify-items: center; gap: 18px; transform: translateY(-4vh); }
-      #splash svg { width: 230px; height: 140px; overflow: visible; filter: drop-shadow(0 0 14px rgba(79, 195, 161, 0.35)); }
-      #splash .sp-glow { position: absolute; left: 50%; top: 70px; margin: -150px 0 0 -150px; width: 300px; height: 300px; pointer-events: none; border-radius: 50%; background: radial-gradient(circle, rgba(79, 195, 161, 0.35), rgba(79, 195, 161, 0) 65%); opacity: 0; animation: sp-glow 0.9s 0.55s ease-out forwards; }
+      #splash svg { width: 230px; height: 140px; overflow: visible; filter: drop-shadow(0 0 14px rgba(var(--accent-rgb, 79, 195, 161), 0.35)); }
+      #splash .sp-glow { position: absolute; left: 50%; top: 70px; margin: -150px 0 0 -150px; width: 300px; height: 300px; pointer-events: none; border-radius: 50%; background: radial-gradient(circle, rgba(var(--accent-rgb, 79, 195, 161), 0.35), rgba(var(--accent-rgb, 79, 195, 161), 0) 65%); opacity: 0; animation: sp-glow 0.9s 0.55s ease-out forwards; }
       #splash .sp-p { transform-box: fill-box; transform-origin: center; }
       #splash .sp-bar { transform: scaleX(0); animation: sp-bar 0.3s 0.05s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
       #splash .sp-inL { transform: translateX(-160px); opacity: 0; animation: sp-in 0.28s 0.28s cubic-bezier(0.5, 0, 0.75, 0) forwards; }
@@ -27,7 +34,7 @@
       #splash .sp-capR { transform-origin: left center; }
       #splash .sp-db { transform-box: fill-box; transform-origin: center; animation: sp-hit 0.18s 0.58s ease-out, sp-lift 0.45s 0.8s cubic-bezier(0.3, 0, 0.3, 1); }
       #splash .sp-word { font: 800 26px/1 -apple-system, system-ui, sans-serif; letter-spacing: 0.5em; color: #eef1f4; padding-left: 0.5em; opacity: 0; animation: sp-word 0.5s 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
-      #splash .sp-word b { color: #4fc3a1; font-weight: 800; }
+      #splash .sp-word b { color: var(--accent, #4fc3a1); font-weight: 800; }
       @keyframes sp-bar { to { transform: scaleX(1); } }
       @keyframes sp-in { 80% { opacity: 1; } to { transform: translateX(0); opacity: 1; } }
       @keyframes sp-cap { to { transform: scaleX(1); } }
@@ -44,7 +51,7 @@
       <div class="sp-wrap">
         <div class="sp-glow"></div>
         <svg viewBox="40 150 432 212">
-          <g class="sp-db" fill="#4fc3a1">
+          <g class="sp-db" style="fill: var(--accent, #4fc3a1)">
             <rect class="sp-p sp-bar" x="176" y="242" width="160" height="28" rx="8" />
             <rect class="sp-p sp-inL" x="146" y="206" width="30" height="100" rx="10" />
             <rect class="sp-p sp-inR" x="336" y="206" width="30" height="100" rx="10" />
