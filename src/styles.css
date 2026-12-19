@@ -1068,3 +1068,5 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .body-card .btn { flex: none; }
 .stat-grid strong small { font-size: 0.75rem; color: var(--muted); font-weight: 600; }
 .seg.five button { font-size: 0.86rem; }
+.body-choose { display: block; margin: 2px auto 8px; padding: 8px; }
+.body-grid { margin-top: 12px; }

@@ -28,6 +28,7 @@ import {
 import { fromDisplay, KG_PER_LB } from '../lib/calc';
 import type { Unit } from '../lib/types';
 import { fmtDate, Icon, NumberBox, plural, Sheet, useSettings } from './common';
+import { saveSettings } from '../lib/db';
 import { Stepper } from './stepper';
 import { offerUndo } from '../lib/undo';
 
@@ -67,7 +68,8 @@ function WeighInForm({ entries, startDay, unit, onClose }: { entries: BodyEntry[
   const [vals, setVals] = useState(() => init(existing));
   const latest = useRef(vals);
   latest.current = vals;
-  const [open, setOpen] = useState(() => !!existing && (existing.bodyFat != null || Object.keys(existing.sizesCm).length > 0));
+  const { bodyMeasures = ['waist'] } = useSettings();
+  const [choosing, setChoosing] = useState(false);
   const [loadedDay, setLoadedDay] = useState(day);
   if (loadedDay !== day) {
     setLoadedDay(day);
@@ -76,7 +78,10 @@ function WeighInForm({ entries, startDay, unit, onClose }: { entries: BodyEntry[
 
   const step = unit === 'kg' ? 0.1 : 0.2;
   const big = unit === 'kg' ? 0.5 : 1;
-  const filled = MEASURES.filter((m) => vals.sizes[m.key] != null).length + (vals.fat != null ? 1 : 0);
+  // Fields shown: the ones chosen to track, plus any already filled in for this day.
+  const showFat = bodyMeasures.includes('bodyFat') || vals.fat != null;
+  const shown = MEASURES.filter((m) => bodyMeasures.includes(m.key) || vals.sizes[m.key] != null);
+  const toggle = (k: string) => saveSettings({ bodyMeasures: bodyMeasures.includes(k) ? bodyMeasures.filter((x) => x !== k) : [...bodyMeasures, k] });
 
   const save = async () => {
     // A blurred field saves on blur; make sure a typed number is in before saving.
@@ -115,35 +120,41 @@ function WeighInForm({ entries, startDay, unit, onClose }: { entries: BodyEntry[
             ? `Starts from your last weight, ${lbOrKg(prev.weightKg, unit)} ${unit}.`
             : 'Tap the number to type your weight.'}
       </p>
+      {(shown.length > 0 || showFat) && (
+        <div className="body-grid">
+          {shown.map((m) => (
+            <label key={m.key} className="body-field">
+              <span>{m.label} <em>{lu}, optional</em></span>
+              <NumberBox
+                label={`${m.label} in ${lu}`}
+                value={vals.sizes[m.key]}
+                placeholder={prev.sizesCm[m.key] != null ? String(cmToDisplay(prev.sizesCm[m.key], unit)) : ''}
+                onChange={(v) => setVals((x) => ({ ...x, sizes: { ...x.sizes, [m.key]: v != null && v > 0 ? v : null } }))}
+              />
+            </label>
+          ))}
+          {showFat && (
+            <label className="body-field">
+              <span>Body fat <em>%, optional</em></span>
+              <NumberBox label="Body fat percent" value={vals.fat} placeholder={prev.bodyFat != null ? String(prev.bodyFat) : ''} onChange={(v) => setVals((x) => ({ ...x, fat: v }))} />
+            </label>
+          )}
+        </div>
+      )}
       <button className="btn primary block big" onClick={save}>
         <Icon name="check" size={20} /> Save
       </button>
-
-      <button className={`body-more ${open ? 'open' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span>Measurements{filled ? ` (${filled})` : ''}</span>
-        <span className="muted small">{open ? 'Hide' : 'Waist, arms, body fat'}</span>
-        <Icon name={open ? 'up' : 'down'} size={18} />
+      <button className="link small body-choose" onClick={() => setChoosing(!choosing)} aria-expanded={choosing}>
+        {choosing ? 'Done choosing' : 'Choose what to measure'}
       </button>
-      {open && (
+      {choosing && (
         <>
-          <div className="body-grid">
-            {MEASURES.map((m) => (
-              <label key={m.key} className="body-field">
-                <span>{m.label} <em>{lu}</em></span>
-                <NumberBox
-                  label={`${m.label} in ${lu}`}
-                  value={vals.sizes[m.key]}
-                  placeholder={prev.sizesCm[m.key] != null ? String(cmToDisplay(prev.sizesCm[m.key], unit)) : ''}
-                  onChange={(v) => setVals((x) => ({ ...x, sizes: { ...x.sizes, [m.key]: v != null && v > 0 ? v : null } }))}
-                />
-              </label>
+          <div className="chips wrap">
+            {[...MEASURES.map((m) => [m.key, m.label] as const), ['bodyFat', 'Body fat'] as const].map(([k, label]) => (
+              <button key={k} className={`chip ${bodyMeasures.includes(k) ? 'on' : ''}`} onClick={() => toggle(k)} aria-pressed={bodyMeasures.includes(k)}>{label}</button>
             ))}
-            <label className="body-field">
-              <span>Body fat <em>%</em></span>
-              <NumberBox label="Body fat percent" value={vals.fat} placeholder={prev.bodyFat != null ? String(prev.bodyFat) : ''} onChange={(v) => setVals((x) => ({ ...x, fat: v }))} />
-            </label>
           </div>
-          <p className="muted small">Leave any blank. Grey numbers are your last ones. Measure at the same spot each time, relaxed, before training; arms and thighs on the same side.</p>
+          <p className="muted small">Pick none to log weight only. Measure at the same spot each time, relaxed, before training.</p>
         </>
       )}
       {existing && (
