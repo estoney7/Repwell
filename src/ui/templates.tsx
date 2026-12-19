@@ -11,7 +11,7 @@ import { exerciseName, Icon, NumberBox, Sheet, useExercises, useSettings } from 
 import { ExercisePicker } from './exercisePicker';
 import { shortName } from './home';
 import { ScheduleEditor, useSchedule } from './schedule';
-import { useDragReorder } from './reorder';
+import { moveItem, useDragReorder } from './reorder';
 import { dismissUndo, offerUndo } from '../lib/undo';
 
 export function TemplatesScreen({ title = 'Templates', seg }: { title?: string; seg?: ReactNode } = {}) {
@@ -47,20 +47,7 @@ export function TemplatesScreen({ title = 'Templates', seg }: { title?: string; 
             <h3>{program || 'My templates'}</h3>
             <span className="muted small">{list.length}</span>
           </div>
-          <ul className="list compact">
-            {list.map((t) => (
-              <li key={t.id}>
-                <button className="trow" onClick={() => setEditing(structuredClone(t))}>
-                  {t.programOrder ? <span className="order">{t.programOrder}</span> : <span className="order blank"><Icon name="list" size={15} /></span>}
-                  <span className="grow">
-                    <span className="clamp trow-name">{shortName(t)}</span>
-                    <span className="muted small clamp">{t.items.map((i) => exerciseName(byId, i.exerciseId)).join(' · ') || 'No exercises'}</span>
-                  </span>
-                  <Icon name="chevron" size={18} />
-                </button>
-              </li>
-            ))}
-          </ul>
+          <TemplateGroupList list={list} byId={byId} onOpen={(t) => setEditing(structuredClone(t))} />
         </div>
       ))}
       {hidden.length > 0 && (
@@ -77,6 +64,43 @@ export function TemplatesScreen({ title = 'Templates', seg }: { title?: string; 
       )}
       {editing && <TemplateEditor key={editing.id} initial={editing} defaultRest={settings.defaultRestSec} onClose={() => setEditing(null)} />}
     </section>
+  );
+}
+
+/** Saves a new running order for one group: positions 1, 2, 3 in the order given. */
+export async function saveTemplateOrder(ordered: Template[]) {
+  const stamp = nowIso();
+  const changed = ordered.map((t, i) => ({ ...t, programOrder: i + 1 })).filter((t, i) => ordered[i].programOrder !== t.programOrder);
+  if (changed.length) await db.templates.bulkPut(changed.map((t) => ({ ...t, updatedAt: stamp })));
+}
+
+/** One group of templates; press the grip on the right of a row and drag it up or down. */
+function TemplateGroupList({ list, byId, onOpen }: { list: Template[]; byId: ReturnType<typeof useExercises>['byId']; onOpen: (t: Template) => void }) {
+  const ref = useRef<HTMLUListElement>(null);
+  // Show the new order straight away; the database catches up a moment later.
+  const [rows, setRows] = useState(list);
+  useEffect(() => setRows(list), [list.map((t) => `${t.id}:${t.programOrder}:${t.updatedAt}`).join('|')]);
+  useDragReorder(ref, (from, to) => {
+    const next = moveItem(rows, from, to);
+    setRows(next);
+    void saveTemplateOrder(next);
+  });
+  const many = rows.length > 1;
+  return (
+    <ul className="list compact tpl-order" ref={ref}>
+      {rows.map((t, i) => (
+        <li key={t.id}>
+          <button className="trow" onClick={() => onOpen(t)}>
+            {t.program ? <span className="order">{many ? i + 1 : t.programOrder ?? 1}</span> : <span className="order blank"><Icon name="list" size={15} /></span>}
+            <span className="grow">
+              <span className="clamp trow-name">{shortName(t)}</span>
+              <span className="muted small clamp">{t.items.map((x) => exerciseName(byId, x.exerciseId)).join(' · ') || 'No exercises'}</span>
+            </span>
+          </button>
+          {many && <span className="ro-grip" data-own-drag="" aria-label={`Drag to move ${t.name}`}><Icon name="grip" size={22} /></span>}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -109,7 +133,13 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
   const menuItem = menuIndex >= 0 ? t.items[menuIndex] : null;
   const menuLinked = !!menuItem?.supersetId && t.items[menuIndex + 1]?.supersetId === menuItem.supersetId;
   const save = async () => {
-    await db.templates.put({ ...t, updatedAt: nowIso() });
+    const next = { ...t, updatedAt: nowIso() };
+    // A template that is new to its group goes to the end of the running order.
+    if (!next.programOrder || (next.program ?? '') !== (initial.program ?? '')) {
+      const others = (await db.templates.toArray()).filter((x) => x.id !== t.id && !x.archived && (x.program ?? '') === (next.program ?? ''));
+      next.programOrder = Math.max(0, ...others.map((x) => x.programOrder ?? 0)) + 1;
+    }
+    await db.templates.put(next);
     onClose();
   };
   return (
@@ -118,16 +148,11 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
         Name
         <input value={t.name} onChange={(e) => edit((d) => void (d.name = e.target.value))} />
       </label>
-      <div className="two">
-        <label>
-          Program
-          <input value={t.program ?? ''} placeholder="Optional" onChange={(e) => edit((d) => void (d.program = e.target.value || undefined))} />
-        </label>
-        <label>
-          Order
-          <input inputMode="numeric" value={t.programOrder ?? ''} onChange={(e) => edit((d) => void (d.programOrder = e.target.value ? Number(e.target.value) : undefined))} />
-        </label>
-      </div>
+      <label>
+        Program
+        <input value={t.program ?? ''} placeholder="Optional" onChange={(e) => edit((d) => void (d.program = e.target.value || undefined))} />
+        <span className="muted small">To change the running order, drag the grip on the Templates list.</span>
+      </label>
       <label>
         Notes
         <textarea rows={2} value={t.notes} onChange={(e) => edit((d) => void (d.notes = e.target.value))} />
