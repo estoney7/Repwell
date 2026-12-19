@@ -181,26 +181,7 @@ export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: {
           <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>Everywhere ({allSessions.length})</button>
         </div>
       )}
-      {sessions.slice(0, 30).map(({ w, entries }) => (
-        <div key={w.id} className="card">
-          <div className="muted small">{fmtDate(w.startedAt, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })} · {w.name}</div>
-          {entries.map((e, ei) => {
-            let n = 0;
-            return (
-              <div key={e.id}>
-                {entries.length > 1 && <div className="muted small hist-part">{ei === 0 ? 'First time in the workout' : `Time ${ei + 1} in the workout`}</div>}
-                {e.sets.filter((s) => s.done).map((s) => (
-                  <div key={s.id} className="set-line">
-                    <span className="muted">{s.type === 'warmup' ? 'W' : ++n}</span>
-                    <span>{s.weightKg != null ? `${formatWeight(s.weightKg, unit)} ${unit}` : 'Body weight'} x {s.reps ?? 0}</span>
-                    {s.rpe != null && <span className="muted">RIR {rirLabel(s.rpe)}</span>}
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-      ))}
+      <HistoryList key={`${id}-${scope}`} sessions={sessions} unit={unit} />
       <Pictures images={ex.images} name={ex.name} />
       <p className="muted">
         {titleCase(ex.primaryMuscles.join(', '))}
@@ -247,26 +228,7 @@ export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: {
           <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>Everywhere ({allSessions.length})</button>
         </div>
       )}
-      {sessions.slice(0, 30).map(({ w, entries }) => (
-        <div key={w.id} className="card">
-          <div className="muted small">{fmtDate(w.startedAt, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })} · {w.name}</div>
-          {entries.map((e, ei) => {
-            let n = 0;
-            return (
-              <div key={e.id}>
-                {entries.length > 1 && <div className="muted small hist-part">{ei === 0 ? 'First time in the workout' : `Time ${ei + 1} in the workout`}</div>}
-                {e.sets.filter((s) => s.done).map((s) => (
-                  <div key={s.id} className="set-line">
-                    <span className="muted">{s.type === 'warmup' ? 'W' : ++n}</span>
-                    <span>{s.weightKg != null ? `${formatWeight(s.weightKg, unit)} ${unit}` : 'Body weight'} x {s.reps ?? 0}</span>
-                    {s.rpe != null && <span className="muted">RIR {rirLabel(s.rpe)}</span>}
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-      ))}
+      <HistoryList key={`${id}-${scope}`} sessions={sessions} unit={unit} />
         </>
       )}
       {ex.baseId && byId.get(ex.baseId) && (
@@ -369,6 +331,43 @@ export function Thumb({ e }: { e: Exercise }) {
   const [failed, setFailed] = useState(false);
   if (!e.images[0] || failed) return <span className="thumb blank">{e.name.slice(0, 1)}</span>;
   return <img className="thumb" src={imageUrl(e.images[0])} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
+}
+
+/** Past sessions for one exercise. Shows the newest 3; the rest sit behind a Show all button. */
+const HISTORY_PREVIEW = 3;
+function HistoryList({ sessions, unit }: { sessions: { w: Workout; entries: Workout['entries'] }[]; unit: ReturnType<typeof useSettings>['unit'] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? sessions : sessions.slice(0, HISTORY_PREVIEW);
+  const hidden = sessions.length - HISTORY_PREVIEW;
+  return (
+    <>
+      {shown.map(({ w, entries }) => (
+        <div key={w.id} className="card">
+          <div className="muted small">{fmtDate(w.startedAt, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })} · {w.name}</div>
+          {entries.map((e, ei) => {
+            let n = 0;
+            return (
+              <div key={e.id}>
+                {entries.length > 1 && <div className="muted small hist-part">{ei === 0 ? 'First time in the workout' : `Time ${ei + 1} in the workout`}</div>}
+                {e.sets.filter((s) => s.done).map((s) => (
+                  <div key={s.id} className="set-line">
+                    <span className="muted">{s.type === 'warmup' ? 'W' : ++n}</span>
+                    <span>{s.weightKg != null ? `${formatWeight(s.weightKg, unit)} ${unit}` : 'Body weight'} x {s.reps ?? 0}</span>
+                    {s.rpe != null && <span className="muted">RIR {rirLabel(s.rpe)}</span>}
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      {hidden > 0 && (
+        <button className="btn block hist-more" onClick={() => setAll(!all)}>
+          {all ? 'Show less' : `Show all ${sessions.length} sessions (${hidden} more)`}
+        </button>
+      )}
+    </>
+  );
 }
 
 /** Best sets with the date each was done, for the history view during a workout. */
