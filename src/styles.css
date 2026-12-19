@@ -1072,3 +1072,14 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .seg.five button { font-size: 0.86rem; }
 .body-choose { display: block; margin: 2px auto 8px; padding: 8px; }
 .body-grid { margin-top: 12px; }
+
+/* Templates list: drag the grip to change the running order */
+.tpl-order li { display: flex; align-items: stretch; }
+.tpl-order li .trow { flex: 1; min-width: 0; }
+.tpl-order li + li { border-top: 1px solid var(--line); }
+.panel > .list.tpl-order li + li .trow { border-top: 0; }
+.tpl-order li.lifted { transition: none; position: relative; z-index: 2; background: var(--raised); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5); border-radius: 10px; outline: 1px solid var(--accent); }
+.tpl-order li { transition: transform 0.18s ease; }
+.tpl-order .ro-grip { width: 48px; flex: none; margin-right: -8px; }
+.tpl-order .ro-grip svg { display: block; }
+.tpl-order.dragging .trow { pointer-events: none; }
