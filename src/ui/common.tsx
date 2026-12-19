@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Exercise, Settings } from '../lib/types';
 import { DEFAULT_SETTINGS } from '../lib/types';
 
@@ -165,7 +165,8 @@ export function NumberBox({
   label,
   step = 'any',
   className = '',
-  autoFocus = false
+  autoFocus = false,
+  fit = false
 }: {
   value: number | null;
   onChange: (v: number | null) => void;
@@ -174,6 +175,8 @@ export function NumberBox({
   step?: string;
   className?: string;
   autoFocus?: boolean;
+  /** Shrink the text until the whole number shows (down to 16px, the size that stops iPhone zooming in). */
+  fit?: boolean;
 }) {
   const [text, setText] = useState(value == null ? '' : String(value));
   const focused = useRef(false);
@@ -184,6 +187,21 @@ export function NumberBox({
   useEffect(() => {
     if (!focused.current) setText(value == null ? '' : String(value));
   }, [value]);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!fit || !el) return;
+    const shrink = () => {
+      el.style.fontSize = '';
+      let size = parseFloat(getComputedStyle(el).fontSize);
+      while (el.scrollWidth > el.clientWidth && size > 16) {
+        size = Math.max(16, size - 0.5);
+        el.style.setProperty('font-size', `${size}px`, 'important');
+      }
+    };
+    shrink();
+    window.addEventListener('resize', shrink);
+    return () => window.removeEventListener('resize', shrink);
+  }, [fit, text]);
   const commit = () => {
     const t = text.trim().replace(',', '.');
     const n = t === '' ? null : Number(t);

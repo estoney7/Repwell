@@ -762,6 +762,13 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .fold-again { padding: 2px 0 6px; }
 @media (prefers-reduced-motion: reduce) { .entry-body { transition: none; } }
 /* Animations, 2.25. All switched off with reduced motion. */
+/* Stepper number: almost no side padding; NumberBox fit shrinks long numbers so they always show in full */
+.stp-input { padding: 0 2px !important; letter-spacing: -0.03em; }
+@media (max-width: 360px) {
+  .stp { padding: 8px 6px; }
+  .stp-row { grid-template-columns: 38px 1fr 38px; gap: 3px; }
+  .stp-grid { gap: 8px; }
+}
 .stp-input.roll-up { animation: roll-up 0.22s ease-out; }
 .stp-input.roll-down { animation: roll-down 0.22s ease-out; }
 @keyframes roll-up { from { transform: translateY(40%); opacity: 0.2; } to { transform: none; opacity: 1; } }

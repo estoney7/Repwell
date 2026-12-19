@@ -72,6 +72,7 @@ export function Stepper({ label, value, step, big, fine, min = 0, onChange, inte
           label={label}
           value={value}
           autoFocus={startTyping}
+          fit
           onChange={(v) => {
             const n = v == null ? null : integer ? Math.round(v) : v;
             latest.current = n;
