@@ -3,7 +3,7 @@ import { newId, nowIso } from './ids';
 import type { Unit } from './types';
 
 /**
- * Body log (2.29): bodyweight and tape measurements, one entry per day. Weight is
+ * Body log (2.30): bodyweight and tape measurements, one entry per day. Weight is
  * stored in kg and lengths in cm, like every other weight in the app; the unit
  * setting only changes display (lb shows inches, kg shows cm).
  */

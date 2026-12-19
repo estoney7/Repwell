@@ -13,7 +13,7 @@ export interface BackupData {
   workouts: Workout[];
   /** Added in app 2.1; optional so older backup files still load. */
   gyms: GymProfile[];
-  /** Body log, added in app 2.29; optional so older backup files still load. */
+  /** Body log, added in app 2.30; optional so older backup files still load. */
   body: BodyEntry[];
   settings: Settings;
 }

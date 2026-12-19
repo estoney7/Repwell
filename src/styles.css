@@ -1048,7 +1048,7 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
   .bg-pulse::before, .bg-lava::before, .bg-lava::after, .bg-rain::before, .bg-rain::after, .bg-radar::before, .bg-waves::before, .bg-waves::after, .bg-beat::before, .bg-beat::after { animation: none; }
 }
 
-/* Body log (2.29) */
+/* Body log (2.30) */
 .body-day { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 10px; }
 .body-day-name { font-weight: 700; font-size: 1.05rem; }
 .body-day input[type='date'] { width: auto; flex: none; min-height: 40px; padding: 0 10px; font-size: 0.95rem; }
