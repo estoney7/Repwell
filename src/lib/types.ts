@@ -153,6 +153,8 @@ export interface Settings {
   theme?: Theme;
   /** Offer a picture to share after a workout or a new record. */
   shareCard?: boolean;
+  /** Measurements offered in the weigh in (keys of MEASURES, or 'bodyFat'). Default: waist only. */
+  bodyMeasures?: string[];
   /** Last day (YYYY-MM-DD) of a deload week; workouts started until then are lighter. */
   deloadUntil?: string | null;
   updatedAt: string;

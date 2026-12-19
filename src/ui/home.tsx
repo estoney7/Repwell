@@ -1,3 +1,4 @@
+import { BodyCard } from './body';
 import { finishedWorkouts } from '../lib/workouts';
 import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -53,6 +54,7 @@ export function HomeScreen({ onStart }: { onStart: (w: Workout) => void }) {
           </button>
           <BackupReminder />
           <ThisWeek finished={finished} templates={templates} onStart={start} />
+          <BodyCard />
           {finished[0] && <LastWorkout w={finished[0]} />}
           <QuickTemplates templates={templates} finished={finished} onStart={start} />
         </>

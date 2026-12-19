@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { Exercise, GymProfile, Settings, Template, Workout } from './types';
+import type { BodyEntry } from './body';
 import { DEFAULT_SETTINGS } from './types';
 
 export interface Snapshot {
@@ -20,6 +21,7 @@ export class RepwellDB extends Dexie {
   settings!: Table<Settings, string>;
   snapshots!: Table<Snapshot, number>;
   gyms!: Table<GymProfile, string>;
+  body!: Table<BodyEntry, string>;
 
   constructor(name = 'repwell') {
     super(name);
@@ -31,6 +33,7 @@ export class RepwellDB extends Dexie {
       snapshots: '++id, createdAt'
     });
     this.version(2).stores({ gyms: 'id, name, updatedAt' });
+    this.version(3).stores({ body: 'id, date, updatedAt' });
   }
 }
 

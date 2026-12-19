@@ -15,9 +15,10 @@ import { ExercisePicker } from './exercisePicker';
 import { PullRefresh, refreshApp } from './pullRefresh';
 import { HeatMap } from './heatmap';
 import { weekStreak } from '../lib/streak';
+import { BodyView } from './body';
 
-type View = 'overview' | 'log' | 'lifts' | 'muscles';
-const VIEWS: [View, string][] = [['overview', 'Overview'], ['log', 'Log'], ['lifts', 'Lifts'], ['muscles', 'Muscles']];
+type View = 'overview' | 'log' | 'lifts' | 'body' | 'muscles';
+const VIEWS: [View, string][] = [['overview', 'Overview'], ['log', 'Log'], ['lifts', 'Lifts'], ['body', 'Body'], ['muscles', 'Muscles']];
 const DAY = 86400000;
 const WEEK = 7 * DAY;
 const VIEW_KEY = 'repwell.progressView';
@@ -45,12 +46,14 @@ export function ProgressScreen() {
         <h1>Progress</h1>
         {loaded && <span className="muted small">{plural(workouts.length, 'workout')} logged</span>}
       </header>
-      <div className="seg sticky-seg" role="tablist">
+      <div className="seg sticky-seg five" role="tablist">
         {VIEWS.map(([v, label]) => (
           <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{label}</button>
         ))}
       </div>
-      {loaded && workouts.length === 0 ? (
+      {view === 'body' ? (
+        <BodyView />
+      ) : loaded && workouts.length === 0 ? (
         <div className="panel empty-state">
           <p>Finished workouts, records and charts show up here.</p>
           <a className="btn block" href="#settings">Import history from Caliber, Strong or Hevy</a>
