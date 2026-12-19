@@ -157,7 +157,7 @@ export interface Settings {
   deloadUntil?: string | null;
   updatedAt: string;
 }
-export type Background = 'glow' | 'grid' | 'knurl' | 'tread' | 'rubber' | 'chalk' | 'aurora' | 'carbon' | 'brushed' | 'neon' | 'lights' | 'dust' | 'smoke' | 'concrete' | 'brick' | 'hex' | 'cage' | 'retro' | 'spot' | 'embers' | 'plain';
+export type Background = 'glow' | 'grid' | 'knurl' | 'tread' | 'rubber' | 'chalk' | 'aurora' | 'carbon' | 'brushed' | 'neon' | 'lights' | 'dust' | 'smoke' | 'concrete' | 'brick' | 'hex' | 'cage' | 'retro' | 'spot' | 'embers' | 'pulse' | 'lava' | 'rain' | 'radar' | 'waves' | 'beat' | 'plain';
 export interface Profile {
   /** Which published standards to compare with: men's or women's. */
   sex: 'male' | 'female' | null;

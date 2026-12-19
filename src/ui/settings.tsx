@@ -83,6 +83,12 @@ export function SettingsScreen() {
             <option value="retro">Retro grid (moves)</option>
             <option value="spot">Spotlights (moves)</option>
             <option value="embers">Embers (moves)</option>
+            <option value="pulse">Heartbeat (moves)</option>
+            <option value="lava">Lava lamp (moves)</option>
+            <option value="rain">Rain (moves)</option>
+            <option value="radar">Radar (moves)</option>
+            <option value="waves">Waves (moves)</option>
+            <option value="beat">Beat (moves)</option>
             <option value="plain">Plain</option>
           </select>
         </label>
@@ -304,7 +310,7 @@ function ScreenCheck() {
   );
 }
 
-const BACKGROUNDS: Background[] = ['glow', 'grid', 'knurl', 'tread', 'rubber', 'chalk', 'aurora', 'carbon', 'brushed', 'neon', 'lights', 'dust', 'smoke', 'concrete', 'brick', 'hex', 'cage', 'retro', 'spot', 'embers', 'plain'];
+const BACKGROUNDS: Background[] = ['glow', 'grid', 'knurl', 'tread', 'rubber', 'chalk', 'aurora', 'carbon', 'brushed', 'neon', 'lights', 'dust', 'smoke', 'concrete', 'brick', 'hex', 'cage', 'retro', 'spot', 'embers', 'pulse', 'lava', 'rain', 'radar', 'waves', 'beat', 'plain'];
 
 /** Older saves may hold a style that was removed; show those as Glow. */
 export function bgValue(b: string | undefined): Background {
