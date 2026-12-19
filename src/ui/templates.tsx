@@ -1,6 +1,6 @@
 import { SwapSheet } from './swap';
 import { rangeFor } from '../lib/progression';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { newId, nowIso } from '../lib/ids';
@@ -14,7 +14,7 @@ import { ScheduleEditor, useSchedule } from './schedule';
 import { useDragReorder } from './reorder';
 import { dismissUndo, offerUndo } from '../lib/undo';
 
-export function TemplatesScreen() {
+export function TemplatesScreen({ title = 'Templates', seg }: { title?: string; seg?: ReactNode } = {}) {
   const templates = (useLiveQuery(() => db.templates.orderBy('name').toArray(), []) ?? []).sort(
     (a, b) => (a.program ?? '~').localeCompare(b.program ?? '~') || (a.programOrder ?? 0) - (b.programOrder ?? 0) || a.name.localeCompare(b.name)
   );
@@ -33,11 +33,12 @@ export function TemplatesScreen() {
   return (
     <section>
       <header className="screen-head">
-        <h1>Templates</h1>
+        <h1>{title}</h1>
         <button className="btn small" onClick={() => setEditing(blank())}>
           <Icon name="plus" size={16} /> New
         </button>
       </header>
+      {seg}
       <ScheduleSummary programs={[...new Set(shown.map((t) => t.program).filter(Boolean))] as string[]} />
       {shown.length === 0 && <p className="muted">A template is a saved list of exercises and sets you can start in one tap.</p>}
       {groups.map(([program, list]) => (

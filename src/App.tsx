@@ -9,8 +9,7 @@ import { ExercisesContext, Icon, SettingsContext, type IconName } from './ui/com
 import { WorkoutScreen } from './ui/workout';
 import { ProgressScreen } from './ui/progressTab';
 import { runMigrations } from './lib/migrations';
-import { TemplatesScreen } from './ui/templates';
-import { ExercisesScreen } from './ui/exercises';
+import { LibraryScreen, type LibraryView } from './ui/library';
 import { bgValue, SettingsScreen } from './ui/settings';
 import { applyAccent } from './lib/theme';
 import { RestTimerBar } from './ui/restTimer';
@@ -19,15 +18,21 @@ import { UndoBar } from './ui/undoBar';
 const TABS = [
   { id: 'workout', label: 'Workout', icon: 'dumbbell' },
   { id: 'progress', label: 'Progress', icon: 'chart' },
-  { id: 'templates', label: 'Templates', icon: 'list' },
-  { id: 'exercises', label: 'Exercises', icon: 'book' },
+  { id: 'library', label: 'Library', icon: 'book' },
   { id: 'settings', label: 'Settings', icon: 'gear' }
 ] as const satisfies readonly { id: string; label: string; icon: IconName }[];
 type Tab = (typeof TABS)[number]['id'];
 
+// Templates and Exercises share the Library tab. Old links (#templates, #exercises) still work
+// and open the matching side.
 function tabFromHash(): Tab {
-  const h = location.hash.replace('#', '').replace(/^history$/, 'progress');
+  const h = location.hash.replace('#', '').replace(/^history$/, 'progress').replace(/^(templates|exercises)$/, 'library');
   return (TABS.find((t) => t.id === h)?.id ?? 'workout') as Tab;
+}
+
+function libViewFromHash(): LibraryView | null {
+  const h = location.hash.replace('#', '');
+  return h === 'templates' || h === 'exercises' ? h : null;
 }
 
 const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
@@ -35,6 +40,12 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 
 export function App() {
   const [tab, setTab] = useState<Tab>(tabFromHash);
+  const [libView, setLibView] = useState<LibraryView>(() => libViewFromHash() ?? ((sessionStorage.getItem('repwell.libraryView') as LibraryView) || 'templates'));
+  const chooseLibView = (v: LibraryView) => {
+    setLibView(v);
+    sessionStorage.setItem('repwell.libraryView', v);
+    window.scrollTo(0, 0);
+  };
   const settings = useLiveQuery(() => getSettings(), []) ?? DEFAULT_SETTINGS;
   useEffect(() => applyAccent(settings.accent, settings.theme), [settings.accent, settings.theme]);
   const custom = useLiveQuery(() => db.customExercises.toArray(), []);
@@ -67,7 +78,14 @@ export function App() {
     };
     addEventListener('focusin', onIn);
     addEventListener('focusout', onOut);
-    const onHash = () => setTab(tabFromHash());
+    const onHash = () => {
+      setTab(tabFromHash());
+      const v = libViewFromHash();
+      if (v) {
+        setLibView(v);
+        sessionStorage.setItem('repwell.libraryView', v);
+      }
+    };
     addEventListener('hashchange', onHash);
     return () => {
       removeEventListener('hashchange', onHash);
@@ -109,8 +127,7 @@ export function App() {
           )}
           {tab === 'workout' && <WorkoutScreen />}
           {tab === 'progress' && <ProgressScreen />}
-          {tab === 'templates' && <TemplatesScreen />}
-          {tab === 'exercises' && <ExercisesScreen />}
+          {tab === 'library' && <LibraryScreen view={libView} onView={chooseLibView} />}
           {tab === 'settings' && <SettingsScreen />}
         </main>
         <RestTimerBar />

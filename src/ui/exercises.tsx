@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { newId, nowIso } from '../lib/ids';
@@ -298,7 +298,7 @@ export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: {
   );
 }
 
-export function ExercisesScreen() {
+export function ExercisesScreen({ title = 'Exercises', seg }: { title?: string; seg?: ReactNode } = {}) {
   const { all } = useExercises();
   const [q, setQ] = useState('');
   const [muscle, setMuscle] = useState('');
@@ -313,11 +313,12 @@ export function ExercisesScreen() {
   return (
     <section>
       <header className="screen-head">
-        <h1>Exercises</h1>
+        <h1>{title}</h1>
         <button className="btn small" onClick={() => setCreating(true)}>
           <Icon name="plus" size={16} /> New
         </button>
       </header>
+      {seg}
       <div className="search">
         <Icon name="search" size={18} />
         <input type="search" placeholder={`Search ${all.length} exercises`} value={q} onChange={(e) => setQ(e.target.value)} />

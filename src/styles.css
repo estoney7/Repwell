@@ -1047,3 +1047,6 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 @media (prefers-reduced-motion: reduce) {
   .bg-pulse::before, .bg-lava::before, .bg-lava::after, .bg-rain::before, .bg-rain::after, .bg-radar::before, .bg-waves::before, .bg-waves::after, .bg-beat::before, .bg-beat::after { animation: none; }
 }
+
+/* Library tab: counts beside Templates and Exercises */
+.seg-count { font-weight: 500; font-size: 0.8em; opacity: 0.6; margin-left: 4px; font-variant-numeric: tabular-nums; }
