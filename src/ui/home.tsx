@@ -64,7 +64,7 @@ export function HomeScreen({ onStart }: { onStart: (w: Workout) => void }) {
 }
 
 /** "Day 3: Back" shows as "Back" next to its number badge. */
-export const shortName = (t: Template) => (t.programOrder ? t.name.replace(/^day\s*\d+\s*[:.-]\s*/i, '') || t.name : t.name);
+export const shortName = (t: Template) => (t.program && t.programOrder ? t.name.replace(/^day\s*\d+\s*[:.-]\s*/i, '') || t.name : t.name);
 
 function templateMeta(t: Template) {
   const sets = t.items.reduce((n, i) => n + i.sets.length, 0);
@@ -369,7 +369,7 @@ export function DayDetail({ d, finished, plan, templates, onStart }: { d: Date; 
       })}
       {!logged.length && planned?.kind === 'train' && planned.template && (
         <div className="trow static">
-          <span className="order">{planned.template.programOrder ?? <Icon name="list" size={15} />}</span>
+          <span className="order">{(planned.template.program && planned.template.programOrder) || <Icon name="list" size={15} />}</span>
           <span className="grow">
             <span className="trow-name clamp">{shortName(planned.template)}</span>
             <span className="muted small">Planned · {templateMeta(planned.template)}</span>
@@ -608,7 +608,7 @@ function QuickTemplates({ templates, finished, onStart }: { templates: Template[
         {templates.map((t) => (
           <li key={t.id}>
             <button className="trow" onClick={() => onStart(t)}>
-              {t.programOrder ? <span className="order">{t.programOrder}</span> : <span className="order blank"><Icon name="list" size={15} /></span>}
+              {t.program && t.programOrder ? <span className="order">{t.programOrder}</span> : <span className="order blank"><Icon name="list" size={15} /></span>}
               <span className="grow">
                 <span className="clamp trow-name">{shortName(t)}</span>
                 <span className="muted small">
