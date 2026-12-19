@@ -75,6 +75,14 @@ export function SettingsScreen() {
             <option value="neon">Neon</option>
             <option value="lights">Gym lights</option>
             <option value="dust">Chalk dust (moves)</option>
+            <option value="smoke">Smoke (moves)</option>
+            <option value="concrete">Concrete</option>
+            <option value="brick">Garage brick</option>
+            <option value="hex">Hex floor</option>
+            <option value="cage">Cage</option>
+            <option value="retro">Retro grid (moves)</option>
+            <option value="spot">Spotlights (moves)</option>
+            <option value="embers">Embers (moves)</option>
             <option value="plain">Plain</option>
           </select>
         </label>
@@ -296,7 +304,7 @@ function ScreenCheck() {
   );
 }
 
-const BACKGROUNDS: Background[] = ['glow', 'grid', 'knurl', 'tread', 'rubber', 'chalk', 'aurora', 'carbon', 'brushed', 'neon', 'lights', 'dust', 'plain'];
+const BACKGROUNDS: Background[] = ['glow', 'grid', 'knurl', 'tread', 'rubber', 'chalk', 'aurora', 'carbon', 'brushed', 'neon', 'lights', 'dust', 'smoke', 'concrete', 'brick', 'hex', 'cage', 'retro', 'spot', 'embers', 'plain'];
 
 /** Older saves may hold a style that was removed; show those as Glow. */
 export function bgValue(b: string | undefined): Background {
