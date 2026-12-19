@@ -2,6 +2,7 @@ import { db, getSettings } from './db';
 import type { Exercise, GymProfile, LoggedSet, Settings, Template, Workout, WorkoutEntry } from './types';
 import { DEFAULT_SETTINGS } from './types';
 import { nowIso } from './ids';
+import { MEASURES, syncProfileWeight, type BodyEntry, type Measure } from './body';
 
 export const BACKUP_FORMAT = 'repwell-backup';
 export const BACKUP_VERSION = 1;
@@ -12,6 +13,8 @@ export interface BackupData {
   workouts: Workout[];
   /** Added in app 2.1; optional so older backup files still load. */
   gyms: GymProfile[];
+  /** Body log, added in app 2.29; optional so older backup files still load. */
+  body: BodyEntry[];
   settings: Settings;
 }
 
@@ -20,16 +23,17 @@ export interface BackupFile {
   version: number;
   exportedAt: string;
   appVersion: string;
-  counts: { customExercises: number; templates: number; workouts: number; gyms?: number };
+  counts: { customExercises: number; templates: number; workouts: number; gyms?: number; body?: number };
   data: BackupData;
 }
 
 export async function buildBackup(): Promise<BackupFile> {
-  const [customExercises, templates, workouts, gyms, settings] = await Promise.all([
+  const [customExercises, templates, workouts, gyms, body, settings] = await Promise.all([
     db.customExercises.toArray(),
     db.templates.toArray(),
     db.workouts.toArray(),
     db.gyms.toArray(),
+    db.body.toArray(),
     getSettings()
   ]);
   return {
@@ -37,8 +41,8 @@ export async function buildBackup(): Promise<BackupFile> {
     version: BACKUP_VERSION,
     exportedAt: nowIso(),
     appVersion: __APP_VERSION__,
-    counts: { customExercises: customExercises.length, templates: templates.length, workouts: workouts.length, gyms: gyms.length },
-    data: { customExercises, templates, workouts, gyms, settings }
+    counts: { customExercises: customExercises.length, templates: templates.length, workouts: workouts.length, gyms: gyms.length, body: body.length },
+    data: { customExercises, templates, workouts, gyms, body, settings }
   };
 }
 
@@ -49,6 +53,8 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 const SET_TYPES = ['normal', 'warmup', 'drop', 'failure'];
 const setType = (v: unknown) => (SET_TYPES.includes(v as string) ? (v as LoggedSet['type']) : 'normal');
+const repRange = (v: any) =>
+  v && typeof v.low === 'number' && typeof v.high === 'number' && v.low > 0 && v.high >= v.low ? { repRange: { low: v.low, high: v.high } } : {};
 
 function cleanSet(s: any): LoggedSet {
   if (!s || typeof s.id !== 'string') throw new BackupError('A set is missing its id.');
@@ -72,6 +78,7 @@ function cleanEntry(e: any): WorkoutEntry {
     supersetId: typeof e.supersetId === 'string' ? e.supersetId : null,
     notes: str(e.notes),
     target: str(e.target) || undefined,
+    ...repRange(e.repRange),
     sets: arr(e.sets).map(cleanSet)
   };
 }
@@ -112,6 +119,7 @@ function cleanTemplate(t: any): Template {
         supersetId: typeof i.supersetId === 'string' ? i.supersetId : null,
         notes: str(i.notes),
         target: str(i.target) || undefined,
+        ...repRange(i.repRange),
         sets: arr<any>(i.sets).map((s) => ({ reps: num(s?.reps), weightKg: num(s?.weightKg), rpe: num(s?.rpe), type: setType(s?.type) }))
       };
     })
@@ -153,6 +161,25 @@ function cleanGym(g: any): GymProfile {
   };
 }
 
+function cleanBody(b: any): BodyEntry {
+  if (!b || typeof b.id !== 'string' || typeof b.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(b.date)) throw new BackupError('A body log entry is missing its id or date.');
+  const sizesCm: Partial<Record<Measure, number>> = {};
+  for (const m of MEASURES) {
+    const v = num(b.sizesCm?.[m.key]);
+    if (v != null && v > 0) sizesCm[m.key] = v;
+  }
+  return {
+    id: b.id,
+    date: b.date,
+    weightKg: num(b.weightKg),
+    bodyFat: num(b.bodyFat),
+    sizesCm,
+    notes: str(b.notes),
+    createdAt: str(b.createdAt, nowIso()),
+    updatedAt: str(b.updatedAt, nowIso())
+  };
+}
+
 /** Parse and validate a backup file's text. Throws BackupError with a plain message. */
 export function parseBackup(text: string): BackupFile {
   let raw: any;
@@ -170,6 +197,7 @@ export function parseBackup(text: string): BackupFile {
     templates: arr(d.templates).map(cleanTemplate),
     workouts: arr(d.workouts).map(cleanWorkout),
     gyms: arr(d.gyms).map(cleanGym),
+    body: arr(d.body).map(cleanBody),
     settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}), id: 'settings' }
   };
   return {
@@ -177,7 +205,7 @@ export function parseBackup(text: string): BackupFile {
     version: raw.version,
     exportedAt: str(raw.exportedAt),
     appVersion: str(raw.appVersion),
-    counts: { customExercises: data.customExercises.length, templates: data.templates.length, workouts: data.workouts.length, gyms: data.gyms.length },
+    counts: { customExercises: data.customExercises.length, templates: data.templates.length, workouts: data.workouts.length, gyms: data.gyms.length, body: data.body.length },
     data
   };
 }
@@ -195,9 +223,9 @@ export interface ImportResult {
 export async function restoreBackup(file: BackupFile, mode: 'merge' | 'replace'): Promise<ImportResult> {
   await takeSnapshot(`Before ${mode === 'replace' ? 'replacing with' : 'merging'} backup from ${file.exportedAt.slice(0, 10)}`);
   const result: ImportResult = { added: 0, updated: 0, unchanged: 0 };
-  await db.transaction('rw', [db.customExercises, db.templates, db.workouts, db.gyms, db.settings], async () => {
+  await db.transaction('rw', [db.customExercises, db.templates, db.workouts, db.gyms, db.body, db.settings], async () => {
     if (mode === 'replace') {
-      await Promise.all([db.customExercises.clear(), db.templates.clear(), db.workouts.clear(), db.gyms.clear()]);
+      await Promise.all([db.customExercises.clear(), db.templates.clear(), db.workouts.clear(), db.gyms.clear(), db.body.clear()]);
       await db.settings.put(file.data.settings);
     }
     const tables = [
@@ -218,7 +246,21 @@ export async function restoreBackup(file: BackupFile, mode: 'merge' | 'replace')
         } else result.unchanged++;
       }
     }
+    // Body log: one entry per day, so an entry made on another phone for the same
+    // day (a different id) is matched by date; the newer one wins.
+    for (const row of file.data.body ?? []) {
+      const existing = (await db.body.get(row.id)) ?? (await db.body.where('date').equals(row.date).first());
+      if (!existing) {
+        await db.body.put(row);
+        result.added++;
+      } else if (row.updatedAt > existing.updatedAt) {
+        if (existing.id !== row.id) await db.body.delete(existing.id);
+        await db.body.put(row);
+        result.updated++;
+      } else result.unchanged++;
+    }
   });
+  await syncProfileWeight();
   // Bring older program exercises in the restored data up to date.
   await (await import('./migrations')).runMigrations();
   return result;

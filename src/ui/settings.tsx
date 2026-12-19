@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { disablePush, enablePush, PUSH_URL, pushState, testPush } from '../lib/push';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveSettings } from '../lib/db';
+import { bodyEntries, bodyToCsv } from '../lib/body';
 import { backupFileName, buildBackup, parseBackup, restoreBackup, workoutsToCsv, BackupError, type BackupFile } from '../lib/backup';
 import { epley1RM, formatClock, formatWeight, platesPerSide } from '../lib/calc';
 import type { Background, Unit } from '../lib/types';
@@ -169,7 +170,7 @@ function BackupSection() {
   const save = async () => {
     const b = await saveBackupNow();
     if (!b) return;
-    setMsg(`Backup made with ${b.counts.workouts} workouts, ${b.counts.templates} templates and ${b.counts.customExercises} custom exercises.`);
+    setMsg(`Backup made with ${b.counts.workouts} workouts, ${b.counts.templates} templates and ${b.counts.customExercises} custom exercises${b.counts.body ? `, plus ${b.counts.body} body log entries` : ''}.`);
   };
 
   const pick = async (f: File | undefined) => {
@@ -205,6 +206,10 @@ function BackupSection() {
     await shareOrDownload(`repwell-sets-${new Date().toISOString().slice(0, 10)}.csv`, workoutsToCsv(ws, (id) => exerciseName(byId, id)), 'text/csv');
   };
 
+  const bodyCsv = async () => {
+    await shareOrDownload(`repwell-body-${new Date().toISOString().slice(0, 10)}.csv`, bodyToCsv(await bodyEntries()), 'text/csv');
+  };
+
   return (
     <>
       <h3>Programs</h3>
@@ -229,6 +234,7 @@ function BackupSection() {
         <input ref={fileRef} type="file" hidden onChange={(e) => pick(e.target.files?.[0])} />
         <button className="btn block" onClick={() => setImporting(true)}>Import from Caliber, Strong or Hevy</button>
         <button className="btn block" onClick={csv}>Export all sets as CSV</button>
+        <button className="btn block" onClick={bodyCsv}>Export body log as CSV</button>
         <button className="btn block" onClick={() => setShowSnaps(true)}>Restore points ({snapCount})</button>
         {persisted === false && (
           <button className="link small" onClick={async () => setPersisted(await navigator.storage.persist())}>
@@ -244,7 +250,7 @@ function BackupSection() {
         <Sheet title="Restore backup" onClose={() => setPending(null)}>
           <p>
             File from {pending.exportedAt ? fmtDate(pending.exportedAt, { year: 'numeric', month: 'short', day: 'numeric' }) : 'an unknown date'}: {pending.counts.workouts} workouts,{' '}
-            {pending.counts.templates} templates, {pending.counts.customExercises} custom exercises.
+            {pending.counts.templates} templates, {pending.counts.customExercises} custom exercises{pending.counts.body ? `, ${pending.counts.body} body log entries` : ''}.
           </p>
           <button className="btn primary block" onClick={() => restore('merge')}>Add to what is here</button>
           <p className="muted small">Keeps everything on this phone and adds what is new. Where the same item exists in both, the newer one wins.</p>

@@ -46,7 +46,7 @@ export function primeKeyboard() {
   el.focus({ preventScroll: true });
 }
 
-function Stepper({ label, value, step, big, fine, min = 0, onChange, integer = false, startTyping = false }: { label: string; value: number | null; step: number; big: number; fine?: number; min?: number; onChange: (v: number | null) => void; integer?: boolean; startTyping?: boolean }) {
+export function Stepper({ label, value, step, big, fine, min = 0, onChange, integer = false, startTyping = false }: { label: string; value: number | null; step: number; big: number; fine?: number; min?: number; onChange: (v: number | null) => void; integer?: boolean; startTyping?: boolean }) {
   // A typed number is saved when the field loses focus, which happens just before a
   // plus or minus tap runs, so the bump starts from what was typed, not the old value.
   const latest = useRef(value);
