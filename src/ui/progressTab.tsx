@@ -16,6 +16,7 @@ import { PullRefresh, refreshApp } from './pullRefresh';
 import { HeatMap } from './heatmap';
 import { weekStreak } from '../lib/streak';
 import { BodyView } from './body';
+import { bodyEntries, rollingAverage, series, weightAt } from '../lib/body';
 
 type View = 'overview' | 'log' | 'lifts' | 'body' | 'muscles';
 const VIEWS: [View, string][] = [['overview', 'Overview'], ['log', 'Log'], ['lifts', 'Lifts'], ['body', 'Body'], ['muscles', 'Muscles']];
@@ -332,12 +333,20 @@ interface LiftStat {
   best1rm: number;
 }
 
+const LIFT_RANGES: [number, string][] = [[90, '3 mo'], [180, '6 mo'], [365, '1 yr'], [0, 'All']];
+const fmtOv = (v: number) => String(Math.round(v * 10) / 10);
+
 function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; selectedId: string | null; onSelect: (id: string) => void }) {
   const { unit } = useSettings();
   const { byId } = useExercises();
   const [metric, setMetric] = useState<Metric>('1rm');
   const [q, setQ] = useState('');
   const [picking, setPicking] = useState(false);
+  const [range, setRange] = useState<number>(0);
+  const [showBw, setShowBw] = useState(() => localStorage.getItem('rw.liftBw') !== '0');
+  const toggleBw = () => { localStorage.setItem('rw.liftBw', showBw ? '0' : '1'); setShowBw(!showBw); };
+  const bodyQ = useLiveQuery(() => bodyEntries(), []);
+  const bw = useMemo(() => series(bodyQ ?? [], 'weight').map((p) => ({ t: p.t, v: Number(formatWeight(p.v, unit)) })), [bodyQ, unit]);
 
   const stats = useMemo(() => {
     const m = new Map<string, LiftStat>();
@@ -372,9 +381,19 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
               }
         return { t: new Date(w.startedAt).getTime(), v: metric === 'reps' ? v : Number(formatWeight(v, unit)) };
       })
-      .filter((p) => p.v > 0)
+      .filter((p) => p.v > 0 && (!range || p.t >= Date.now() - range * 86_400_000))
       .sort((a, b) => a.t - b.t);
-  }, [workouts, selected, metric, unit]);
+  }, [workouts, selected, metric, unit, range]);
+
+  // Strength against bodyweight: the lift divided by the weigh in nearest that session.
+  const ratio = useMemo(() => {
+    if (!bw.length || (metric !== '1rm' && metric !== 'heaviest')) return null;
+    const rs = points.map((p) => { const b = weightAt(bw, p.t); return b ? { t: p.t, r: p.v / b, b } : null; }).filter((x): x is { t: number; r: number; b: number } => !!x);
+    return rs.length ? { first: rs[0], latest: rs[rs.length - 1], n: rs.length } : null;
+  }, [bw, points, metric]);
+  const overlayOn = showBw && bw.length > 0;
+  // Daily weight swings with water and food; the 7 day average is the line worth reading against a lift.
+  const bwAvg = useMemo(() => rollingAverage(bw), [bw]);
 
   const best = points.length ? Math.max(...points.map((p) => p.v)) : 0;
   const latest = points[points.length - 1]?.v ?? 0;
@@ -396,8 +415,16 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
               <button key={k} className={`chip ${metric === k ? 'on' : ''}`} onClick={() => setMetric(k)}>{METRIC_SHORT[k]}</button>
             ))}
           </div>
+          <div className="chips metric-chips">
+            {LIFT_RANGES.map(([r, label]) => (
+              <button key={r} className={`chip ${r === range ? 'on' : ''}`} onClick={() => setRange(r)}>{label}</button>
+            ))}
+            {bw.length > 0 && (
+              <button className={`chip bw-chip ${showBw ? 'on' : ''}`} aria-pressed={showBw} onClick={toggleBw}>Bodyweight</button>
+            )}
+          </div>
           {points.length < 2 ? (
-            <p className="muted small">Needs at least 2 sessions of this exercise to draw a chart.</p>
+            <p className="muted small">{range ? 'Fewer than 2 sessions in this range. Pick a longer one.' : 'Needs at least 2 sessions of this exercise to draw a chart.'}</p>
           ) : (
             <>
               <div className="stat-grid three">
@@ -405,7 +432,24 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
                 <div><span className="muted small">Best</span><strong>{fmtV(best)}</strong></div>
                 <div><span className="muted small">Change</span><strong className={latest >= first ? 'up-text' : 'down-text'}>{latest >= first ? '+' : ''}{metric === 'reps' ? latest - first : Math.round((latest - first) * 10) / 10}</strong></div>
               </div>
-              <TrendChart points={points} unit={metric === 'reps' ? 'reps' : unit} label={METRIC_LABEL[metric]} />
+              <TrendChart
+                points={points}
+                unit={metric === 'reps' ? 'reps' : unit}
+                label={METRIC_LABEL[metric]}
+                overlay={overlayOn ? { points: bwAvg, unit, label: bw.length > 3 ? 'Bodyweight, 7 day average' : 'Bodyweight' } : null}
+              />
+              {overlayOn && !bw.some((p) => p.t <= points[points.length - 1].t) && (
+                <p className="muted small">Your weigh ins start after the last session in this range, so the bodyweight line will show once you train again.</p>
+              )}
+              {ratio && (
+                <p className="bw-ratio small">
+                  <strong>{ratio.latest.r.toFixed(2)} x bodyweight</strong>
+                  <span className="muted">
+                    {' '}latest {metric === '1rm' ? 'est. 1RM' : 'heaviest'} at {fmtOv(ratio.latest.b)} {unit}
+                    {ratio.n > 1 && ratio.first.t !== ratio.latest.t ? `, was ${ratio.first.r.toFixed(2)} on ${fmtDate(new Date(ratio.first.t).toISOString(), { month: 'short', day: 'numeric' })}` : ''}
+                  </span>
+                </p>
+              )}
             </>
           )}
         </div>

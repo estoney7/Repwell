@@ -10,7 +10,8 @@ import { COMEBACK_DAYS } from '../lib/progression';
 import { flameScale, weekStreak } from '../lib/streak';
 import { saveSettings } from '../lib/db';
 import type { Template, Workout } from '../lib/types';
-import { exerciseName, fmtDate, Icon, plural, Sheet, useExercises, useSettings } from './common';
+import { exerciseName, fmtDate, Icon, plural, Sheet, useExercises, useNow, useSettings } from './common';
+import { basisText, estimateTemplate, fmtClock, fmtLength, roundEstimate } from '../lib/duration';
 import { WorkoutDetail } from './history';
 import { BackupReminder, UnlockProgram } from './unlock';
 import { GymSelect } from './gyms';
@@ -144,6 +145,7 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
           <>
             <div className="hero-title">Next: {t.name}</div>
             <div className="hero-meta">{nextTrain!.date.toLocaleDateString('en-CA', { weekday: 'long' })} · {templateMeta(t)}</div>
+            <FinishTime t={t} finished={finished} />
             {easeNote}
             {round && <RoundLine round={round} />}
             <button className="btn block" onClick={() => onStart(t, ease)}>Train anyway</button>
@@ -188,6 +190,7 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
           {templateMeta(picked)}
           {last ? ` · last done ${fmtDate(last.startedAt, { month: 'short', day: 'numeric' })}` : ''}
         </div>
+        <FinishTime t={picked} finished={finished} />
         <div className="hero-preview">{preview(picked)}</div>
         {canPick && (
           <div className="day-pick" role="radiogroup" aria-label="Choose a day">
@@ -598,6 +601,11 @@ function QuickTemplates({ templates, finished, onStart }: { templates: Template[
   if (!templates.length) return null;
   const lastDone = new Map<string, string>();
   for (const w of finished) if (w.templateId && !lastDone.has(w.templateId)) lastDone.set(w.templateId, w.startedAt);
+  const lengths = new Map<string, string>();
+  for (const t of templates) {
+    const e = estimateTemplate(t, finished);
+    if (e) lengths.set(t.id, fmtLength(roundEstimate(e.ms)));
+  }
   return (
     <div className="panel">
       <div className="panel-head">
@@ -614,6 +622,7 @@ function QuickTemplates({ templates, finished, onStart }: { templates: Template[
                 <span className="muted small">
                   {templateMeta(t)}
                   {lastDone.get(t.id) ? ` · ${fmtDate(lastDone.get(t.id)!, { month: 'short', day: 'numeric' })}` : ''}
+                  {lengths.get(t.id) ? ` · about ${lengths.get(t.id)}` : ''}
                 </span>
               </span>
               <span className="play" aria-label={`Start ${t.name}`}><Icon name="play" size={14} /></span>
@@ -621,6 +630,23 @@ function QuickTemplates({ templates, finished, onStart }: { templates: Template[
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** "About 55 min · done by 7:40 p.m." under the day, before Start. Updates every 30 s. */
+function FinishTime({ t, finished }: { t: Template; finished: Workout[] }) {
+  const now = useNow(30_000);
+  const est = useMemo(() => estimateTemplate(t, finished), [t, finished]);
+  if (!est) return null;
+  const ms = roundEstimate(est.ms);
+  return (
+    <div className="hero-finish">
+      <Icon name="timer" size={15} />
+      <span>
+        <strong>About {fmtLength(ms)}</strong> · done by {fmtClock(now + est.ms)}
+        <span className="hero-finish-basis"> · {basisText(est)}</span>
+      </span>
     </div>
   );
 }

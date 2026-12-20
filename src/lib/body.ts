@@ -213,3 +213,21 @@ export function bodyToCsv(entries: BodyEntry[]): string {
   ]);
   return [head, ...rows].map((r) => r.join(',')).join('\n');
 }
+
+/**
+ * Bodyweight on a given day for strength against bodyweight (2.35): the last weigh in
+ * on or before it within 30 days, else the first one up to 14 days after. Null if none.
+ * `pts` oldest first, as series() gives them.
+ */
+export function weightAt(pts: Point[], t: number): number | null {
+  const DAY = 86_400_000;
+  let before: Point | undefined;
+  for (const p of pts) {
+    if (p.t <= t + DAY / 2) before = p;
+    else break;
+  }
+  if (before && t - before.t <= 30 * DAY) return before.v;
+  const after = pts.find((p) => p.t > t + DAY / 2);
+  if (after && after.t - t <= 14 * DAY) return after.v;
+  return null;
+}

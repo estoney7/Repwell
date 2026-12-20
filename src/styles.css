@@ -270,6 +270,10 @@ body::before {
 .hero.rest .hero-label { color: var(--muted); }
 .hero-title { font-size: 1.3rem; font-weight: 700; margin: 4px 0 2px; line-height: 1.2; }
 .hero-meta { color: var(--muted); font-size: 0.875rem; line-height: 1.35; }
+.hero-finish { display: flex; gap: 6px; align-items: flex-start; margin: 8px 0 0; font-size: 0.875rem; color: var(--text); line-height: 1.35; }
+.hero-finish svg { color: var(--accent); flex: none; margin-top: 2px; }
+.hero-finish-basis { color: var(--muted); }
+.finish-at { color: var(--text); white-space: nowrap; }
 .hero-preview { font-size: 0.8rem; color: var(--soft); margin: 8px 0 2px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hero .btn { margin: 10px 0 0; }
 .hero .link { padding: 8px 0 0; }
@@ -1098,3 +1102,10 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .tpl-order .ro-grip { width: 48px; flex: none; margin-right: -8px; }
 .tpl-order .ro-grip svg { display: block; }
 .tpl-order.dragging .trow { pointer-events: none; }
+
+/* 2.35 bodyweight overlay on lift charts */
+.chart-overlay { stroke: var(--text); stroke-opacity: 0.55; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.chart-key { display: inline-block; width: 14px; height: 0; margin: 0 6px 3px 0; vertical-align: middle; border-top: 2px solid var(--accent); }
+.chart-key.dashed { border-top: 2px dashed var(--text); opacity: 0.6; }
+.bw-ratio { margin: 4px 0 0; line-height: 1.4; }
+.bw-chip { margin-left: auto; }

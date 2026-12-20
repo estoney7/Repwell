@@ -1,0 +1,136 @@
+import type { Template, Workout } from './types';
+
+/**
+ * Workout length (2.35). Every workout already stores when it started and when it
+ * was finished; this turns that into an estimate of how long a day will take, so
+ * the finish time can show before Start.
+ *
+ * The estimate is per set, not per workout, so it still works when a template has
+ * gained or lost sets since last time, or when a past session was cut short:
+ *   1. history: your own pace on this template (median time per ticked set over the
+ *      last 6 times), times the sets in the template now. Needs 1 past session.
+ *   2. pace: the same, from your last 20 workouts of any kind. Needs 3.
+ *   3. plan: 40 s per set plus the rest times in the template, plus 1 min to set up
+ *      each exercise. Used before there is any history.
+ * Sessions under 8 min or over 4 h, or with fewer than 3 ticked sets, are ignored
+ * (imports without times, or a workout left open overnight).
+ */
+export type EstimateBasis = 'history' | 'pace' | 'plan';
+
+export interface Estimate {
+  ms: number;
+  basis: EstimateBasis;
+  /** How many past sessions the estimate is based on (0 for plan). */
+  n: number;
+}
+
+const MIN = 60_000;
+export const WORK_SEC = 40;
+export const SETUP_SEC = 60;
+const PLAUSIBLE_MIN = 8 * MIN;
+const PLAUSIBLE_MAX = 4 * 60 * MIN;
+
+export const workoutMs = (w: Pick<Workout, 'startedAt' | 'endedAt'>) =>
+  w.endedAt ? new Date(w.endedAt).getTime() - new Date(w.startedAt).getTime() : 0;
+
+const doneSets = (w: Workout) => w.entries.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0);
+
+export const templateSetCount = (t: Template) => t.items.reduce((n, i) => n + i.sets.length, 0);
+
+/** Time per ticked set in a finished workout, or null if it is not a usable sample. */
+export function msPerSet(w: Workout): number | null {
+  const ms = workoutMs(w);
+  const sets = doneSets(w);
+  if (ms < PLAUSIBLE_MIN || ms > PLAUSIBLE_MAX || sets < 3) return null;
+  return ms / sets;
+}
+
+export function median(xs: number[]): number {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+/** Plan based length from the template's sets and rest times. Supersets rest once per round. */
+export function planMs(t: Template): number {
+  let sec = 0;
+  const items = t.items;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const sets = it.sets.length;
+    if (!sets) continue;
+    sec += SETUP_SEC + sets * WORK_SEC;
+    const next = items[i + 1];
+    const midSuperset = !!it.supersetId && next?.supersetId === it.supersetId;
+    if (!midSuperset) {
+      // Rest after every set of this exercise (or round of the superset) except the very last of the workout.
+      const isLast = items.slice(i + 1).every((x) => !x.sets.length);
+      sec += it.restSec * (isLast ? sets - 1 : sets);
+    }
+  }
+  return sec * 1000;
+}
+
+/** Pace in ms per set from this template, else from all workouts. Null if there is no usable history. */
+export function paceFor(templateId: string | null, finished: Workout[]): { pace: number; basis: 'history' | 'pace'; n: number } | null {
+  if (templateId) {
+    const mine = finished.filter((w) => w.templateId === templateId).map(msPerSet).filter((x): x is number => x != null).slice(0, 6);
+    if (mine.length >= 1) return { pace: median(mine), basis: 'history', n: mine.length };
+  }
+  const any = finished.map(msPerSet).filter((x): x is number => x != null).slice(0, 20);
+  if (any.length >= 3) return { pace: median(any), basis: 'pace', n: any.length };
+  return null;
+}
+
+/** How long this template will take. `finished` is newest first, as finishedWorkouts() gives it. */
+export function estimateTemplate(t: Template, finished: Workout[]): Estimate | null {
+  const sets = templateSetCount(t);
+  if (!sets) return null;
+  const p = paceFor(t.id, finished);
+  if (p) return { ms: p.pace * sets, basis: p.basis, n: p.n };
+  return { ms: planMs(t), basis: 'plan', n: 0 };
+}
+
+/**
+ * Time left in a running workout: sets not yet ticked, at today's pace once 3 sets
+ * are done, otherwise at the usual pace. Null when nothing is left to do.
+ */
+export function estimateRemaining(w: Workout, finished: Workout[], now = Date.now()): number | null {
+  const left = w.entries.reduce((n, e) => n + e.sets.filter((s) => !s.done).length, 0);
+  if (!left) return null;
+  const done = doneSets(w);
+  const elapsed = now - new Date(w.startedAt).getTime();
+  let pace: number;
+  if (done >= 3 && elapsed > 0) pace = elapsed / done;
+  else {
+    const p = paceFor(w.templateId, finished);
+    if (p) pace = p.pace;
+    else {
+      const rests = w.entries.flatMap((e) => e.sets.map(() => e.restSec));
+      pace = (WORK_SEC + (rests.length ? median(rests) : 90)) * 1000;
+    }
+  }
+  return left * pace;
+}
+
+/** Rounds to 5 min above 30 min, so the estimate does not look more exact than it is. */
+export function roundEstimate(ms: number): number {
+  const min = ms / MIN;
+  return (min > 30 ? Math.round(min / 5) * 5 : Math.max(5, Math.round(min))) * MIN;
+}
+
+export function fmtLength(ms: number): string {
+  const min = Math.round(ms / MIN);
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  // Non-breaking spaces so "1 h 55 min" never wraps across lines.
+  return (min < 60 ? `${min} min` : m ? `${h} h ${m} min` : `${h} h`).replace(/ /g, '\u00a0');
+}
+
+export const fmtClock = (t: number) => new Date(t).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '\u00a0');
+
+export function basisText(e: Estimate): string {
+  if (e.basis === 'history') return e.n === 1 ? 'from last time' : `from your last ${e.n} times`;
+  if (e.basis === 'pace') return 'from your usual pace';
+  return 'from the rest times';
+}

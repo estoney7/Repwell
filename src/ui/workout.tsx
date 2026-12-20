@@ -1,4 +1,5 @@
 import { finishedWorkouts } from '../lib/workouts';
+import { estimateRemaining, fmtClock } from '../lib/duration';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFlip } from './motion';
 import { SwapSheet } from './swap';
@@ -124,6 +125,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
   useWakeLock(settings.keepAwake);
 
   const history = useLiveQuery(() => finishedWorkouts(), []) ?? [];
+  const remaining = estimateRemaining(w, history, now);
   const prs = useMemo(() => prsInWorkout(w, history), [w, history]);
 
   // Every change is written straight to the device, so nothing is lost if Safari reloads.
@@ -239,6 +241,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       <p className="muted small">
         Started {new Date(w.startedAt).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} · {formatDuration(now - new Date(w.startedAt).getTime())} ·{' '}
         {plural(workoutSetCount(w), 'set')} done
+        {remaining != null && <> · <span className="finish-at">done about {fmtClock(now + remaining)}</span></>}
       </p>
       {w.eased && (
         <p className="carried-hint small">

@@ -99,7 +99,17 @@ function Pictures({ images, name }: { images: string[]; name: string }) {
   return <img className="ex-img" src={imageUrl(images[i])} alt={`${name}, position ${i + 1}`} loading="lazy" />;
 }
 
-export function TrendChart({ points, unit, label = 'Best estimated 1RM per session' }: { points: { t: number; v: number }[]; unit: string; label?: string }) {
+export interface ChartOverlay {
+  points: { t: number; v: number }[];
+  unit: string;
+  label: string;
+}
+
+/**
+ * Line chart of one value per session. An overlay (bodyweight, 2.35) is drawn as a
+ * dashed line on its own scale over the same dates, so both trends fill the height.
+ */
+export function TrendChart({ points, unit, label = 'Best estimated 1RM per session', overlay }: { points: { t: number; v: number }[]; unit: string; label?: string; overlay?: ChartOverlay | null }) {
   if (points.length < 2) return null;
   const W = 320, H = 120, P = 8;
   const xs = points.map((p) => p.t), ys = points.map((p) => p.v);
@@ -107,19 +117,54 @@ export function TrendChart({ points, unit, label = 'Best estimated 1RM per sessi
   const sx = (t: number) => P + ((t - x0) / (x1 - x0 || 1)) * (W - 2 * P);
   const sy = (v: number) => H - P - ((v - y0) / (y1 - y0 || 1)) * (H - 2 * P);
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join(' ');
+  const ov = overlay ? overlayInRange(overlay.points, x0, x1) : [];
+  let od = '', oy0 = 0, oy1 = 0, osy = (v: number) => v;
+  if (ov.length >= 2) {
+    oy0 = Math.min(...ov.map((p) => p.v));
+    oy1 = Math.max(...ov.map((p) => p.v));
+    // Pad a flat or nearly flat bodyweight so small swings don't fill the whole height.
+    const pad = Math.max(0, (oy1 - oy0 < 4 ? 4 - (oy1 - oy0) : 0) / 2);
+    const lo = oy0 - pad, hi = oy1 + pad;
+    osy = (v: number) => H - P - ((v - lo) / (hi - lo || 1)) * (H - 2 * P);
+    od = ov.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${osy(p.v).toFixed(1)}`).join(' ');
+  }
   return (
     <figure className="chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}, ${points.length} sessions`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}, ${points.length} sessions${od ? `, with ${overlay!.label.toLowerCase()}` : ''}`}>
+        {od && <path className="chart-overlay" d={od} fill="none" />}
         <path d={d} fill="none" stroke="var(--accent)" strokeWidth={2} />
         {points.map((p) => (
           <circle key={p.t} cx={sx(p.t)} cy={sy(p.v)} r={3} fill="var(--accent)" />
         ))}
       </svg>
       <figcaption className="muted small">
+        {od ? <span className="chart-key accent" aria-hidden="true" /> : null}
         {label}, {Math.round(y0)} to {Math.round(y1)} {unit}
+        {od && (
+          <>
+            <br />
+            <span className="chart-key dashed" aria-hidden="true" />
+            {overlay!.label}, {fmtOv(oy0)} to {fmtOv(oy1)} {overlay!.unit}
+          </>
+        )}
       </figcaption>
     </figure>
   );
+}
+
+const fmtOv = (v: number) => String(Math.round(v * 10) / 10);
+
+/**
+ * The overlay points between x0 and x1. The weigh in before the first session is
+ * carried to the left edge and the last one to the right edge, so the line spans the chart.
+ */
+export function overlayInRange(pts: { t: number; v: number }[], x0: number, x1: number): { t: number; v: number; real: boolean }[] {
+  const inside = pts.filter((p) => p.t >= x0 && p.t <= x1).map((p) => ({ ...p, real: true }));
+  const before = [...pts].reverse().find((p) => p.t < x0);
+  if (before) inside.unshift({ t: x0, v: before.v, real: false });
+  const last = inside[inside.length - 1];
+  if (last && last.t < x1) inside.push({ t: x1, v: last.v, real: false });
+  return inside;
 }
 
 /**
