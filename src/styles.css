@@ -857,8 +857,13 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
   .celebrate { display: none; }
 }
 
-.swap-program { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px 10px; margin: 6px 0 2px; border-radius: 12px; background: rgba(var(--accent-rgb), 0.08); border: 1px solid rgba(var(--accent-rgb), 0.3); }
-.swap-program-head { flex: 1 0 100%; color: var(--accent); font-weight: 700; }
+.swap-program { padding: 8px 10px 6px; margin: 6px 0 10px; border-radius: 12px; background: rgba(var(--accent-rgb), 0.08); border: 1px solid rgba(var(--accent-rgb), 0.3); }
+.swap-program-head { color: var(--accent); font-weight: 700; }
+.swap-program .swap-list { margin: 2px 0 0; }
+.swap-program .swap-list li:last-child .row { border-bottom: 0; }
+.swap-program-gear { margin: 4px 0 2px; }
+.swap-new-thumb { display: grid; place-items: center; background: var(--card2); color: var(--accent); border: 1px dashed rgba(var(--accent-rgb), 0.5); }
+.swap-more-head { color: var(--muted); font-weight: 700; margin: 4px 0 2px; }
 .chip.off { opacity: 0.55; cursor: default; border-style: dashed; }
 
 /* 2.27 backgrounds: bolder, still dark and readable. Moving ones animate only transform

@@ -3,6 +3,7 @@
 // 1RM or volume. The ranking is Repwell's own rule of thumb, written out below.
 
 import type { Exercise } from './types';
+import { patternOf, RELATED } from './movement';
 
 /** Movement words used to find exercises that move the same way (press for press, row for row). */
 const MOVES = [
@@ -90,16 +91,23 @@ export interface SubstituteOptions {
 export function suggestSubstitutes(target: Exercise, all: Exercise[], byId: Map<string, Exercise>, opts: SubstituteOptions = {}): Substitute[] {
   const t = musclesOf(target, byId);
   const main = t.primary[0];
-  if (!main) return [];
+  // v2.39: the movement counts as well as the muscle. "Shoulders" covers a press, a front raise
+  // and a reverse fly alike, so a reverse fly now gets rear delt moves first.
+  const tPat = patternOf(target.name) ?? (target.baseId ? patternOf(byId.get(target.baseId)?.name ?? '') : null);
+  const related = new Set(tPat ? RELATED[tPat] ?? [] : []);
+  if (!main && !tPat) return [];
   const tMoves = movesIn(target.name);
   const tName = norm(target.name);
   const gym = opts.gymEquipment?.length ? new Set(opts.gymEquipment) : null;
   const sameBase = (e: Exercise) => (target.baseId && (e.id === target.baseId || e.baseId === target.baseId)) || e.baseId === target.id;
-  const out: Substitute[] = [];
+  const out: (Substitute & { tier: number })[] = [];
   for (const e of all) {
     if (e.id === target.id || e.archived || e.aliasOf || opts.exclude?.has(e.id)) continue;
     const m = musclesOf(e, byId);
-    if (!m.primary.includes(main)) continue;
+    const ePat = patternOf(e.name) ?? (e.baseId ? patternOf(byId.get(e.baseId)?.name ?? '') : null);
+    const samePat = !!tPat && ePat === tPat;
+    const relPat = !!tPat && !!ePat && related.has(ePat);
+    if (!(main && m.primary.includes(main)) && !samePat) continue;
     if (NOT_LIFTING.has(e.category) && !NOT_LIFTING.has(target.category)) continue;
     if (ODD_GEAR.has(m.equipment) && m.equipment !== t.equipment) continue;
     if (opts.equipment && m.equipment !== opts.equipment) continue;
@@ -113,13 +121,32 @@ export function suggestSubstitutes(target: Exercise, all: Exercise[], byId: Map<
     if (samePrimary) score += 15;
     const shared = m.secondary.filter((x) => t.secondary.includes(x) || t.primary.includes(x)).length;
     score += Math.min(3, shared) * 4;
-    if (samePrimary && shared >= Math.min(2, t.secondary.length)) reasons.push('Same muscles');
-    else reasons.push(`Works ${main}`);
+    // 0 same movement, 1 close movement, 2 movement unknown, 3 a different movement.
+    let tier = 2;
+    if (tPat) {
+      if (samePat) {
+        tier = 0;
+        score += 60;
+        reasons.push('Same movement');
+      } else if (relPat) {
+        tier = 1;
+        score += 15;
+        reasons.push('Similar movement');
+      } else if (ePat) {
+        tier = 3;
+        score -= 45;
+      } else score -= 10;
+    }
+    if (tier >= 2) {
+      if (samePrimary && shared >= Math.min(2, t.secondary.length)) reasons.push('Same muscles');
+      else reasons.push(`Works ${main}`);
+    }
     const eMoves = movesIn(e.name);
-    if (tMoves.some((x) => eMoves.includes(x) || eMoves.some((y) => y.includes(x) || x.includes(y)))) {
+    const sameWord = tMoves.some((x) => eMoves.includes(x) || eMoves.some((y) => y.includes(x) || x.includes(y)));
+    if (!tPat && sameWord) {
       score += 30;
       reasons.push('Same movement');
-    }
+    } else if (samePat && sameWord) score += 12; // a pushdown for a pushdown before a press
     const done = opts.doneCount?.get(e.id) ?? 0;
     if (done > 0) {
       score += 25 + Math.min(done, 20);
@@ -133,10 +160,13 @@ export function suggestSubstitutes(target: Exercise, all: Exercise[], byId: Map<
     if (e.category === 'powerlifting' && target.category !== 'powerlifting') score -= 5;
     // Long library names are usually niche variations.
     score -= Math.max(0, e.name.length - 28) * 0.4;
-    out.push({ exercise: e, score, reasons });
+    out.push({ exercise: e, score, reasons, tier });
   }
-  out.sort((a, b) => b.score - a.score || a.exercise.name.localeCompare(b.exercise.name));
-  return out.slice(0, opts.limit ?? 12);
+  out.sort((a, b) => a.tier - b.tier || b.score - a.score || a.exercise.name.localeCompare(b.exercise.name));
+  // With enough moves of the same kind, a press is no stand in for a fly: leave the rest out.
+  const close = out.filter((x) => x.tier <= 1).length;
+  const kept = close >= 4 ? out.filter((x) => x.tier <= 1) : out.filter((x) => x.tier <= 2 || close + out.filter((y) => y.tier === 2).length < 4);
+  return kept.slice(0, opts.limit ?? 12).map(({ tier: _tier, ...s }) => s);
 }
 
 /** Equipment types present in a list of suggestions, most common first, for filter chips. */
