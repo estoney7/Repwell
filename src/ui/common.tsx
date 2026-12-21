@@ -1,12 +1,20 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Exercise, Settings } from '../lib/types';
 import { DEFAULT_SETTINGS } from '../lib/types';
+import { makeLoadFactor, type LoadFactor } from '../lib/load';
 
 export const SettingsContext = createContext<Settings>(DEFAULT_SETTINGS);
 export const useSettings = () => useContext(SettingsContext);
 
 export const ExercisesContext = createContext<{ all: Exercise[]; byId: Map<string, Exercise> }>({ all: [], byId: new Map() });
 export const useExercises = () => useContext(ExercisesContext);
+
+/** How many times each exercise's logged weight counts in total lifted (pairs of dumbbells count twice). */
+export function useLoadFactor(): LoadFactor {
+  const { byId } = useExercises();
+  const { loadCount } = useSettings();
+  return useMemo(() => makeLoadFactor(byId, loadCount), [byId, loadCount]);
+}
 
 export function exerciseName(byId: Map<string, Exercise>, id: string) {
   return byId.get(id)?.name ?? 'Unknown exercise';

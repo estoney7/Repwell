@@ -5,7 +5,8 @@ import { db } from '../lib/db';
 import { epley1RM, formatDuration, formatTotal, formatWeight, isWorkingSet, toDisplay, weekStart, workoutSetCount, workoutVolumeKg } from '../lib/calc';
 import type { Template, Workout } from '../lib/types';
 import { startWorkout } from '../lib/workouts';
-import { exerciseName, fmtDate, Icon, plural, useExercises, useSettings } from './common';
+import { exerciseName, fmtDate, Icon, plural, useExercises, useLoadFactor, useSettings } from './common';
+import type { LoadFactor } from '../lib/load';
 import { MonthView, RecentPRs, WorkoutRow } from './home';
 import { WorkoutDetail } from './history';
 import { StrengthCard } from './strength';
@@ -75,11 +76,11 @@ export function ProgressScreen() {
 
 /* ---------- Overview ---------- */
 
-function sumUp(ws: Workout[]) {
+function sumUp(ws: Workout[], factor: LoadFactor) {
   return {
     count: ws.length,
     sets: ws.reduce((n, w) => n + workoutSetCount(w), 0),
-    volume: ws.reduce((n, w) => n + workoutVolumeKg(w), 0),
+    volume: ws.reduce((n, w) => n + workoutVolumeKg(w, factor), 0),
     minutes: ws.length ? ws.reduce((n, w) => n + (new Date(w.endedAt!).getTime() - new Date(w.startedAt).getTime()), 0) / ws.length / 60000 : 0
   };
 }
@@ -97,9 +98,10 @@ function Overview({ workouts, onLift, onLog }: { workouts: Workout[]; onLift: (i
   const { byId } = useExercises();
   const [open, setOpen] = useState<string | null>(null);
   const [chart, setChart] = useState<'count' | 'volume'>('count');
+  const factor = useLoadFactor();
   const now = Date.now();
-  const last30 = sumUp(workouts.filter((w) => now - new Date(w.startedAt).getTime() < 30 * DAY));
-  const prev30 = sumUp(workouts.filter((w) => { const a = now - new Date(w.startedAt).getTime(); return a >= 30 * DAY && a < 60 * DAY; }));
+  const last30 = sumUp(workouts.filter((w) => now - new Date(w.startedAt).getTime() < 30 * DAY), factor);
+  const prev30 = sumUp(workouts.filter((w) => { const a = now - new Date(w.startedAt).getTime(); return a >= 30 * DAY && a < 60 * DAY; }), factor);
   const streak = useMemo(() => weekStreak(workouts), [workouts]);
 
   const weeks = 12;
@@ -110,11 +112,11 @@ function Overview({ workouts, onLift, onLog }: { workouts: Workout[]; onLift: (i
       const i = Math.floor((new Date(w.startedAt).getTime() - start) / WEEK);
       if (i < 0 || i >= weeks) continue;
       counts[i]++;
-      volume[i] += toDisplay(workoutVolumeKg(w), unit) ?? 0;
+      volume[i] += toDisplay(workoutVolumeKg(w, factor), unit) ?? 0;
     }
     const labels = Array.from({ length: weeks }, (_, i) => fmtDate(new Date(start + i * WEEK).toISOString(), { month: 'short', day: 'numeric' }));
     return { counts, volume, labels };
-  }, [workouts, unit]);
+  }, [workouts, unit, factor]);
 
   // Most trained lifts over the last 90 days, by working sets.
   const top = useMemo(() => {
@@ -340,6 +342,7 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
   const { unit } = useSettings();
   const { byId } = useExercises();
   const [metric, setMetric] = useState<Metric>('1rm');
+  const factor = useLoadFactor();
   const [q, setQ] = useState('');
   const [picking, setPicking] = useState(false);
   const [range, setRange] = useState<number>(0);
@@ -376,14 +379,14 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
                 const kg = s.weightKg ?? 0;
                 if (metric === '1rm') v = Math.max(v, epley1RM(kg, s.reps) ?? 0);
                 else if (metric === 'heaviest') v = Math.max(v, kg);
-                else if (metric === 'volume') v += kg * s.reps!;
+                else if (metric === 'volume') v += kg * s.reps! * factor(selected);
                 else v = Math.max(v, s.reps!);
               }
         return { t: new Date(w.startedAt).getTime(), v: metric === 'reps' ? v : Number(formatWeight(v, unit)) };
       })
       .filter((p) => p.v > 0 && (!range || p.t >= Date.now() - range * 86_400_000))
       .sort((a, b) => a.t - b.t);
-  }, [workouts, selected, metric, unit, range]);
+  }, [workouts, selected, metric, unit, range, factor]);
 
   // Strength against bodyweight: the lift divided by the weigh in nearest that session.
   const ratio = useMemo(() => {

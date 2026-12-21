@@ -13,9 +13,9 @@ const local = (iso: string) => {
 };
 
 /** Text handed to the Shortcut: a small JSON dictionary the Shortcut reads with "Get Dictionary from Input". */
-export function healthPayload(w: Workout): string {
+export function healthPayload(w: Workout, factor?: (exerciseId: string) => number): string {
   const minutes = Math.max(1, Math.round((new Date(w.endedAt ?? w.startedAt).getTime() - new Date(w.startedAt).getTime()) / 60000));
-  return JSON.stringify({ name: w.name, start: local(w.startedAt), end: local(w.endedAt ?? w.startedAt), minutes, sets: workoutSetCount(w), volumeKg: Math.round(workoutVolumeKg(w)) });
+  return JSON.stringify({ name: w.name, start: local(w.startedAt), end: local(w.endedAt ?? w.startedAt), minutes, sets: workoutSetCount(w), volumeKg: Math.round(workoutVolumeKg(w, factor)) });
 }
 
 /** Minutes only: the simplest input for a Shortcut, which works out the start time itself. */

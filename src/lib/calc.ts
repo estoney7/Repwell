@@ -111,9 +111,13 @@ export function prsInWorkout(w: Workout, history: Workout[]): Map<string, PRKind
   return result;
 }
 
-export function workoutVolumeKg(w: Workout): number {
+/** Total lifted. factor gives how many times each exercise's logged weight counts (2 for a pair of dumbbells, see lib/load.ts). */
+export function workoutVolumeKg(w: Workout, factor: (exerciseId: string) => number = () => 1): number {
   let v = 0;
-  for (const e of w.entries) for (const s of e.sets) if (isWorkingSet(s) && s.weightKg) v += s.weightKg * s.reps!;
+  for (const e of w.entries) {
+    const f = factor(e.exerciseId);
+    for (const s of e.sets) if (isWorkingSet(s) && s.weightKg) v += s.weightKg * s.reps! * f;
+  }
   return v;
 }
 

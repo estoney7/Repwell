@@ -10,7 +10,7 @@ import { COMEBACK_DAYS } from '../lib/progression';
 import { flameScale, weekStreak } from '../lib/streak';
 import { saveSettings } from '../lib/db';
 import type { Template, Workout } from '../lib/types';
-import { exerciseName, fmtDate, Icon, plural, Sheet, useExercises, useNow, useSettings } from './common';
+import { exerciseName, fmtDate, Icon, plural, Sheet, useExercises, useLoadFactor, useNow, useSettings } from './common';
 import { basisText, estimateTemplate, fmtClock, fmtLength, roundEstimate } from '../lib/duration';
 import { WorkoutDetail } from './history';
 import { BackupReminder, UnlockProgram } from './unlock';
@@ -424,7 +424,8 @@ function ThisWeek({ finished, templates, onStart }: { finished: Workout[]; templ
   const today = startOfDay(new Date());
   const planned = days.filter((d) => d >= today && !week.some((w) => sameDay(new Date(w.startedAt), d)) && plan.some((p) => p.kind === 'train' && sameDay(p.date, d))).length;
   const sets = week.reduce((n, w) => n + workoutSetCount(w), 0);
-  const volume = week.reduce((n, w) => n + workoutVolumeKg(w), 0);
+  const factor = useLoadFactor();
+  const volume = week.reduce((n, w) => n + workoutVolumeKg(w, factor), 0);
   const [picked, setPicked] = useState<Date | null>(null);
   const [month, setMonth] = useState(false);
   const streak = useMemo(() => weekStreak(finished), [finished]);
@@ -495,6 +496,7 @@ export function MonthView({ finished, templates, onStart }: { finished: Workout[
   const cells = Array.from({ length: 42 }, (_, i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i)).filter(
     (d, i) => i < 35 || d.getMonth() === anchor.getMonth()
   );
+  const factor = useLoadFactor();
   const inMonth = finished.filter((w) => { const d = new Date(w.startedAt); return d.getMonth() === anchor.getMonth() && d.getFullYear() === anchor.getFullYear(); });
   const shift = (n: number) => setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() + n, 1));
   return (
@@ -518,7 +520,7 @@ export function MonthView({ finished, templates, onStart }: { finished: Workout[
       <div className="tiles month-tiles">
         <div><strong>{inMonth.length}</strong><span>workouts</span></div>
         <div><strong>{inMonth.reduce((n, w) => n + workoutSetCount(w), 0)}</strong><span>sets</span></div>
-        <div><strong>{formatTotal(inMonth.reduce((n, w) => n + workoutVolumeKg(w), 0), unit, true)}</strong><span>{unit} lifted</span></div>
+        <div><strong>{formatTotal(inMonth.reduce((n, w) => n + workoutVolumeKg(w, factor), 0), unit, true)}</strong><span>{unit} lifted</span></div>
       </div>
       <DayDetail d={picked} finished={finished} plan={plan} templates={templates} onStart={(t) => onStart?.(t)} />
     </>
@@ -593,6 +595,7 @@ function LastWorkout({ w }: { w: Workout }) {
 
 /** Shared row: date block, name, stats, exercises. Used on the Workout and History tabs. */
 export function WorkoutRow({ w, byId, unit, onClick }: { w: Workout; byId: ReturnType<typeof useExercises>['byId']; unit: 'lb' | 'kg'; onClick: () => void }) {
+  const factor = useLoadFactor();
   const d = new Date(w.startedAt);
   return (
     <button className="wrow" onClick={onClick}>
@@ -605,7 +608,7 @@ export function WorkoutRow({ w, byId, unit, onClick }: { w: Workout; byId: Retur
         <span className="wrow-stats">
           <span><Icon name="timer" size={13} /> {formatDuration(new Date(w.endedAt!).getTime() - d.getTime())}</span>
           <span>{plural(workoutSetCount(w), 'set')}</span>
-          <span>{formatTotal(workoutVolumeKg(w), unit)} {unit}</span>
+          <span>{formatTotal(workoutVolumeKg(w, factor), unit)} {unit}</span>
         </span>
         <span className="wrow-ex clamp">{w.entries.map((e) => exerciseName(byId, e.exerciseId)).join(' · ')}</span>
       </span>

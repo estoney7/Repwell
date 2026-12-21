@@ -157,6 +157,8 @@ export interface Settings {
   bodyMeasures?: string[];
   /** Last day (YYYY-MM-DD) of a deload week; workouts started until then are lighter. */
   deloadUntil?: string | null;
+  /** Per exercise: how many times its weight counts in total lifted (2 = a pair of dumbbells). Unset uses the guess in lib/load.ts. */
+  loadCount?: Record<string, 1 | 2>;
   updatedAt: string;
 }
 export type Background = 'glow' | 'grid' | 'knurl' | 'tread' | 'rubber' | 'chalk' | 'aurora' | 'carbon' | 'brushed' | 'neon' | 'lights' | 'dust' | 'smoke' | 'concrete' | 'brick' | 'hex' | 'cage' | 'retro' | 'spot' | 'embers' | 'pulse' | 'lava' | 'rain' | 'radar' | 'waves' | 'beat' | 'plain';

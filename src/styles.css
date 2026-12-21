@@ -1131,3 +1131,6 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .demo-seg { margin: 8px 0 0; }
 .demo-video { display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .demo-stage img { transition: none; } }
+.load-count { margin: 4px 0 8px; }
+.load-count .seg { margin: 4px 0 4px; }
+.load-count p { margin: 0; }

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../lib/db';
+import { db, saveSettings } from '../lib/db';
+import { guessLoadCount, isDumbbell } from '../lib/load';
 import { newId, nowIso } from '../lib/ids';
 import { imageUrl, normaliseName } from '../lib/library';
 import { epley1RM, formatWeight, isWorkingSet, recordsFor, rirLabel } from '../lib/calc';
 import type { Exercise, Workout } from '../lib/types';
-import { fmtDate, Icon, Sheet, titleCase, useExercises, useSettings } from './common';
+import { fmtDate, Icon, Sheet, titleCase, useExercises, useLoadFactor, useSettings } from './common';
 import { EQUIPMENT, MUSCLES, searchExercises } from './exercisePicker';
 
 export function CustomExerciseForm({ initial, initialName = '', onSaved }: { initial?: Exercise; initialName?: string; onSaved: (e: Exercise) => void }) {
@@ -175,6 +176,7 @@ export function overlayInRange(pts: { t: number; v: number }[], x0: number, x1: 
 export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: { id: string; onClose: () => void; liveTemplateId?: string | null; liveWorkoutId?: string }) {
   const { byId } = useExercises();
   const { unit } = useSettings();
+  const factor = useLoadFactor();
   const ex = byId.get(id);
   const [editing, setEditing] = useState(false);
   const workouts = useLiveQuery(() => db.workouts.orderBy('startedAt').reverse().toArray(), []) ?? [];
@@ -232,6 +234,7 @@ export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: {
         {titleCase(ex.primaryMuscles.join(', '))}
         {ex.secondaryMuscles.length ? `, also ${ex.secondaryMuscles.join(', ')}` : ''} · {titleCase(ex.equipment)}
       </p>
+      <LoadCountRow ex={ex} />
       {ex.notes && <p>{ex.notes}</p>}
       <h3>Records</h3>
       {rec.heaviestKg == null ? (
@@ -240,7 +243,7 @@ export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: {
         <div className="stats">
           <div><span className="muted small">Heaviest</span><strong>{formatWeight(rec.heaviestKg, unit)} {unit}</strong></div>
           <div><span className="muted small">Est. 1RM</span><strong>{formatWeight(rec.best1RMKg, unit)} {unit}</strong></div>
-          <div><span className="muted small">Best set</span><strong>{formatWeight(rec.bestSetVolumeKg, unit)} {unit}</strong></div>
+          <div><span className="muted small">Best set</span><strong>{formatWeight(rec.bestSetVolumeKg == null ? null : rec.bestSetVolumeKg * factor(id), unit)} {unit}</strong></div>
         </div>
       )}
       <p className="muted small">Estimated 1RM uses the Epley formula: weight x (1 + reps / 30). Warmup sets are not counted.</p>
@@ -253,6 +256,7 @@ export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: {
         {titleCase(ex.primaryMuscles.join(', '))}
         {ex.secondaryMuscles.length ? `, also ${ex.secondaryMuscles.join(', ')}` : ''} · {titleCase(ex.equipment)}
       </p>
+      <LoadCountRow ex={ex} />
       {ex.notes && <p>{ex.notes}</p>}
       <h3>Records</h3>
       {rec.heaviestKg == null ? (
@@ -261,7 +265,7 @@ export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: {
         <div className="stats">
           <div><span className="muted small">Heaviest</span><strong>{formatWeight(rec.heaviestKg, unit)} {unit}</strong></div>
           <div><span className="muted small">Est. 1RM</span><strong>{formatWeight(rec.best1RMKg, unit)} {unit}</strong></div>
-          <div><span className="muted small">Best set</span><strong>{formatWeight(rec.bestSetVolumeKg, unit)} {unit}</strong></div>
+          <div><span className="muted small">Best set</span><strong>{formatWeight(rec.bestSetVolumeKg == null ? null : rec.bestSetVolumeKg * factor(id), unit)} {unit}</strong></div>
         </div>
       )}
       <p className="muted small">Estimated 1RM uses the Epley formula: weight x (1 + reps / 30). Warmup sets are not counted.</p>
@@ -546,5 +550,33 @@ export function DemoButton({ id, onOpen }: { id: string; onOpen: () => void }) {
       </span>
       <Icon name="chevron" size={18} />
     </button>
+  );
+}
+
+/**
+ * Dumbbell weight is logged per dumbbell. This switch says whether the lift uses a pair,
+ * so total lifted counts the weight twice, or one dumbbell. Records stay per dumbbell.
+ */
+function LoadCountRow({ ex }: { ex: Exercise }) {
+  const settings = useSettings();
+  const override = settings.loadCount?.[ex.id];
+  if (!isDumbbell(ex) && override == null) return null;
+  const guess = guessLoadCount(ex);
+  const now = override ?? guess;
+  const set = (n: 1 | 2) => {
+    const next = { ...(settings.loadCount ?? {}) };
+    if (n === guess) delete next[ex.id];
+    else next[ex.id] = n;
+    void saveSettings({ loadCount: next });
+  };
+  return (
+    <div className="load-count">
+      <span className="muted small">Total lifted counts</span>
+      <div className="seg">
+        <button className={now === 2 ? 'on' : ''} onClick={() => set(2)}>Both dumbbells (x2)</button>
+        <button className={now === 1 ? 'on' : ''} onClick={() => set(1)}>One (x1)</button>
+      </div>
+      <p className="muted small">Log the weight of one dumbbell. Heaviest, 1RM and rep records stay per dumbbell.</p>
+    </div>
   );
 }
