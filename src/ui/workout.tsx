@@ -7,7 +7,8 @@ import { FinishCelebration } from './celebrate';
 import { shareCard, shareSetText } from './shareCard';
 import { accentOf } from '../lib/theme';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { progressionHint, rangeFor, topOfRange, warmupPlan } from '../lib/progression';
+import { loadable, progressionHint, rangeFor, topOfRange, warmupPlan } from '../lib/progression';
+import { findPastWarmups, roundToStep, scaleWarmups } from '../lib/warmups';
 import { db, getSettings } from '../lib/db';
 import { nowIso } from '../lib/ids';
 import { formatClock, formatDuration, formatTotal, formatWeight, fromDisplay, prsInWorkout, rirLabel, rpeFromRir, toDisplay, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
@@ -490,9 +491,26 @@ function EntryCard({
   const nextKg = topNow ? Math.max(...entry.sets.filter((x) => x.done && x.type !== 'warmup' && x.type !== 'drop').map((x) => x.weightKg ?? 0)) + stepKg : null;
   const hintSets = hint ? entry.sets.filter((x) => !x.done && x.type !== 'warmup' && x.type !== 'drop' && x.weightKg != null && Math.abs(x.weightKg - hint.fromKg) < 0.01) : [];
   const showHint = !!hint && !hintGone && hintSets.length > 0;
-  // Warm up ramp for barbell lifts, offered until the first set is ticked.
-  const firstWork = entry.sets.find((x) => x.type !== 'warmup');
-  const warmups = usesBar && firstWork?.weightKg && !entry.sets.some((x) => x.type === 'warmup' || x.done) ? warmupPlan(shown(firstWork.weightKg) ?? 0, kit.bar, kit.plates) : [];
+  // Warm ups, offered until the first set is ticked: the ones logged last time, scaled
+  // to today's top working weight, or the standard ramp for barbell lifts.
+  const history = useLiveQuery(() => finishedWorkouts(), []);
+  const workKg = Math.max(0, ...entry.sets.filter((x) => x.type !== 'warmup' && x.type !== 'drop').map((x) => x.weightKg ?? 0));
+  const offerWarm = workKg > 0 && !entry.sets.some((x) => x.type === 'warmup' || x.done);
+  const past = useMemo(() => (offerWarm && history ? findPastWarmups(history, entry.exerciseId) : null), [offerWarm, history, entry.exerciseId]);
+  const today = shown(workKg) ?? 0;
+  const fromPast = past
+    ? scaleWarmups(
+        past.sets.map((x) => ({ weight: shown(x.weightKg), reps: x.reps })),
+        shown(past.workKg) ?? 0,
+        today,
+        (w) => (usesBar ? loadable(w, kit.bar, kit.plates) : roundToStep(w, weightStep)),
+        usesBar ? kit.bar : undefined
+      )
+    : [];
+  const warmups = !offerWarm ? [] : fromPast.length ? fromPast : usesBar ? warmupPlan(today, kit.bar, kit.plates) : [];
+  const warmSource = !warmups.length ? null : fromPast.length && past
+    ? `Like ${fmtDate(past.date, { month: 'short', day: 'numeric' })}${Math.abs((shown(past.workKg) ?? 0) - today) < 0.01 ? '' : `, scaled from ${shown(past.workKg)} to ${today} ${unit}`}`
+    : 'Standard ramp for the bar';
   const cls = ['card', 'entry', group.inGroup ? 'superset' : '', group.first ? 'ss-first' : '', group.last ? 'ss-last' : ''].join(' ');
   let workingIndex = 0;
   // Compared with the same workout last time (not numbers borrowed from another day).
@@ -595,7 +613,11 @@ function EntryCard({
             })
           }
         >
-          <Icon name="plus" size={14} /> Warm ups: {warmups.map((x) => `${x.weight} x ${x.reps}`).join(' · ')}
+          <Icon name="plus" size={14} />
+          <span className="grow">
+            Warm ups: {warmups.map((x) => `${x.weight ?? 'BW'} x ${x.reps}`).join(' · ')}
+            {warmSource && <span className="warmup-src">{warmSource}</span>}
+          </span>
         </button>
       )}
       {last?.other && (
