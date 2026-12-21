@@ -134,3 +134,65 @@ export function basisText(e: Estimate): string {
   if (e.basis === 'pace') return 'from your usual pace';
   return 'from the rest times';
 }
+
+/* ---------- Time per workout (2.45) ---------- */
+
+export interface WorkoutTime {
+  /** Template id, or "name:<name>" for workouts not started from a template (imports, empty workouts). */
+  key: string;
+  name: string;
+  /** Mean length of the counted sessions. */
+  avgMs: number;
+  shortestMs: number;
+  longestMs: number;
+  lastMs: number;
+  lastAt: string;
+  /** Sessions counted (at most `per`). */
+  n: number;
+  /** Program position, for ordering; undefined for templates outside a program. */
+  order?: number;
+}
+
+/**
+ * Average length of each workout day, from finished workouts (newest first).
+ * Groups by template, else by workout name. Uses the newest `per` sessions of each
+ * that are 8 min to 4 h long (the same rule the estimate uses, so imports without
+ * times and workouts left open overnight do not skew it). A workout is listed only
+ * if it was done in the last `withinDays` days. Program days come first in program
+ * order, then the rest by most recently done.
+ */
+export function timeByWorkout(finished: Workout[], templates: Template[], per = 6, withinDays = 180, now = Date.now()): WorkoutTime[] {
+  const tById = new Map(templates.map((t) => [t.id, t]));
+  const groups = new Map<string, { name: string; order?: number; ms: number[]; lastAt: string }>();
+  const since = now - withinDays * 86400000;
+  for (const w of finished) {
+    if (new Date(w.startedAt).getTime() < since) continue;
+    const ms = workoutMs(w);
+    if (ms < PLAUSIBLE_MIN || ms > PLAUSIBLE_MAX) continue;
+    const t = w.templateId ? tById.get(w.templateId) : undefined;
+    const key = t ? t.id : `name:${(w.name || 'Workout').trim().toLowerCase()}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = { name: t?.name ?? (w.name || 'Workout'), order: t?.program ? t.programOrder : undefined, ms: [], lastAt: w.startedAt };
+      groups.set(key, g);
+    }
+    if (g.ms.length < per) g.ms.push(ms);
+  }
+  const out: WorkoutTime[] = [...groups].map(([key, g]) => ({
+    key,
+    name: g.name,
+    avgMs: g.ms.reduce((a, b) => a + b, 0) / g.ms.length,
+    shortestMs: Math.min(...g.ms),
+    longestMs: Math.max(...g.ms),
+    lastMs: g.ms[0],
+    lastAt: g.lastAt,
+    n: g.ms.length,
+    order: g.order
+  }));
+  return out.sort((a, b) => {
+    if (a.order != null && b.order != null) return a.order - b.order;
+    if (a.order != null) return -1;
+    if (b.order != null) return 1;
+    return b.lastAt.localeCompare(a.lastAt);
+  });
+}

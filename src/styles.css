@@ -1144,3 +1144,11 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .ro-list .ro-grip { margin: -8px 0; }
 .ro-list .ro-num, .ro-list .ro-tag { flex: none; }
 .sheet-body { overflow-x: hidden; }
+
+/* Time per workout (2.45) */
+.time-per .tp-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; min-height: 52px; }
+.time-per .tp-row + .tp-row { border-top: 1px solid var(--line); }
+.time-per .tp-row .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.time-per .tp-avg { font-size: 1.1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time-per .tp-more { display: block; margin: 4px 0 0; }
+.time-per .tp-note { margin: 8px 0 0; }

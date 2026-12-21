@@ -17,6 +17,7 @@ import { HeatMap } from './heatmap';
 import { weekStreak } from '../lib/streak';
 import { BodyView } from './body';
 import { bodyEntries, rollingAverage, series, weightAt } from '../lib/body';
+import { fmtLength, timeByWorkout } from '../lib/duration';
 
 type View = 'overview' | 'log' | 'lifts' | 'body' | 'muscles';
 const VIEWS: [View, string][] = [['overview', 'Overview'], ['log', 'Log'], ['lifts', 'Lifts'], ['body', 'Body'], ['muscles', 'Muscles']];
@@ -62,7 +63,7 @@ export function ProgressScreen() {
       ) : (
         loaded && (
           <>
-            {view === 'overview' && <Overview workouts={workouts} onLift={openLift} onLog={() => setView('log')} />}
+            {view === 'overview' && <Overview workouts={workouts} templates={templates} onLift={openLift} onLog={() => setView('log')} />}
             {view === 'log' && <Log workouts={workouts} templates={templates} />}
             {view === 'lifts' && <Lifts workouts={workouts} selectedId={liftId} onSelect={setLiftId} />}
             {view === 'muscles' && <MuscleVolume workouts={workouts} />}
@@ -92,7 +93,7 @@ function Delta({ now, before }: { now: number; before: number }) {
 }
 
 
-function Overview({ workouts, onLift, onLog }: { workouts: Workout[]; onLift: (id: string) => void; onLog: () => void }) {
+function Overview({ workouts, templates, onLift, onLog }: { workouts: Workout[]; templates: Template[]; onLift: (id: string) => void; onLog: () => void }) {
   const { unit } = useSettings();
   const { byId } = useExercises();
   const [open, setOpen] = useState<string | null>(null);
@@ -146,6 +147,8 @@ function Overview({ workouts, onLift, onLog }: { workouts: Workout[]; onLift: (i
           {streak ? <span><strong>{streak}</strong> {streak === 1 ? 'week' : 'weeks in a row'} with a workout</span> : <span className="muted">Log a workout this week to start a streak</span>}
         </div>
       </div>
+
+      <TimePerWorkout workouts={workouts} templates={templates} />
 
       <HeatMap workouts={workouts} onOpen={setOpen} />
 
@@ -202,6 +205,38 @@ function Overview({ workouts, onLift, onLog }: { workouts: Workout[]; onLift: (i
       </div>
       {openW && <WorkoutDetail w={openW} all={workouts} onClose={() => setOpen(null)} />}
     </>
+  );
+}
+
+/** How long each workout day takes: the average of its last 6 sessions, with the range and last time. */
+function TimePerWorkout({ workouts, templates }: { workouts: Workout[]; templates: Template[] }) {
+  const rows = useMemo(() => timeByWorkout(workouts, templates), [workouts, templates]);
+  const [all, setAll] = useState(false);
+  if (!rows.length) return null;
+  const shown = all ? rows : rows.slice(0, 8);
+  return (
+    <div className="panel time-per">
+      <div className="panel-head">
+        <h3>Time per workout</h3>
+        <span className="muted small">average of last 6</span>
+      </div>
+      <ul className="list compact">
+        {shown.map((r) => (
+          <li key={r.key} className="tp-row">
+            <span className="grow">
+              <span className="clamp trow-name">{r.name}</span>
+              <span className="muted small">{r.n === 1 ? 'Done once' : `${r.n} times, ${fmtLength(r.shortestMs)} to ${fmtLength(r.longestMs)}`}</span>
+              <span className="muted small">Last {fmtDate(r.lastAt, { month: 'short', day: 'numeric' })}: {fmtLength(r.lastMs)}</span>
+            </span>
+            <strong className="tp-avg">{fmtLength(r.avgMs)}</strong>
+          </li>
+        ))}
+      </ul>
+      {rows.length > 8 && (
+        <button className="link small tp-more" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${rows.length}`}</button>
+      )}
+      <p className="muted small tp-note">From start to finish. Workouts under 8 min or over 4 h are left out.</p>
+    </div>
   );
 }
 
