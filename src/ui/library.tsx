@@ -16,7 +16,7 @@ export function LibraryScreen({ view, onView }: { view: LibraryView; onView: (v:
         Templates <span className="seg-count">{templateCount}</span>
       </button>
       <button role="tab" aria-selected={view === 'exercises'} className={view === 'exercises' ? 'on' : ''} onClick={() => onView('exercises')}>
-        Exercises <span className="seg-count">{all.length}</span>
+        Exercises <span className="seg-count">{all.filter((e) => !e.archived).length}</span>
       </button>
     </div>
   );

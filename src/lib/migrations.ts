@@ -3,6 +3,7 @@
 import { db } from './db';
 import { nowIso } from './ids';
 import { takeSnapshot } from './backup';
+import { importMergeTarget } from './importMerge';
 
 /**
  * 2026-12-13: exercises of the locked program pack that are the same movement as a
@@ -90,12 +91,81 @@ export async function relinkPackExercises(): Promise<{ workouts: number; templat
 }
 
 /**
+ * Merges the one off customs from the Caliber import (IMPORT_MERGE_NAMES) into the exercise
+ * they really are. Logged sets and template items move over; the custom is hidden with
+ * aliasOf. Only touches customs with no baseId (program variations keep theirs), and a
+ * program target only once the program is unlocked.
+ */
+export async function mergeImportedCustoms(): Promise<{ workouts: number; templates: number; merged: string[] }> {
+  const { matchKey } = await import('./importer');
+  const customs = await db.customExercises.toArray();
+  const ids = new Set(customs.map((c) => c.id));
+  const move = new Map<string, string>();
+  const toHide: { id: string; target: string; name: string }[] = [];
+  for (const c of customs) {
+    if (c.baseId || PACK1_SWAP[c.id] || PACK1_LINK[c.id]) continue;
+    const target = importMergeTarget(matchKey(c.name), matchKey);
+    if (!target || target === c.id) continue;
+    if (!target.startsWith('lib:') && !ids.has(target)) continue;
+    if (c.aliasOf) {
+      if (c.aliasOf === target) move.set(c.id, target);
+      continue;
+    }
+    move.set(c.id, target);
+    toHide.push({ id: c.id, target, name: c.name });
+  }
+  const out = { workouts: 0, templates: 0, merged: toHide.map((x) => x.name) };
+  if (!move.size) return out;
+  const stale = toHide.length || (await db.workouts.filter((w) => w.entries.some((e) => move.has(e.exerciseId))).count()) || (await db.templates.filter((t) => t.items.some((i) => move.has(i.exerciseId))).count());
+  if (!stale) return out;
+  await takeSnapshot('Before merging imported one off exercises into the library');
+  await db.transaction('rw', [db.workouts, db.templates, db.customExercises], async () => {
+    await db.workouts.toCollection().modify((w) => {
+      let hit = false;
+      for (const e of w.entries) {
+        const to = move.get(e.exerciseId);
+        if (to) {
+          e.exerciseId = to;
+          hit = true;
+        }
+      }
+      if (hit) {
+        w.updatedAt = nowIso();
+        out.workouts++;
+      }
+    });
+    await db.templates.toCollection().modify((t) => {
+      let hit = false;
+      for (const i of t.items) {
+        const to = move.get(i.exerciseId);
+        if (to) {
+          i.exerciseId = to;
+          hit = true;
+        }
+      }
+      if (hit) {
+        t.updatedAt = nowIso();
+        out.templates++;
+      }
+    });
+    // Kept, hidden, so the next import of the same name lands on the merged exercise.
+    for (const x of toHide) await db.customExercises.update(x.id, { archived: true, aliasOf: x.target, updatedAt: nowIso() });
+  });
+  return out;
+}
+
+/**
  * Runs on every start. Each step only acts on data that still needs it, so a backup
  * restored from before a change gets fixed too.
  */
 export async function runMigrations() {
   try {
     await relinkPackExercises();
+  } catch (e) {
+    console.error('Migration failed', e);
+  }
+  try {
+    await mergeImportedCustoms();
   } catch (e) {
     console.error('Migration failed', e);
   }

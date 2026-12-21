@@ -332,7 +332,7 @@ export function ExercisesScreen({ title = 'Exercises', seg }: { title?: string; 
       {seg}
       <div className="search">
         <Icon name="search" size={18} />
-        <input type="search" placeholder={`Search ${all.length} exercises`} value={q} onChange={(e) => setQ(e.target.value)} />
+        <input type="search" placeholder={`Search ${all.filter((e) => !e.archived).length} exercises`} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="filters">
         <select value={muscle} onChange={(e) => setMuscle(e.target.value)} aria-label="Muscle">

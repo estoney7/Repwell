@@ -3,6 +3,7 @@
 // column mapping; common names (Strong style, Hevy style and similar) are guessed.
 import { fromDisplay } from './calc';
 import { normaliseName } from './library';
+import { importMergeTarget } from './importMerge';
 import type { Exercise, LoggedSet, SetType, Unit, Workout, WorkoutEntry } from './types';
 
 export type Table = { headers: string[]; rows: string[][] };
@@ -225,6 +226,10 @@ export function matchExercise(name: string, all: Exercise[]): Exercise | undefin
   // A retired program exercise points at the library exercise that replaced it.
   if (custom?.e.aliasOf) return all.find((e) => e.id === custom.e.aliasOf) ?? custom.e;
   if (custom) return custom.e;
+  // A known one off name from an earlier import goes to the exercise it was merged into.
+  const merged = importMergeTarget(n, matchKey);
+  const mergedHit = merged && all.find((e) => e.id === merged);
+  if (mergedHit) return mergedHit;
   const exact = keyed.find((x) => x.k === n);
   if (exact) return exact.e;
   const m = name.replace(NOTE_WORDS, ' ').match(/^(.*)\(([^)]+)\)\s*$/);
