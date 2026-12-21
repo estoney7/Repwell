@@ -1153,3 +1153,6 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .time-per .tp-avg { font-size: 1.1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .time-per .tp-more { display: block; margin: 4px 0 0; }
 .time-per .tp-note { margin: 8px 0 0; }
+.load-count { margin: 4px 0 8px; }
+.load-count .seg { margin: 4px 0 4px; }
+.load-count p { margin: 0; }

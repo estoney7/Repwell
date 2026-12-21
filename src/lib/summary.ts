@@ -48,7 +48,7 @@ export interface WorkoutCompare {
   exercises: ExerciseCompare[];
 }
 
-export function compareWorkout(w: Workout, history: Workout[]): WorkoutCompare {
+export function compareWorkout(w: Workout, history: Workout[], factor?: (exerciseId: string) => number): WorkoutCompare {
   const prev = previousSameTemplate(w, history);
   const dur = (x: Workout) => new Date(x.endedAt!).getTime() - new Date(x.startedAt).getTime();
   const exercises: ExerciseCompare[] = [];
@@ -65,8 +65,8 @@ export function compareWorkout(w: Workout, history: Workout[]): WorkoutCompare {
     prevDurationMs: prev ? dur(prev) : undefined,
     sets: workoutSetCount(w),
     prevSets: prev ? workoutSetCount(prev) : undefined,
-    volumeKg: workoutVolumeKg(w),
-    prevVolumeKg: prev ? workoutVolumeKg(prev) : undefined,
+    volumeKg: workoutVolumeKg(w, factor),
+    prevVolumeKg: prev ? workoutVolumeKg(prev, factor) : undefined,
     exercises
   };
 }

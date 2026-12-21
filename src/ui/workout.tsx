@@ -33,7 +33,7 @@ import {
   swapEntry,
   setTemplateRepRange
 } from '../lib/workouts';
-import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useNow, useSettings } from './common';
+import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useLoadFactor, useNow, useSettings } from './common';
 import { keepRowAbovePanel, SetStepper, SwipeRow } from './stepper';
 import { haptic } from '../lib/haptic';
 import { ReorderSheet } from './reorder';
@@ -762,7 +762,8 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
   const { byId } = useExercises();
   const history = useLiveQuery(() => finishedWorkouts(), []) ?? [];
   const prs = prsInWorkout(w, history);
-  const cmp = compareWorkout(w, history);
+  const factor = useLoadFactor();
+  const cmp = compareWorkout(w, history, factor);
   const [saved, setSaved] = useState(false);
   const [name, setName] = useState(w.name);
   const shareOn = settingsNow.shareCard !== false;
