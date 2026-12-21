@@ -139,7 +139,7 @@ function cleanExercise(e: any): Exercise {
     images: arr<string>(e.images).filter((m) => typeof m === 'string'),
     source: 'custom',
     ...(typeof e.baseId === 'string' && e.baseId.startsWith('lib:') ? { baseId: e.baseId } : {}),
-    ...(typeof e.aliasOf === 'string' && e.aliasOf.startsWith('lib:') ? { aliasOf: e.aliasOf } : {}),
+    ...(typeof e.aliasOf === 'string' && e.aliasOf ? { aliasOf: e.aliasOf } : {}),
     notes: str(e.notes),
     archived: Boolean(e.archived),
     createdAt: str(e.createdAt, nowIso()),
