@@ -295,6 +295,10 @@ body::before {
 .wk.done .wk-dot { background: var(--accent); color: var(--accent-ink); opacity: 1; }
 .wk.today .wk-dot { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
 .wk.today .wk-day { color: var(--text); }
+/* Week strip on Workout home: swipe sideways for other weeks (2.36). */
+.wk-swipe { margin: 0 -12px; padding: 0 12px; overflow: hidden; touch-action: pan-y; }
+.wk-slide { will-change: transform; }
+.head-links { display: inline-flex; align-items: center; gap: 14px; }
 .tiles { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); margin: 0 -12px; }
 .tiles > div { display: flex; flex-direction: column; align-items: center; padding: 8px 4px 10px; }
 .tiles > div + div { border-left: 1px solid var(--line); }

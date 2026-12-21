@@ -16,6 +16,8 @@ import { WorkoutDetail } from './history';
 import { BackupReminder, UnlockProgram } from './unlock';
 import { GymSelect } from './gyms';
 import { usePlan, useSchedule } from './schedule';
+import { oldestWeekOffset, weekFrom, weekLabel } from '../lib/weeks';
+import { useSwipePages } from './weekSwipe';
 
 /** YYYY-MM-DD in local time. */
 export const localDateKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -412,42 +414,57 @@ function StreakFlame({ weeks }: { weeks: number }) {
 function ThisWeek({ finished, templates, onStart }: { finished: Workout[]; templates: Template[]; onStart: (t?: Template) => void }) {
   const { unit } = useSettings();
   const plan = usePlan(14);
-  const from = weekStart(new Date());
+  // 0 is this week, -1 last week; swipe the strip to move. Next week is as far ahead as the plan reaches.
+  const [offset, setOffset] = useState(0);
+  const oldest = useMemo(() => oldestWeekOffset(finished), [finished]);
+  const from = weekFrom(offset);
+  const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 7);
   const days = Array.from({ length: 7 }, (_, i) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + i));
-  const week = finished.filter((w) => new Date(w.startedAt) >= from);
-  const planned = days.filter((d) => !week.some((w) => sameDay(new Date(w.startedAt), d)) && plan.some((p) => p.kind === 'train' && sameDay(p.date, d))).length;
+  const week = finished.filter((w) => { const d = new Date(w.startedAt); return d >= from && d < to; });
+  const today = startOfDay(new Date());
+  const planned = days.filter((d) => d >= today && !week.some((w) => sameDay(new Date(w.startedAt), d)) && plan.some((p) => p.kind === 'train' && sameDay(p.date, d))).length;
   const sets = week.reduce((n, w) => n + workoutSetCount(w), 0);
   const volume = week.reduce((n, w) => n + workoutVolumeKg(w), 0);
   const [picked, setPicked] = useState<Date | null>(null);
   const [month, setMonth] = useState(false);
   const streak = useMemo(() => weekStreak(finished), [finished]);
+  const can = (dir: 1 | -1) => (dir > 0 ? offset < 1 : offset > oldest);
+  const go = (n: number) => { setOffset(n); setPicked(null); };
+  const swipe = useSwipePages((dir) => go(offset + dir), can);
   return (
     <div className="panel">
       <div className="panel-head">
-        <h3>This week</h3>
-        {streak > 0 && <StreakFlame weeks={streak} />}
-        <button className="link small" onClick={() => setMonth(true)} aria-label="Open the month calendar">
-          <Icon name="calendar" size={16} /> Month
-        </button>
+        <h3 aria-live="polite">{weekLabel(offset)}</h3>
+        {offset === 0 && streak > 0 && <StreakFlame weeks={streak} />}
+        <span className="head-links">
+          {offset !== 0 && <button className="link small" onClick={() => go(0)}>Today</button>}
+          <button className="link small" onClick={() => setMonth(true)} aria-label="Open the month calendar">
+            <Icon name="calendar" size={16} /> Month
+          </button>
+        </span>
       </div>
-      <div className="week">
-        {days.map((d) => (
-          <DayDot key={d.toISOString()} d={d} finished={finished} plan={plan} templates={templates} selected={!!picked && sameDay(picked, d)} onPick={() => setPicked(picked && sameDay(picked, d) ? null : d)} />
-        ))}
-      </div>
-      {picked ? <DayDetail d={picked} finished={finished} plan={plan} templates={templates} onStart={onStart} /> : <Legend />}
-      <div className="tiles">
-        <div>
-          <strong>{week.length}{planned > 0 && <span className="muted"> / {week.length + planned}</span>}</strong>
-          <span>workouts</span>
-        </div>
-        <div>
-          <strong>{sets}</strong>
-          <span>sets</span>
-        </div>
-        <div>
-          <strong>{formatTotal(volume, unit, true)}</strong>
-          <span>{unit} lifted</span>
+      <div className="wk-swipe" ref={swipe} aria-label="Swipe left or right to change the week">
+        <div className="wk-slide">
+          <div className="week">
+            {days.map((d) => (
+              <DayDot key={d.toISOString()} d={d} finished={finished} plan={plan} templates={templates} selected={!!picked && sameDay(picked, d)} onPick={() => setPicked(picked && sameDay(picked, d) ? null : d)} />
+            ))}
+          </div>
+          {picked ? <DayDetail d={picked} finished={finished} plan={plan} templates={templates} onStart={onStart} /> : <Legend hint={oldest < 0 || offset !== 0 ? 'Tap a day or swipe' : undefined} />}
+          <div className="tiles">
+            <div>
+              <strong>{week.length}{planned > 0 && <span className="muted"> / {week.length + planned}</span>}</strong>
+              <span>workouts</span>
+            </div>
+            <div>
+              <strong>{sets}</strong>
+              <span>sets</span>
+            </div>
+            <div>
+              <strong>{formatTotal(volume, unit, true)}</strong>
+              <span>{unit} lifted</span>
+            </div>
+          </div>
         </div>
       </div>
       {month && <MonthSheet finished={finished} templates={templates} onStart={onStart} onClose={() => setMonth(false)} />}
@@ -455,14 +472,14 @@ function ThisWeek({ finished, templates, onStart }: { finished: Workout[]; templ
   );
 }
 
-export function Legend() {
+export function Legend({ hint = 'Tap a day' }: { hint?: string }) {
   return (
     <div className="legend">
       <span><i className="tag-legs" /> Legs</span>
       <span><i className="tag-push" /> Push</span>
       <span><i className="tag-pull" /> Pull</span>
       <span><i className="tag-core" /> Core, other</span>
-      <span className="muted">Tap a day</span>
+      <span className="muted">{hint}</span>
     </div>
   );
 }
