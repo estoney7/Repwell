@@ -146,7 +146,7 @@ export function fmtLength(ms: number): string {
 export const fmtClock = (t: number) => new Date(t).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '\u00a0');
 
 export function basisText(e: Estimate): string {
-  if (e.basis === 'history') return e.n === 1 ? 'how long it took last time' : `your average for this day, last ${e.n} times`;
+  if (e.basis === 'history') return e.n === 1 ? 'how long it took last time' : `your average, last ${e.n} times`;
   if (e.basis === 'pace') return 'from your usual pace';
   return 'from the rest times';
 }
