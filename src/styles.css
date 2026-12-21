@@ -1136,6 +1136,15 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .demo-seg { margin: 8px 0 0; }
 .demo-video { display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .demo-stage img { transition: none; } }
+
+/* v2.42: reorder sheet names wrap onto more lines instead of pushing the sheet sideways */
+.ro-list li { padding-top: 8px; padding-bottom: 8px; }
+.ro-list .grow { display: block; overflow-wrap: anywhere; line-height: 1.3; }
+.ro-list .grow .clamp { white-space: normal; overflow: visible; }
+.ro-list .ro-grip { margin: -8px 0; }
+.ro-list .ro-num, .ro-list .ro-tag { flex: none; }
+.sheet-body { overflow-x: hidden; }
+
 .load-count { margin: 4px 0 8px; }
 .load-count .seg { margin: 4px 0 4px; }
 .load-count p { margin: 0; }
