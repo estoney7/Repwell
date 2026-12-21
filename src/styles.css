@@ -270,9 +270,10 @@ body::before {
 .hero.rest .hero-label { color: var(--muted); }
 .hero-title { font-size: 1.3rem; font-weight: 700; margin: 4px 0 2px; line-height: 1.2; }
 .hero-meta { color: var(--muted); font-size: 0.875rem; line-height: 1.35; }
-.hero-finish { display: flex; gap: 6px; align-items: flex-start; margin: 8px 0 0; font-size: 0.875rem; color: var(--text); line-height: 1.35; }
+.hero-finish { display: flex; gap: 6px; align-items: flex-start; margin: 8px 0 0; font-size: 0.95rem; color: var(--text); line-height: 1.35; }
 .hero-finish svg { color: var(--accent); flex: none; margin-top: 2px; }
-.hero-finish-basis { color: var(--muted); }
+.hero-finish-basis { color: var(--muted); font-size: 0.875rem; }
+.hero-finish strong { font-size: 1.05rem; }
 .finish-at { color: var(--text); white-space: nowrap; }
 .hero-preview { font-size: 0.8rem; color: var(--soft); margin: 8px 0 2px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .hero .btn { margin: 10px 0 0; }

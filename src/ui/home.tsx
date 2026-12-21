@@ -661,7 +661,7 @@ function FinishTime({ t, finished }: { t: Template; finished: Workout[] }) {
     <div className="hero-finish">
       <Icon name="timer" size={15} />
       <span>
-        <strong>About {fmtLength(ms)}</strong> · done by {fmtClock(now + est.ms)}
+        <strong>Takes about {fmtLength(ms)}</strong> · done by {fmtClock(now + est.ms)}
         <span className="hero-finish-basis"> · {basisText(est)}</span>
       </span>
     </div>

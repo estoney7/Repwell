@@ -30,13 +30,12 @@ describe('workout length estimate', () => {
     expect(planMs(t)).toBe((120 + 160 + 90) * 1000);
   });
 
-  it('scales your pace on this day to the sets in the template now', () => {
-    const history = [wk(45, 9), wk(60, 9), wk(50, 10)];
+  it('uses the average length of this day once it has been done', () => {
+    const history = [wk(45, 9), wk(60, 9), wk(51, 10), wk(3, 9), wk(70, 9, 'x')];
     const e = estimateTemplate(tpl([4, 4, 4]), history)!;
     expect(e.basis).toBe('history');
     expect(e.n).toBe(3);
-    // median pace 5 min per set x 12 sets
-    expect(e.ms).toBe(60 * 60000);
+    expect(e.ms).toBe(52 * 60000);
   });
 
   it('falls back to your pace on other days, and skips sessions with no real times', () => {

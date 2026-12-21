@@ -7,8 +7,8 @@ import type { Template, Workout } from './types';
  *
  * The estimate is per set, not per workout, so it still works when a template has
  * gained or lost sets since last time, or when a past session was cut short:
- *   1. history: your own pace on this template (median time per ticked set over the
- *      last 6 times), times the sets in the template now. Needs 1 past session.
+ *   1. history (2.45): the average length of this day's last 6 sessions, start to
+ *      finish. Needs 1 past session. (2.35 to 2.43 used pace per set x sets instead.)
  *   2. pace: the same, from your last 20 workouts of any kind. Needs 3.
  *   3. plan: 40 s per set plus the rest times in the template, plus 1 min to set up
  *      each exercise. Used before there is any history.
@@ -82,11 +82,27 @@ export function paceFor(templateId: string | null, finished: Workout[]): { pace:
   return null;
 }
 
+/** Lengths of the newest `per` sessions of one template that are 8 min to 4 h long. */
+export function dayLengths(templateId: string, finished: Workout[], per = 6): number[] {
+  const out: number[] = [];
+  for (const w of finished) {
+    if (w.templateId !== templateId) continue;
+    const ms = workoutMs(w);
+    if (ms >= PLAUSIBLE_MIN && ms <= PLAUSIBLE_MAX) out.push(ms);
+    if (out.length >= per) break;
+  }
+  return out;
+}
+
 /** How long this template will take. `finished` is newest first, as finishedWorkouts() gives it. */
 export function estimateTemplate(t: Template, finished: Workout[]): Estimate | null {
   const sets = templateSetCount(t);
   if (!sets) return null;
-  const p = paceFor(t.id, finished);
+  // 2.45: once a day has been done, its estimate is simply how long it has taken you,
+  // the average of its last 6 real sessions, so it matches Progress > Time per workout.
+  const own = dayLengths(t.id, finished);
+  if (own.length) return { ms: own.reduce((a, b) => a + b, 0) / own.length, basis: 'history', n: own.length };
+  const p = paceFor(null, finished);
   if (p) return { ms: p.pace * sets, basis: p.basis, n: p.n };
   return { ms: planMs(t), basis: 'plan', n: 0 };
 }
@@ -130,7 +146,7 @@ export function fmtLength(ms: number): string {
 export const fmtClock = (t: number) => new Date(t).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }).replace(/\s/g, '\u00a0');
 
 export function basisText(e: Estimate): string {
-  if (e.basis === 'history') return e.n === 1 ? 'from last time' : `from your last ${e.n} times`;
+  if (e.basis === 'history') return e.n === 1 ? 'how long it took last time' : `your average for this day, last ${e.n} times`;
   if (e.basis === 'pace') return 'from your usual pace';
   return 'from the rest times';
 }
