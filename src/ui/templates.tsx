@@ -9,6 +9,7 @@ import { moveWithSupersets, supersetTags, toggleSupersetWithNext } from '../lib/
 import type { Template } from '../lib/types';
 import { exerciseName, Icon, NumberBox, Sheet, useExercises, useSettings } from './common';
 import { ExercisePicker } from './exercisePicker';
+import { DemoButton, ExerciseDemo } from './exercises';
 import { shortName } from './home';
 import { ScheduleEditor, useSchedule } from './schedule';
 import { moveItem, useDragReorder } from './reorder';
@@ -115,6 +116,7 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
       if (it && exerciseId) it.exerciseId = exerciseId;
     });
   const [menu, setMenu] = useState<string | null>(null);
+  const [demo, setDemo] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const toggle = (id: string) => setExpanded((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const listRef = useRef<HTMLDivElement>(null);
@@ -206,6 +208,7 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
               )}
               {open && (
                 <div className="tpl-item-body">
+                  <DemoButton id={item.exerciseId} onOpen={() => setDemo(item.exerciseId)} />
                   <input
                     className="target-input"
                     aria-label="Target"
@@ -303,6 +306,9 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
       {menuItem && (
         <Sheet title={exerciseName(byId, menuItem.exerciseId)} onClose={() => setMenu(null)}>
           <div className="menu-buttons">
+            <button className="btn block" onClick={() => { setDemo(menuItem.exerciseId); setMenu(null); }}>
+              How to do it (demo and video)
+            </button>
             <button className="btn block" onClick={() => { setSwapFor(menuItem.id); setMenu(null); }}>
               Swap for another exercise
             </button>
@@ -333,6 +339,7 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
           <p className="muted small">Swapping keeps the sets, target, rest and position.</p>
         </Sheet>
       )}
+      {demo && <ExerciseDemo id={demo} onClose={() => setDemo(null)} />}
       {swapFor && (
         <SwapSheet
           exerciseId={t.items.find((x) => x.id === swapFor)?.exerciseId ?? ''}

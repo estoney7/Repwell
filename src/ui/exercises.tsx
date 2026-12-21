@@ -456,3 +456,95 @@ function LiveBests({ id, workouts }: { id: string; workouts: Workout[] }) {
     </>
   );
 }
+
+/** Link out to a YouTube search for this lift. No video is stored in the app or picked for you. */
+export function videoSearchUrl(name: string): string {
+  return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(`how to ${name} exercise proper form`);
+}
+
+/**
+ * "How to" pop-up: the start and finish photos play back and forth like a short clip,
+ * with play/pause and a tap to step through, then the muscles, the steps, and a button
+ * that opens YouTube for a real video.
+ */
+export function ExerciseDemo({ id, onClose }: { id: string; onClose: () => void }) {
+  const { byId } = useExercises();
+  const ex = byId.get(id);
+  const images = ex?.images ?? [];
+  const [i, setI] = useState(0);
+  // With Reduce Motion on, start paused on the start photo; tap Play to run it.
+  const [playing, setPlaying] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    if (!playing || images.length < 2) return;
+    const t = setInterval(() => setI((x) => (x + 1) % images.length), 900);
+    return () => clearInterval(t);
+  }, [playing, images.length]);
+  if (!ex) return null;
+  const base = ex.baseId ? byId.get(ex.baseId) : undefined;
+  const label = (n: number) => (images.length === 2 ? (n === 0 ? 'Start' : 'Finish') : `Step ${n + 1}`);
+  return (
+    <Sheet title={ex.name} onClose={onClose}>
+      {images.length > 0 ? (
+        <div className="demo">
+          <button className="demo-stage" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying((p) => !p)}>
+            {images.map((src, n) => (
+              <img key={src} className={n === i ? 'on' : ''} src={imageUrl(src)} alt={`${ex.name}, ${label(n).toLowerCase()} position`} />
+            ))}
+            <span className="demo-badge">{label(i)}</span>
+            {!playing && <span className="demo-play"><Icon name="play" size={28} /></span>}
+          </button>
+          {images.length > 1 && (
+            <div className="seg demo-seg">
+              {images.map((_, n) => (
+                <button key={n} className={!playing && n === i ? 'on' : ''} onClick={() => { setPlaying(false); setI(n); }}>{label(n)}</button>
+              ))}
+              <button className={playing ? 'on' : ''} onClick={() => setPlaying(true)}>Play</button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="muted">No photos for this exercise yet. The video button below finds one on YouTube.</p>
+      )}
+      <a className="btn block primary demo-video" href={videoSearchUrl(ex.name)} target="_blank" rel="noopener noreferrer">
+        <Icon name="play" size={18} /> Watch a video on YouTube
+      </a>
+      <p className="muted small">Opens YouTube with a search for this exercise. Pick a video from a coach you trust.</p>
+      <p className="muted">
+        {titleCase(ex.primaryMuscles.join(', '))}
+        {ex.secondaryMuscles.length ? `, also ${ex.secondaryMuscles.join(', ')}` : ''}
+        {ex.equipment ? ` · ${titleCase(ex.equipment)}` : ''}
+      </p>
+      {ex.notes && <p>{ex.notes}</p>}
+      {ex.instructions.length > 0 && (
+        <>
+          <h3>How to</h3>
+          <ol className="instructions">
+            {ex.instructions.map((s, n) => <li key={n}>{s}</li>)}
+          </ol>
+        </>
+      )}
+      {base && <p className="muted small">Photos and steps are from {base.name}, the closest exercise in the library.</p>}
+      {(ex.source === 'library' || base) && <p className="muted small">Exercise photos and steps: Free Exercise DB, public domain.</p>}
+    </Sheet>
+  );
+}
+
+/** Small row that opens the How to pop-up. Used inside an expanded template exercise. */
+export function DemoButton({ id, onOpen }: { id: string; onOpen: () => void }) {
+  const { byId } = useExercises();
+  const ex = byId.get(id);
+  if (!ex) return null;
+  return (
+    <button className="demo-row" onClick={onOpen}>
+      <span className="demo-thumb">
+        <Thumb e={ex} />
+        <span className="demo-thumb-play"><Icon name="play" size={14} /></span>
+      </span>
+      <span className="grow">
+        <strong>How to do it</strong>
+        <span className="muted small">Moving demo, steps and a video</span>
+      </span>
+      <Icon name="chevron" size={18} />
+    </button>
+  );
+}

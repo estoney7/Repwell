@@ -1113,3 +1113,20 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .chart-key.dashed { border-top: 2px dashed var(--text); opacity: 0.6; }
 .bw-ratio { margin: 4px 0 0; line-height: 1.4; }
 .bw-chip { margin-left: auto; }
+
+/* v2.37 How to pop-up from the template editor */
+.demo-row { display: flex; align-items: center; gap: 12px; width: 100%; margin: 2px 0 8px; padding: 8px 10px 8px 8px; background: var(--card2); border: 1px solid var(--line); border-radius: 12px; color: var(--text); text-align: left; min-height: 56px; }
+.demo-row .grow { display: flex; flex-direction: column; gap: 1px; }
+.demo-row > svg { color: var(--muted); }
+.demo-thumb { position: relative; flex: none; }
+.demo-thumb .thumb { display: block; }
+.demo-thumb-play { position: absolute; right: -4px; bottom: -4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); border: 2px solid var(--card2); }
+.demo { margin-bottom: 12px; }
+.demo-stage { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; max-height: 300px; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: #fff; }
+.demo-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.25s; }
+.demo-stage img.on { opacity: 1; }
+.demo-badge { position: absolute; left: 10px; top: 10px; padding: 3px 9px; border-radius: 999px; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 0.78rem; font-weight: 700; }
+.demo-play { position: absolute; inset: 0; margin: auto; width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, 0.55); color: #fff; }
+.demo-seg { margin: 8px 0 0; }
+.demo-video { display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .demo-stage img { transition: none; } }
