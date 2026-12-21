@@ -151,7 +151,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
 
   // Machine busy: the sets still to do move to the new exercise; ticked sets stay put.
   const [swapFor, setSwapFor] = useState<string | null>(null);
-  const swapTo = async (entryId: string, exerciseId: string | undefined) => {
+  const swapTo = async (entryId: string, exerciseId: string | undefined, name?: string) => {
     const old = w.entries.find((e) => e.id === entryId);
     if (!old || !exerciseId) return;
     const next = await swapEntry(old, exerciseId);
@@ -160,7 +160,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       const i = d.entries.findIndex((e) => e.id === entryId);
       if (i >= 0) d.entries.splice(i, 1, ...next);
     });
-    offerUndo(`Swapped to ${exerciseName(byId, exerciseId)}`, () =>
+    offerUndo(`Swapped to ${name ?? exerciseName(byId, exerciseId)}`, () =>
       update((d) => {
         const i = d.entries.findIndex((e) => e.id === next[0].id);
         if (i >= 0) d.entries.splice(i, next.length, before);
@@ -313,7 +313,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
           exclude={w.entries.map((e) => e.exerciseId)}
           notes={w.entries.find((e) => e.id === swapFor)?.notes}
           note={w.entries.find((e) => e.id === swapFor)?.sets.some((x) => x.done) ? 'Sets already ticked off stay with the first exercise. The rest move to the new one.' : 'The sets, rest and target move to the new exercise.'}
-          onPick={(id) => { const at = swapFor; setSwapFor(null); void swapTo(at, id); }}
+          onPick={(id, name) => { const at = swapFor; setSwapFor(null); void swapTo(at, id, name); }}
           onSearch={() => { setPicker({ replace: swapFor }); setSwapFor(null); }}
           onClose={() => setSwapFor(null)}
         />
