@@ -62,7 +62,7 @@ export function SendToHealthButton({ w }: { w: Workout }) {
       <a className="btn primary block" href={shortcutUrl(healthShortcut, w, healthDated)} onClick={(e) => void (e.currentTarget.href = shortcutUrl(healthShortcut, w, healthDated))}>
         Send to Apple Health
       </a>
-      {old && !healthDated && <p className="muted small">This did not finish just now, and your shortcut logs it as ending now. To log older workouts with their real date, add 2 steps to the shortcut: Settings, Apple Health, Add the real date.</p>}
+      {old && !healthDated && <p className="muted small">This did not finish just now, and your shortcut logs it as ending now. To log older workouts with their real date, change the shortcut once: Settings, Apple Health, Add the real date.</p>}
       {old && healthDated && <p className="muted small">Logs it with its real date and start time.</p>}
     </>
   );
@@ -99,7 +99,7 @@ export function HealthSection() {
               My shortcut has the date steps
               <input type="checkbox" checked={!!s.healthDated} onChange={(e) => saveSettings({ healthDated: e.target.checked })} />
             </label>
-            {!s.healthDated && <button className="btn block" onClick={() => setDateHelp(true)}>Add the real date (2 steps, 2 minutes)</button>}
+            {!s.healthDated && <button className="btn block" onClick={() => setDateHelp(true)}>Add the real date (4 steps)</button>}
             <a className="btn block" href={testUrl(s.healthShortcut, s.healthDated)} onClick={(e) => void (e.currentTarget.href = testUrl(s.healthShortcut!, s.healthDated))}>
               {s.healthDated ? 'Test: send a sample from yesterday' : 'Test: send a sample 45 minute workout'}
             </a>
