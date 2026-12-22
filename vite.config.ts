@@ -35,10 +35,12 @@ export default defineConfig({
         skipWaiting: true,
         runtimeCaching: [
           {
-            // Exercise photos from the public domain Free Exercise DB, cached after first view.
+            // Exercise photos from the public domain Free Exercise DB, cached after first view
+            // and filled in for your templates by src/lib/photos.ts. CacheFirst only stores
+            // responses it can read, so the <img> tags ask for them with crossorigin.
             urlPattern: /^https:\/\/raw\.githubusercontent\.com\/yuhonas\/free-exercise-db\//,
             handler: 'CacheFirst',
-            options: { cacheName: 'exercise-images', expiration: { maxEntries: 2000 } }
+            options: { cacheName: 'exercise-images', expiration: { maxEntries: 2000 }, cacheableResponse: { statuses: [200] }, matchOptions: { ignoreVary: true } }
           }
         ]
       }

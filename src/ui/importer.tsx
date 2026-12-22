@@ -8,6 +8,7 @@ import {
   detectFormat,
   distinctExerciseNames,
   FIELD_LABELS,
+  fillTimes,
   findDuplicates,
   guessMapping,
   matchExercise,
@@ -17,6 +18,7 @@ import {
   type Mapping,
   type Table
 } from '../lib/importer';
+import { setText } from '../lib/timed';
 import type { Unit, Workout } from '../lib/types';
 import { fmtDate, plural, Sheet, useExercises, useSettings } from './common';
 import { ExercisePicker } from './exercisePicker';
@@ -38,7 +40,7 @@ export function ImportWizard({ onClose, initialFile }: { onClose: () => void; in
   const [dateOrder, setDateOrder] = useState<DateOrder>('auto');
   const [choices, setChoices] = useState<Map<string, string>>(new Map());
   const [picking, setPicking] = useState<string | null>(null);
-  const [result, setResult] = useState<{ workouts: Workout[]; skippedRows: number; problems: string[]; dupes: Set<string> } | null>(null);
+  const [result, setResult] = useState<{ workouts: Workout[]; skippedRows: number; problems: string[]; dupes: Set<string>; times: { workouts: Workout[]; sets: number } } | null>(null);
   const [includeDupes, setIncludeDupes] = useState(false);
   const [summary, setSummary] = useState('');
   const [known, setKnown] = useState<string>('');
@@ -67,6 +69,7 @@ export function ImportWizard({ onClose, initialFile }: { onClose: () => void; in
       const g = guessMapping(r.table.headers);
       if (format === 'caliber-strength') {
         // Caliber's Time column is seconds for timed sets, not the workout length.
+        if (g.duration != null) g.seconds = g.duration;
         delete g.duration;
         setKnown('Caliber export recognised. The columns are already set; check the weight unit and continue.');
         setSource('caliber');
@@ -105,7 +108,7 @@ export function ImportWizard({ onClose, initialFile }: { onClose: () => void; in
     for (const [n, c] of choices) if (c !== SKIP) exerciseMap.set(n, c === NEW ? `new:${n}` : c);
     const r = buildWorkouts(table!, { mapping, unit, dateOrder, exerciseMap, sourceLabel: source || fileName });
     const existing = await db.workouts.toArray();
-    setResult({ ...r, dupes: findDuplicates(r.workouts, existing) });
+    setResult({ ...r, dupes: findDuplicates(r.workouts, existing), times: fillTimes(r.workouts, existing) });
     setStep('review');
   };
 
@@ -134,10 +137,19 @@ export function ImportWizard({ onClose, initialFile }: { onClose: () => void; in
     setStep('done');
   };
 
+  /** Adds the times of timed sets to workouts imported before the app kept them. */
+  const addTimes = async () => {
+    if (!result) return;
+    await takeSnapshot(`Before adding set times from ${fileName}`);
+    await db.workouts.bulkPut(result.times.workouts.map((w) => ({ ...w, updatedAt: nowIso() })));
+    setSummary(`Added the time to ${plural(result.times.sets, 'set')} in ${plural(result.times.workouts.length, 'workout')}. A restore point was saved first.`);
+    setStep('done');
+  };
+
   const setField = (f: Field, v: string) => setMapping((m) => ({ ...m, [f]: v === '' ? undefined : Number(v) }));
   const preview = table?.rows.slice(0, 3) ?? [];
   const cell = (r: string[], f: Field) => (mapping[f] == null ? '' : r[mapping[f]!] ?? '');
-  const canContinue = mapping.date != null && mapping.exercise != null && (mapping.reps != null || mapping.weight != null || mapping.weightKg != null || mapping.weightLb != null);
+  const canContinue = mapping.date != null && mapping.exercise != null && (mapping.reps != null || mapping.seconds != null || mapping.weight != null || mapping.weightKg != null || mapping.weightLb != null);
 
   return (
     <Sheet title="Import from another app" onClose={onClose}>
@@ -184,7 +196,7 @@ export function ImportWizard({ onClose, initialFile }: { onClose: () => void; in
           <h3>First rows</h3>
           {preview.map((r, i) => (
             <div key={i} className="card small">
-              {cell(r, 'date')} · {cell(r, 'workout') || 'no workout name'} · {cell(r, 'exercise')} · {cell(r, 'weight') || cell(r, 'weightKg') || cell(r, 'weightLb') || '-'} x {cell(r, 'reps') || '-'}
+              {cell(r, 'date')} · {cell(r, 'workout') || 'no workout name'} · {cell(r, 'exercise')} · {cell(r, 'weight') || cell(r, 'weightKg') || cell(r, 'weightLb') || '-'} x {cell(r, 'reps') || (cell(r, 'seconds') ? `${cell(r, 'seconds')} (time)` : '-')}
             </div>
           ))}
           <button className="btn primary block" disabled={!canContinue} onClick={goExercises}>Next: match exercises</button>
@@ -237,7 +249,7 @@ export function ImportWizard({ onClose, initialFile }: { onClose: () => void; in
                 {result.workouts.length} workouts from {fmtDate(result.workouts[0].startedAt, { year: 'numeric', month: 'short', day: 'numeric' })} to{' '}
                 {fmtDate(result.workouts[result.workouts.length - 1].startedAt, { year: 'numeric', month: 'short', day: 'numeric' })}.
               </p>
-              {result.skippedRows > 0 && <p className="muted small">{result.skippedRows} rows were left out (no date, no exercise, skipped exercise, or no weight and reps, such as cardio).</p>}
+              {result.skippedRows > 0 && <p className="muted small">{result.skippedRows} rows were left out (no date, no exercise, skipped exercise, no weight, reps or time, or cardio with a distance).</p>}
               <div className="import-count">
                 <div><strong>{result.workouts.length - result.dupes.size}</strong><span>new, will be added</span></div>
                 <div><strong>{result.dupes.size}</strong><span>already here, skipped</span></div>
@@ -251,13 +263,21 @@ export function ImportWizard({ onClose, initialFile }: { onClose: () => void; in
                   </label>
                 </>
               )}
+              {result.times.sets > 0 && (
+                <div className="card">
+                  <p>
+                    This file has the time for {plural(result.times.sets, 'timed set')} already in your history, which an earlier import left blank.
+                  </p>
+                  <button className="btn block" onClick={addTimes}>Add the missing times</button>
+                </div>
+              )}
               <h3>Sample</h3>
               {result.workouts.slice(-3).map((w) => (
                 <div key={w.id} className="card small">
                   <strong>{w.name}</strong> · {fmtDate(w.startedAt)}
                   {w.entries.slice(0, 4).map((e) => (
                     <div key={e.id} className="muted">
-                      {e.exerciseId.startsWith('new:') ? e.exerciseId.slice(4) : byId.get(e.exerciseId)?.name}: {e.sets.map((s) => `${s.weightKg != null ? formatWeight(s.weightKg, settings.unit) : 'BW'}x${s.reps ?? '-'}`).join(', ')}
+                      {e.exerciseId.startsWith('new:') ? e.exerciseId.slice(4) : byId.get(e.exerciseId)?.name}: {e.sets.map((s) => (s.reps == null && !s.sec ? `${formatWeight(s.weightKg, settings.unit)} x -` : setText(s, settings.unit, { noUnit: true }))).join(', ')}
                     </div>
                   ))}
                 </div>

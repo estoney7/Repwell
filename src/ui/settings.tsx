@@ -1,3 +1,4 @@
+import { photoStatus, savePhotos, type PhotoStatus } from '../lib/photos';
 import { ProfileForm } from './strength';
 import { saveBackupNow, UnlockProgram } from './unlock';
 import { CloudSection } from './cloud';
@@ -216,6 +217,7 @@ function BackupSection() {
       <div className="card">
         <p className="small muted">Have an unlock code for a program? Type it here to add the program to this phone.</p>
         <UnlockProgram compact />
+        <PhotosRow />
       </div>
       <h3>Automatic backup</h3>
       <CloudSection />
@@ -266,6 +268,38 @@ function BackupSection() {
         </Sheet>
       )}
     </>
+  );
+}
+
+/** Whether the photos of the exercises in your templates are on the phone for a gym with no signal. */
+function PhotosRow() {
+  const [st, setSt] = useState<PhotoStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  useEffect(() => void photoStatus().then(setSt).catch(() => undefined), []);
+  if (!st?.total) return null;
+  const left = st.total - st.saved;
+  const go = async () => {
+    setBusy(true);
+    setNote('');
+    try {
+      const done = await savePhotos(setSt);
+      // A download already under way in the background reports only at the end.
+      setSt(done);
+      if (done && done.saved < done.total) setNote('Some photos could not be downloaded. Try again when the signal is better.');
+    } catch {
+      setNote('The photos could not be saved on this phone.');
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="photos-row">
+      <p className="small">
+        {left ? `${st.saved} of ${st.total}` : `All ${st.total}`} exercise photos for your templates are on this phone{left ? '. The rest download by themselves when the app is open and online.' : ', so they show with no signal.'}
+      </p>
+      {left > 0 && <button className="btn block" disabled={busy} onClick={go}>{busy ? `Saving, ${st.saved} of ${st.total}` : 'Save the photos now'}</button>}
+      {note && <p className="warn small">{note}</p>}
+    </div>
   );
 }
 

@@ -9,12 +9,13 @@ export type RepRange = RepRangeValue;
 /**
  * Reads a rep range from a target such as "A1: 3 x 12-15" or "3 × 6-8, rest 2 min".
  * Only a range right after the "x" counts, so "rest 2-5 min" is never read as reps.
- * When there are several, the last one is used (warm up ranges come first).
+ * When there are several, the last one is used (warm up ranges come first). A range in
+ * seconds ("2 x 30-60 s") is a time, not reps.
  */
 export function parseRepRange(target: string | undefined | null): RepRange | null {
   if (!target) return null;
   // The last range wins, so "Warmup 3 x 8-12, then 3 x 1-6 working" reads the working sets.
-  const all = [...target.matchAll(/[x×]\s*(\d{1,2})\s*[-–]\s*(\d{1,2})/gi)];
+  const all = [...target.matchAll(/[x×]\s*(\d{1,2})\s*[-–]\s*(\d{1,2})(?!\d|\s*(?:s|secs?|seconds)\b)/gi)];
   const m = all[all.length - 1];
   if (!m) return null;
   const low = Number(m[1]);
@@ -23,7 +24,8 @@ export function parseRepRange(target: string | undefined | null): RepRange | nul
 }
 
 /** The range in use for an exercise: one set by hand wins over one read from the target text. */
-export function rangeFor(x: { repRange?: RepRange | null; target?: string }): RepRange | null {
+export function rangeFor(x: { repRange?: RepRange | null; target?: string; timed?: boolean }): RepRange | null {
+  if (x.timed) return null;
   const r = x.repRange;
   if (r && r.high >= r.low && r.low > 0) return r;
   return parseRepRange(x.target);

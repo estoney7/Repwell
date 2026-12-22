@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSettings, requestPersistentStorage } from './lib/db';
 import { loadLibrary } from './lib/library';
 import { cloudDaily } from './lib/cloud';
+import { savePhotosSoon } from './lib/photos';
 import type { Exercise } from './lib/types';
 import { DEFAULT_SETTINGS } from './lib/types';
 import { ExercisesContext, Icon, SettingsContext, type IconName } from './ui/common';
@@ -56,6 +57,7 @@ export function App() {
     void requestPersistentStorage();
     void runMigrations();
     cloudDaily();
+    const stopPhotos = savePhotosSoon();
     const onVis = () => {
       if (document.visibilityState === 'visible') cloudDaily();
       // Leaving the app mid edit: save and close the field, so iPhone does not reopen
@@ -88,6 +90,7 @@ export function App() {
     };
     addEventListener('hashchange', onHash);
     return () => {
+      stopPhotos();
       removeEventListener('hashchange', onHash);
       document.removeEventListener('visibilitychange', onVis);
       removeEventListener('focusin', onIn);

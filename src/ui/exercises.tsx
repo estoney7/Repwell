@@ -5,6 +5,8 @@ import { guessLoadCount, isDumbbell } from '../lib/load';
 import { newId, nowIso } from '../lib/ids';
 import { imageUrl, normaliseName } from '../lib/library';
 import { epley1RM, formatWeight, isWorkingSet, recordsFor, rirLabel } from '../lib/calc';
+import { fmtSec, isTimedSet, setText } from '../lib/timed';
+import { isWeightMetric, METRIC_LABEL, metricsFor, sessionValue, workingSetsOf } from '../lib/trend';
 import type { Exercise, Workout } from '../lib/types';
 import { fmtDate, Icon, Sheet, titleCase, useExercises, useLoadFactor, useSettings } from './common';
 import { EQUIPMENT, MUSCLES, searchExercises } from './exercisePicker';
@@ -96,13 +98,15 @@ export function CustomExerciseForm({ initial, initialName = '', onSaved }: { ini
 
 function Pictures({ images, name }: { images: string[]; name: string }) {
   const [i, setI] = useState(0);
+  // No signal and not on the phone yet: no broken picture.
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (images.length < 2) return;
     const t = setInterval(() => setI((x) => (x + 1) % images.length), 1200);
     return () => clearInterval(t);
   }, [images.length]);
-  if (!images.length) return null;
-  return <img className="ex-img" src={imageUrl(images[i])} alt={`${name}, position ${i + 1}`} loading="lazy" />;
+  if (!images.length || failed) return null;
+  return <img className="ex-img" onError={() => setFailed(true)} src={imageUrl(images[i])} alt={`${name}, position ${i + 1}`} loading="lazy" crossOrigin="anonymous" />;
 }
 
 export interface ChartOverlay {
@@ -199,12 +203,12 @@ export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: {
     .filter((x) => x.entries.some((e) => e.sets.some(isWorkingSet)));
   const sessions = live && scope === 'day' ? allSessions.filter(({ w }) => isDay(w)) : allSessions;
   const rec = recordsFor(id, finished);
-  const conv = (kg: number) => Number(formatWeight(kg, unit));
+  // Charted by estimated 1RM, or by reps or seconds when that is what the exercise is done in.
+  const metric = metricsFor(allSessions.flatMap(({ w }) => workingSetsOf(w, id))).best;
   const trend = allSessions
-    .map(({ w, entries }) => {
-      let best = 0;
-      for (const e of entries) for (const s of e.sets) if (isWorkingSet(s)) best = Math.max(best, epley1RM(s.weightKg, s.reps) ?? 0);
-      return { t: new Date(w.startedAt).getTime(), v: conv(best) };
+    .map(({ w }) => {
+      const v = sessionValue(workingSetsOf(w, id), metric);
+      return { t: new Date(w.startedAt).getTime(), v: isWeightMetric(metric) ? Number(formatWeight(v, unit)) : v };
     })
     .filter((p) => p.v > 0)
     .reverse();
@@ -242,17 +246,8 @@ export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: {
       <LoadCountRow ex={ex} />
       {ex.notes && <p>{ex.notes}</p>}
       <h3>Records</h3>
-      {rec.heaviestKg == null ? (
-        <p className="muted">No working sets logged yet.</p>
-      ) : (
-        <div className="stats">
-          <div><span className="muted small">Heaviest</span><strong>{formatWeight(rec.heaviestKg, unit)} {unit}</strong></div>
-          <div><span className="muted small">Est. 1RM</span><strong>{formatWeight(rec.best1RMKg, unit)} {unit}</strong></div>
-          <div><span className="muted small">Best set</span><strong>{formatWeight(rec.bestSetVolumeKg == null ? null : rec.bestSetVolumeKg * factor(id), unit)} {unit}</strong></div>
-        </div>
-      )}
-      <p className="muted small">Estimated 1RM uses the Epley formula: weight x (1 + reps / 30). Warmup sets are not counted.</p>
-      <TrendChart points={trend} unit={unit} />
+      <Records id={id} rec={rec} />
+      <TrendChart points={trend} unit={isWeightMetric(metric) ? unit : metric === 'time' ? 'seconds' : 'reps'} label={METRIC_LABEL[metric]} />
         </>
       ) : (
         <>
@@ -264,17 +259,8 @@ export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: {
       <LoadCountRow ex={ex} />
       {ex.notes && <p>{ex.notes}</p>}
       <h3>Records</h3>
-      {rec.heaviestKg == null ? (
-        <p className="muted">No working sets logged yet.</p>
-      ) : (
-        <div className="stats">
-          <div><span className="muted small">Heaviest</span><strong>{formatWeight(rec.heaviestKg, unit)} {unit}</strong></div>
-          <div><span className="muted small">Est. 1RM</span><strong>{formatWeight(rec.best1RMKg, unit)} {unit}</strong></div>
-          <div><span className="muted small">Best set</span><strong>{formatWeight(rec.bestSetVolumeKg == null ? null : rec.bestSetVolumeKg * factor(id), unit)} {unit}</strong></div>
-        </div>
-      )}
-      <p className="muted small">Estimated 1RM uses the Epley formula: weight x (1 + reps / 30). Warmup sets are not counted.</p>
-      <TrendChart points={trend} unit={unit} />
+      <Records id={id} rec={rec} />
+      <TrendChart points={trend} unit={isWeightMetric(metric) ? unit : metric === 'time' ? 'seconds' : 'reps'} label={METRIC_LABEL[metric]} />
       {sessions.length > 0 && <h3>History</h3>}
       {live && sameDayCount > 0 && (
         <div className="seg">
@@ -384,7 +370,7 @@ export function ExercisesScreen({ title = 'Exercises', seg }: { title?: string; 
 export function Thumb({ e }: { e: Exercise }) {
   const [failed, setFailed] = useState(false);
   if (!e.images[0] || failed) return <span className="thumb blank">{e.name.slice(0, 1)}</span>;
-  return <img className="thumb" src={imageUrl(e.images[0])} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />;
+  return <img className="thumb" src={imageUrl(e.images[0])} alt="" loading="lazy" decoding="async" crossOrigin="anonymous" onError={() => setFailed(true)} />;
 }
 
 /** Past sessions for one exercise. Shows the newest 3; the rest sit behind a Show all button. */
@@ -406,7 +392,7 @@ function HistoryList({ sessions, unit }: { sessions: { w: Workout; entries: Work
                 {e.sets.filter((s) => s.done).map((s) => (
                   <div key={s.id} className="set-line">
                     <span className="muted">{s.type === 'warmup' ? 'W' : ++n}</span>
-                    <span>{s.weightKg != null ? `${formatWeight(s.weightKg, unit)} ${unit}` : 'Body weight'} x {s.reps ?? 0}</span>
+                    <span>{setText(s, unit, { bw: 'Body weight' })}</span>
                     {s.rpe != null && <span className="muted">RIR {rirLabel(s.rpe)}</span>}
                   </div>
                 ))}
@@ -424,6 +410,34 @@ function HistoryList({ sessions, unit }: { sessions: { w: Workout; entries: Work
   );
 }
 
+/** All time records in up to 3 tiles: weights, reps for body weight lifts, or time for holds. */
+function Records({ id, rec }: { id: string; rec: ReturnType<typeof recordsFor> }) {
+  const { unit } = useSettings();
+  const factor = useLoadFactor();
+  const tiles: [string, string][] = [];
+  if (rec.longestSec != null) tiles.push(['Longest', fmtSec(rec.longestSec)]);
+  if (rec.heaviestTimedKg) tiles.push(['Heaviest hold', `${formatWeight(rec.heaviestTimedKg, unit)} ${unit}`]);
+  if (rec.heaviestKg) {
+    tiles.push(['Heaviest', `${formatWeight(rec.heaviestKg, unit)} ${unit}`]);
+    tiles.push(['Est. 1RM', `${formatWeight(rec.best1RMKg, unit)} ${unit}`]);
+    if (rec.bestSetVolumeKg != null && rec.bodyweightReps == null) tiles.push(['Best set', `${formatWeight(rec.bestSetVolumeKg * factor(id), unit)} ${unit}`]);
+  }
+  if (rec.bodyweightReps != null) tiles.push([rec.heaviestKg ? 'Reps at body weight' : 'Most reps', String(rec.bodyweightReps)]);
+  if (!tiles.length) return <p className="muted">No working sets logged yet.</p>;
+  return (
+    <>
+      <div className="stats">
+        {tiles.map(([k, v]) => (
+          <div key={k}><span className="muted small">{k}</span><strong>{v}</strong></div>
+        ))}
+      </div>
+      <p className="muted small">
+        {rec.heaviestKg ? 'Estimated 1RM uses the Epley formula: weight x (1 + reps / 30). ' : ''}Warmup sets are not counted.
+      </p>
+    </>
+  );
+}
+
 /** Best sets with the date each was done, for the history view during a workout. */
 function LiveBests({ id, workouts }: { id: string; workouts: Workout[] }) {
   const { unit } = useSettings();
@@ -431,12 +445,20 @@ function LiveBests({ id, workouts }: { id: string; workouts: Workout[] }) {
   let oneRm: { kg: number; at: string } | null = null;
   let reps: { reps: number; kg: number | null; at: string } | null = null;
   let vol: { kg: number; w: number; reps: number; at: string } | null = null;
+  let long: { sec: number; kg: number; at: string } | null = null;
+  let heavyHold: { sec: number; kg: number; at: string } | null = null;
   for (const w of workouts)
     for (const e of w.entries)
       if (e.exerciseId === id)
         for (const s of e.sets) {
           if (!isWorkingSet(s)) continue;
           const kg = s.weightKg ?? 0;
+          if (isTimedSet(s)) {
+            const x = { sec: s.sec!, kg, at: w.startedAt };
+            if (!long || x.sec > long.sec || (x.sec === long.sec && kg > long.kg)) long = x;
+            if (kg > 0 && (!heavyHold || kg > heavyHold.kg || (kg === heavyHold.kg && x.sec > heavyHold.sec))) heavyHold = x;
+            continue;
+          }
           const r = s.reps ?? 0;
           if (kg > 0 && (!heavy || kg > heavy.kg || (kg === heavy.kg && r > heavy.reps))) heavy = { kg, reps: r, at: w.startedAt };
           const e1 = epley1RM(s.weightKg, s.reps);
@@ -444,9 +466,11 @@ function LiveBests({ id, workouts }: { id: string; workouts: Workout[] }) {
           if (!reps || r > reps.reps) reps = { reps: r, kg: s.weightKg, at: w.startedAt };
           if (kg * r > 0 && (!vol || kg * r > vol.kg)) vol = { kg: kg * r, w: kg, reps: r, at: w.startedAt };
         }
-  if (!heavy && !reps) return <p className="muted">No sets logged for this exercise yet.</p>;
+  if (!heavy && !reps && !long) return <p className="muted">No sets logged for this exercise yet.</p>;
   const d = (at: string) => fmtDate(at, { month: 'short', day: 'numeric', year: 'numeric' });
   const rows: [string, string, string][] = [];
+  if (long) rows.push(['Longest', setText({ weightKg: long.kg, reps: null, sec: long.sec }, unit), d(long.at)]);
+  if (heavyHold && heavyHold.kg > long!.kg) rows.push(['Heaviest hold', setText({ weightKg: heavyHold.kg, reps: null, sec: heavyHold.sec }, unit), d(heavyHold.at)]);
   if (heavy) rows.push(['Heaviest', `${formatWeight(heavy.kg, unit)} ${unit} x ${heavy.reps}`, d(heavy.at)]);
   if (oneRm) rows.push(['Est. 1RM', `${formatWeight(oneRm.kg, unit)} ${unit}`, d(oneRm.at)]);
   if (reps) rows.push(['Most reps', `${reps.reps}${reps.kg ? ` at ${formatWeight(reps.kg, unit)} ${unit}` : ''}`, d(reps.at)]);
@@ -497,7 +521,7 @@ export function ExerciseDemo({ id, onClose }: { id: string; onClose: () => void 
         <div className="demo">
           <button className="demo-stage" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying((p) => !p)}>
             {images.map((src, n) => (
-              <img key={src} className={n === i ? 'on' : ''} src={imageUrl(src)} alt={`${ex.name}, ${label(n).toLowerCase()} position`} />
+              <img key={src} className={n === i ? 'on' : ''} src={imageUrl(src)} alt={`${ex.name}, ${label(n).toLowerCase()} position`} crossOrigin="anonymous" />
             ))}
             <span className="demo-badge">{label(i)}</span>
             {!playing && <span className="demo-play"><Icon name="play" size={28} /></span>}

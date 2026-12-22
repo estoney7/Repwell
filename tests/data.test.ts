@@ -69,7 +69,8 @@ describe('workouts', () => {
     const b = await startWorkout();
     b.entries.push({ ...(await makeEntry('lib:a')), sets: [{ id: 'y', type: 'normal', weightKg: 60, reps: 10, rpe: null, done: true, completedAt: null }] });
     await finishWorkout(await saveWorkout(b), true);
-    const next = await startWorkout(t);
+    // Full weights: the January date would otherwise count as a break and ease this one (2.47).
+    const next = await startWorkout(t, 'none');
     expect(next.entries[0].sets[0]).toMatchObject({ weightKg: 100, reps: 4, carried: true });
     // An exercise never done keeps the template numbers and is not flagged.
     expect(next.entries[2].sets[0]).toMatchObject({ reps: 12, weightKg: null, carried: false });

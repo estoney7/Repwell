@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFlip } from './motion';
 import { SwapSheet } from './swap';
 import { FinishCelebration } from './celebrate';
-import { shareCard, shareSetText } from './shareCard';
+import { shareCard } from './shareCard';
 import { accentOf } from '../lib/theme';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { loadable, progressionHint, rangeFor, REP_CHOICES, topOfRange, warmupPlan } from '../lib/progression';
@@ -13,9 +13,9 @@ import { SaveQueue } from '../lib/saveQueue';
 import { findPastWarmups, roundToStep, scaleWarmups } from '../lib/warmups';
 import { db, getSettings } from '../lib/db';
 import { nowIso } from '../lib/ids';
-import { formatClock, formatDuration, formatTotal, formatWeight, fromDisplay, prsInWorkout, rirLabel, rpeFromRir, toDisplay, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
+import { formatClock, formatDuration, formatTotal, formatWeight, fromDisplay, prsInWorkout, toDisplay, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
 import { startRest, stopRest, unlockAudio } from '../lib/timer';
-import type { LoggedSet, SetType, Template, Workout, WorkoutEntry } from '../lib/types';
+import type { LoggedSet, Template, Workout, WorkoutEntry } from '../lib/types';
 import {
   activeWorkout,
   blankSet,
@@ -35,15 +35,22 @@ import {
   diffFromTemplate,
   updateTemplateFromWorkout,
   swapEntry,
-  setTemplateRepRange
+  setTemplateRepRange,
+  setTemplateTimed,
+  withFullWeights
 } from '../lib/workouts';
-import { exerciseName, fmtDate, Icon, NumberBox, plural, Sheet, useExercises, useLoadFactor, useNow, useSettings } from './common';
+import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, useExercises, useLoadFactor, useNow, useSettings } from './common';
 import { keepRowAbovePanel, SetStepper, SwipeRow } from './stepper';
 import { haptic } from '../lib/haptic';
 import { ReorderSheet } from './reorder';
 import { plateLine, ToolsSheet, useBarAndPlates } from './tools';
 import { epley1RM } from '../lib/calc';
-import { compareWithLast, compareWorkout } from '../lib/summary';
+import { bestSet, compareWithLast, compareWorkout } from '../lib/summary';
+import { fmtSec, setText, setTimed } from '../lib/timed';
+import { FORGOTTEN_MS, idleMs, lastTickAt, LEFT_OPEN_MS } from '../lib/times';
+import { hasSetsLeft, useSpread } from './spread';
+import { TimesEditor } from './times';
+import { nextType, RirSelect, TYPE_LABEL } from './rir';
 import { dismissUndo, offerUndo } from '../lib/undo';
 import { ExercisePicker } from './exercisePicker';
 import { BigView } from './bigView';
@@ -51,13 +58,9 @@ import { ExerciseDetail } from './exercises';
 import { HomeScreen } from './home';
 import { BackupReminder } from './unlock';
 import { cloudBackup } from '../lib/cloud';
-import { SendToHealthButton, shortcutUrl } from './health';
+import { canHandOver, SendToHealthButton, shortcutUrl } from './health';
 
-/** RIR choices; 4 stands for 4 or more. Stored as RPE (10 - RIR). */
-const RIR_OPTIONS = [0, 1, 2, 3, 4];
-const SET_TYPES: SetType[] = ['normal', 'warmup', 'drop', 'failure'];
-const TYPE_LABEL: Record<SetType, string> = { normal: '', warmup: 'W', drop: 'D', failure: 'F' };
-const PR_LABEL: Record<PRKind, string> = { weight: 'Weight PR', '1rm': '1RM PR', volume: 'Volume PR', reps: 'Rep PR' };
+const PR_LABEL: Record<PRKind, string> = { weight: 'Weight PR', '1rm': '1RM PR', volume: 'Volume PR', reps: 'Rep PR', time: 'Time PR' };
 
 function useWakeLock(on: boolean) {
   useEffect(() => {
@@ -142,7 +145,10 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
   useWakeLock(settings.keepAwake);
 
   const history = useLiveQuery(() => finishedWorkouts(), []) ?? [];
-  const remaining = estimateRemaining(w, history, now);
+  // Left open: nothing ticked off for 2 hours or more. The finish estimate means nothing then.
+  const idle = idleMs(w, now);
+  const leftOpen = idle >= LEFT_OPEN_MS;
+  const remaining = leftOpen ? null : estimateRemaining(w, history, now);
   const prs = useMemo(() => prsInWorkout(w, history), [w, history]);
 
   // Every change is written straight to the device, so nothing is lost if Safari reloads.
@@ -210,9 +216,10 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       // Carry this set's numbers into the next set if it is still blank.
       const sets = d.entries.find((e) => e.id === entry.id)!.sets;
       const next = sets[sets.findIndex((x) => x.id === set.id) + 1];
-      if (willBeDone && next && !next.done && next.weightKg == null && next.reps == null && next.type === s.type) {
+      if (willBeDone && next && !next.done && next.weightKg == null && next.reps == null && next.sec == null && next.type === s.type) {
         next.weightKg = s.weightKg;
         next.reps = s.reps;
+        if (s.sec != null) next.sec = s.sec;
       }
     });
     if (willBeDone) {
@@ -279,9 +286,20 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
           <button className="btn small" onClick={() => void queue.flush().catch(() => {})}>Try now</button>
         </div>
       )}
+      {leftOpen && (
+        <div className="save-trouble small">
+          <span className="grow">
+            This workout is still open. {lastTickAt(w) ? `Your last set was ${when(lastTickAt(w)!, now)}.` : `It started ${when(w.startedAt, now)} and no set is ticked off.`}
+          </span>
+          <button className="btn small" onClick={() => setEnding(true)}>{lastTickAt(w) ? 'End it there' : 'Finish'}</button>
+        </div>
+      )}
       {w.eased && (
         <p className="carried-hint small">
           {w.eased === 'deload' ? 'Deload week: weights are 10% under last time and one set is dropped where there were 3 or more. Next time goes back to your full weights.' : 'Easing back in after a break: weights are 10% under last time. Next time goes back to your full weights.'}
+          {w.eased === 'comeback' && w.entries.some((e) => e.sets.some((x) => x.carried && !x.done)) && (
+            <> <button className="link-btn" onClick={async () => { const full = await withFullWeights(w); update((d) => void Object.assign(d, { entries: full.entries, eased: undefined })); }}>Use full weights</button></>
+          )}
         </p>
       )}
       {w.entries.some((e) => e.sets.some((x) => x.carried && !x.done)) && (
@@ -369,7 +387,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
               ))}
             </select>
           </label>
-          <RangeEditor
+          {!menuEntry.timed && <RangeEditor
             entry={menuEntry}
             templateName={w.templateId ? w.name : null}
             onSave={(range, toTemplate) => {
@@ -379,7 +397,24 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
                 void setTemplateRepRange(w.templateId, menuEntry.exerciseId, occ, range);
               }
             }}
-          />
+          />}
+          <div className="range-row">
+            <span className="grow">Count this exercise in</span>
+            <div className="seg count-seg">
+              {[false, true].map((timed) => (
+                <button
+                  key={String(timed)}
+                  className={!!menuEntry.timed === timed ? 'on' : ''}
+                  onClick={() => {
+                    update((d) => setTimed(d.entries[menuIndex], timed));
+                    if (w.templateId) void setTemplateTimed(w.templateId, menuEntry.exerciseId, w.entries.slice(0, menuIndex).filter((x) => x.exerciseId === menuEntry.exerciseId).length, timed);
+                  }}
+                >
+                  {timed ? 'Time' : 'Reps'}
+                </button>
+              ))}
+            </div>
+          </div>
           <label>
             Notes for this exercise
             <textarea rows={2} defaultValue={menuEntry.notes} onBlur={(e) => update((d) => void (d.entries[menuIndex].notes = e.target.value))} />
@@ -430,13 +465,13 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
         <FinishSheet
           w={w}
           onClose={() => setEnding(false)}
-          onFinish={async (drop) => {
+          onFinish={async (drop, times) => {
             await queue.flush();
-            const done = await finishWorkout(w, drop);
+            const done = await finishWorkout(times ? { ...w, startedAt: times.startedAt } : w, drop, times?.endedAt);
             stopRest();
             void cloudBackup();
             // Still inside the Finish tap, so iPhone lets the app hand over to Shortcuts.
-            if (done && settings.healthAuto && settings.healthShortcut) location.href = shortcutUrl(settings.healthShortcut, done);
+            if (done && settings.healthAuto && settings.healthShortcut && canHandOver(done, settings.healthDated)) location.href = shortcutUrl(settings.healthShortcut, done, settings.healthDated);
             dismissUndo();
             onEnd(done, w);
           }}
@@ -483,8 +518,11 @@ function EntryCard({
   const [editId, setEditId] = useState<string | null>(null);
   // Only a set ticked off just now gets the check animation, not ones already done.
   const [pop, setPop] = useState<string | null>(null);
+  // After the weight of one set changes: offer it to the sets still to do.
+  const spread = useSpread([entry], (_, to) => onChange((e) => { for (const x of e.sets) if (to.has(x.id) && !x.done) { x.weightKg = to.get(x.id)!; x.carried = undefined; } }));
   const tick = (s: LoggedSet) => {
     if (!s.done) haptic();
+    if (!s.done) spread.ticked(s.id);
     setPop(s.done ? null : s.id);
     onComplete(s);
   };
@@ -500,8 +538,9 @@ function EntryCard({
   const usesBar = usesBarbell(ex);
   const editIndex = entry.sets.findIndex((x) => x.id === editId);
   const editSet = editIndex >= 0 ? entry.sets[editIndex] : null;
-  const stepperInfo = (w: number | null, r: number | null) => {
+  const stepperInfo = (w: number | null, r: number | null, sec: number | null) => {
     const parts: string[] = [];
+    if (sec != null && sec >= 60) parts.push(fmtSec(sec));
     const pl = usesBar ? plateLine(w, kit.bar, kit.plates) : null;
     if (pl) parts.push(`Each side: ${pl}`);
     const e = r != null && r <= 12 ? epley1RM(w, r) : null;
@@ -551,7 +590,7 @@ function EntryCard({
   // Compared with the same workout last time (not numbers borrowed from another day).
   const vs = last && !last.other ? compareWithLast(entry.sets, lastSets) : null;
   const unitDiff = (kg: number) => `${kg > 0 ? '+' : '−'}${formatWeight(Math.abs(kg), unit)} ${unit}`;
-  const vsText = !vs ? null : vs.weightKg !== 0 ? unitDiff(vs.weightKg) : vs.reps !== 0 ? `${vs.reps > 0 ? '+' : '−'}${Math.abs(vs.reps)} ${Math.abs(vs.reps) === 1 ? 'rep' : 'reps'}` : 'Matched';
+  const vsText = !vs ? null : vs.weightKg !== 0 ? unitDiff(vs.weightKg) : vs.reps !== 0 ? `${vs.reps > 0 ? '+' : '−'}${vs.timed ? fmtSec(Math.abs(vs.reps)) : `${Math.abs(vs.reps)} ${Math.abs(vs.reps) === 1 ? 'rep' : 'reps'}`}` : 'Matched';
   const vsDir = !vs ? '' : vs.weightKg > 0 || (vs.weightKg === 0 && vs.reps > 0) ? 'up' : vs.weightKg < 0 || vs.reps < 0 ? 'down' : 'same';
   // Fold up once every set is ticked off, unless opened again by a tap.
   const finished = entry.sets.length > 0 && entry.sets.every((x) => x.done);
@@ -559,7 +598,7 @@ function EntryCard({
   useEffect(() => { if (!finished) setUnfolded(false); }, [finished]);
   const folded = collapseDone !== false && finished && !unfolded;
   const doneSets = entry.sets.filter((x) => x.done && x.type !== 'warmup');
-  const bestNow = doneSets.reduce<LoggedSet | null>((b, x) => (!b || (x.weightKg ?? 0) > (b.weightKg ?? 0) || ((x.weightKg ?? 0) === (b.weightKg ?? 0) && (x.reps ?? 0) > (b.reps ?? 0)) ? x : b), null);
+  const bestNow = bestSet(entry.sets);
 
   return (
     <div className={`${cls} ${folded ? 'folded' : ''}`} data-flip={entry.id}>
@@ -589,7 +628,7 @@ function EntryCard({
           {folded && (
             <button className="entry-sum-main" onClick={() => setUnfolded(true)} aria-label="Show sets">
               <Icon name="check" size={16} /> {plural(doneSets.length, 'set')}
-              {bestNow && <span className="muted"> · best {bestNow.weightKg != null ? `${formatWeight(bestNow.weightKg, unit)} ${unit}` : 'BW'} x {bestNow.reps ?? 0}</span>}
+              {bestNow && <span className="muted"> · best {setText(bestNow, unit)}</span>}
             </button>
           )}
           {vsText && <span className={`vs-pill ${vsDir}`}>{vsText} vs last time</span>}
@@ -664,7 +703,7 @@ function EntryCard({
         <span>Set</span>
         <span>Last</span>
         <span>{unit}</span>
-        <span>{range ? `Reps ${range.low}-${range.high}` : 'Reps'}</span>
+        <span>{entry.timed ? 'Time' : range ? `Reps ${range.low}-${range.high}` : 'Reps'}</span>
         <span>RIR</span>
         <span />
       </div>
@@ -679,7 +718,7 @@ function EntryCard({
               <button
                 className={`set-type t-${s.type}`}
                 aria-label={`Set ${i + 1} type ${s.type}, tap to change`}
-                onClick={() => onChange((e) => void (e.sets[i].type = SET_TYPES[(SET_TYPES.indexOf(s.type) + 1) % SET_TYPES.length]))}
+                onClick={() => onChange((e) => void (e.sets[i].type = nextType(s.type)))}
               >
                 {label}
               </button>
@@ -690,33 +729,23 @@ function EntryCard({
                   prev &&
                   onChange((e) => {
                     e.sets[i].weightKg = prev.weightKg;
-                    e.sets[i].reps = prev.reps;
+                    // Reps and seconds are not mixed up when the exercise was switched since.
+                    if (!entry.timed) e.sets[i].reps = prev.reps;
+                    else if (prev.sec != null) e.sets[i].sec = prev.sec;
                     e.sets[i].carried = undefined;
                   })
                 }
               >
-                {prev ? `${prev.weightKg != null ? formatWeight(prev.weightKg, unit) : 'BW'} x ${prev.reps ?? 0}` : '-'}
+                {prev ? setText(prev, unit, { noUnit: true }) : '-'}
               </button>
               <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} weight`} onClick={(ev) => { keepRowAbovePanel(ev.currentTarget); setEditId(s.id); }}>
                 {shown(s.weightKg) ?? ''}
                 {usesBar && perSide(shown(s.weightKg)) && <span className="per-side">{perSide(shown(s.weightKg))}</span>}
               </button>
-              <button className={`num ${s.carried && !s.done ? 'carried' : ''} ${range && s.done && s.type !== 'warmup' && s.reps != null ? (s.reps >= range.high ? 'r-top' : s.reps < range.low ? 'r-low' : '') : ''} ${s.done && s.reps == null ? 'no-reps' : ''}`} aria-label={`Set ${i + 1} reps`} onClick={(ev) => { keepRowAbovePanel(ev.currentTarget); setEditId(s.id); }}>
-                {s.reps ?? (s.done ? 'reps?' : '')}
+              <button className={`num ${s.carried && !s.done ? 'carried' : ''} ${range && s.done && s.type !== 'warmup' && s.reps != null ? (s.reps >= range.high ? 'r-top' : s.reps < range.low ? 'r-low' : '') : ''} ${s.done && s.reps == null && s.sec == null ? 'no-reps' : ''}`} aria-label={`Set ${i + 1} ${entry.timed ? 'time' : 'reps'}`} onClick={(ev) => { keepRowAbovePanel(ev.currentTarget); setEditId(s.id); }}>
+                {s.sec != null ? fmtSec(s.sec) : s.reps != null ? (entry.timed ? `${s.reps} reps` : s.reps) : s.done ? (entry.timed ? 'time?' : 'reps?') : ''}
               </button>
-              <select
-                className="rpe"
-                aria-label={`Set ${i + 1} reps in reserve`}
-                value={s.rpe ?? ''}
-                onChange={(ev) => onChange((e) => void (e.sets[i].rpe = ev.target.value ? Number(ev.target.value) : null))}
-              >
-                <option value="">-</option>
-                {/* An older half point value (e.g. RPE 8.5 = RIR 1.5) stays selectable as it was. */}
-                {s.rpe != null && !RIR_OPTIONS.some((r) => rpeFromRir(r) === s.rpe) && <option value={s.rpe}>{rirLabel(s.rpe)}</option>}
-                {RIR_OPTIONS.map((r) => (
-                  <option key={r} value={rpeFromRir(r)!}>{r === 4 ? '4+' : r}</option>
-                ))}
-              </select>
+              <RirSelect rpe={s.rpe} label={`Set ${i + 1} reps in reserve`} onChange={(v) => onChange((e) => void (e.sets[i].rpe = v))} />
               <button className={`check ${s.done ? 'on' : ''} ${s.done && pop === s.id ? 'pop' : ''}`} aria-label={s.done ? 'Mark set not done' : 'Mark set done'} onClick={() => tick(s)}>
                 <Icon name="check" size={22} />
               </button>
@@ -726,6 +755,7 @@ function EntryCard({
                 <Icon name="trophy" size={14} /> {pr.map((p) => PR_LABEL[p]).join(', ')}
               </div>
             )}
+            {spread.setId === s.id && !editSet && spread.node}
           </SwipeRow>
         );
       })}
@@ -737,11 +767,14 @@ function EntryCard({
           reps={editSet.reps}
           weightStep={weightStep}
           done={editSet.done}
-          onWeight={(v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) { x.weightKg = fromDisplay(v, unit); x.carried = undefined; } })}
+          onWeight={(v) => { spread.changing(editSet); onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) { x.weightKg = fromDisplay(v, unit); x.carried = undefined; } }); }}
           onReps={(v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) { x.reps = v == null ? null : Math.round(v); x.carried = undefined; } })}
           onTick={() => tick(editSet)}
           onClose={() => setEditId(null)}
-          info={stepperInfo(shown(editSet.weightKg), editSet.reps)}
+          timed={entry.timed ? { sec: editSet.sec ?? null, onSec: (v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) { x.sec = v; x.reps = null; x.carried = undefined; } }) } : undefined}
+          offer={spread.setId === editSet.id && spread.node}
+          offerHint={hasSetsLeft(entry.sets, editSet.id) ? 'Change the weight to use it on the sets left too.' : undefined}
+          info={stepperInfo(shown(editSet.weightKg), editSet.reps, editSet.sec ?? null)}
           onTools={() => { setToolsFor({ w: shown(editSet.weightKg), r: editSet.reps }); setEditId(null); }}
         />
       )}
@@ -762,7 +795,13 @@ function EntryCard({
   );
 }
 
-function FinishSheet({ w, onClose, onFinish, onDiscard }: { w: Workout; onClose: () => void; onFinish: (drop: boolean) => Promise<void>; onDiscard: () => Promise<void> }) {
+/** "at 6:42 p.m., 3 h 5 min ago", with the day when it was not today. */
+function when(iso: string, now: number): string {
+  const today = new Date(iso).toDateString() === new Date(now).toDateString();
+  return `${today ? '' : `${fmtDate(iso)} `}at ${fmtTime(iso)}, ${formatDuration(now - new Date(iso).getTime())} ago`;
+}
+
+function FinishSheet({ w, onClose, onFinish, onDiscard }: { w: Workout; onClose: () => void; onFinish: (drop: boolean, times?: { startedAt: string; endedAt: string }) => Promise<void>; onDiscard: () => Promise<void> }) {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -777,17 +816,44 @@ function FinishSheet({ w, onClose, onFinish, onDiscard }: { w: Workout; onClose:
       setBusy(false);
     }
   };
-  const noReps = w.entries.reduce((n, e) => n + e.sets.filter((s) => s.done && s.type !== 'warmup' && !s.reps).length, 0);
+  const noReps = w.entries.reduce((n, e) => n + e.sets.filter((s) => s.done && s.type !== 'warmup' && !s.reps && !s.sec).length, 0);
   const open = w.entries.reduce((n, e) => n + e.sets.filter((s) => !s.done).length, 0);
   const done = workoutSetCount(w);
+  // Finished late: it ends at the last ticked set unless told otherwise.
+  const [openedAt] = useState(() => Date.now());
+  const last = lastTickAt(w);
+  const late = !!last && idleMs(w, openedAt) >= FORGOTTEN_MS;
+  const [end, setEnd] = useState<'last' | 'now' | 'edit'>(late ? 'last' : 'now');
+  const [times, setTimes] = useState<{ startedAt: string; endedAt: string } | null>({ startedAt: w.startedAt, endedAt: late ? last! : new Date(openedAt).toISOString() });
+  const chosen = end === 'now' ? undefined : end === 'last' ? { startedAt: w.startedAt, endedAt: last! } : times;
+  const length = (to: string) => formatDuration(new Date(to).getTime() - new Date(w.startedAt).getTime());
   return (
     <Sheet title="Finish workout" onClose={onClose}>
       <p>
         {plural(done, 'set')} done.{open > 0 ? ` ${plural(open, 'set')} not ticked off will be left out.` : ''}
       </p>
-      {noReps > 0 && <p className="small warn">{plural(noReps, 'ticked set')} {noReps === 1 ? 'has' : 'have'} no reps, so {noReps === 1 ? 'it does' : 'they do'} not count toward sets, volume or records.</p>}
+      {end === 'edit' ? (
+        <TimesEditor startedAt={times?.startedAt ?? w.startedAt} endedAt={times?.endedAt ?? null} onChange={setTimes} />
+      ) : (
+        <div className="end-pick">
+          {late && (
+            <>
+              <p className="small warn">Your last set was {when(last!, openedAt)}.</p>
+              <div className="seg">
+                <button className={end === 'last' ? 'on' : ''} onClick={() => setEnd('last')}>End at last set</button>
+                <button className={end === 'now' ? 'on' : ''} onClick={() => setEnd('now')}>End now</button>
+              </div>
+            </>
+          )}
+          <p className="small muted">
+            {fmtTime(w.startedAt)} to {end === 'last' ? fmtTime(last!) : 'now'}, {length(end === 'last' ? last! : new Date(openedAt).toISOString())}.{' '}
+            <button className="link-btn" onClick={() => { setTimes({ startedAt: w.startedAt, endedAt: end === 'last' ? last! : new Date(openedAt).toISOString() }); setEnd('edit'); }}>Edit times</button>
+          </p>
+        </div>
+      )}
+      {noReps > 0 && <p className="small warn">{plural(noReps, 'ticked set')} {noReps === 1 ? 'has' : 'have'} no reps or time, so {noReps === 1 ? 'it does' : 'they do'} not count toward sets, volume or records.</p>}
       {err && <p className="small warn" role="alert">{err}</p>}
-      <button className="btn primary block big" disabled={done === 0 || busy} onClick={() => run(() => onFinish(true), 'The phone did not save it. Nothing is lost while this stays open. Try again in a moment.')}>
+      <button className="btn primary block big" disabled={done === 0 || busy || (end === 'edit' && !times)} onClick={() => run(() => onFinish(true, chosen ?? undefined), 'The phone did not save it. Nothing is lost while this stays open. Try again in a moment.')}>
         {busy ? 'Saving' : 'Finish and save'}
       </button>
       {done === 0 && <p className="muted small">Tick off at least one set to save this workout.</p>}
@@ -821,16 +887,16 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
   const share = (kind: 'workout' | 'record') => {
     // The card is always drawn dark, so use the bright accent even in the light theme.
     const acc = accentOf(settingsNow.accent);
-    const best = (sets: LoggedSet[]) => sets.filter((x) => x.done && x.type !== 'warmup').sort((a, b) => (b.weightKg ?? 0) - (a.weightKg ?? 0) || (b.reps ?? 0) - (a.reps ?? 0))[0];
+    const best = bestSet;
     const lines =
       kind === 'record'
-        ? prList.map(({ ex, s, kinds }) => ({ name: ex, best: shareSetText(s.weightKg, s.reps, unit), pr: kinds.map((k) => PR_LABEL[k]).join(', ') }))
+        ? prList.map(({ ex, s, kinds }) => ({ name: ex, best: setText(s, unit), pr: kinds.map((k) => PR_LABEL[k]).join(', ') }))
         : w.entries
             .map((e) => ({ e, b: best(e.sets) }))
             .filter((x) => x.b)
             .map(({ e, b }) => {
               const pr = prList.find((p) => p.s.id === b!.id || e.sets.some((x) => x.id === p.s.id));
-              return { name: exerciseName(byId, e.exerciseId), best: shareSetText(b!.weightKg, b!.reps, unit), pr: pr ? PR_LABEL[pr.kinds[0]] : undefined };
+              return { name: exerciseName(byId, e.exerciseId), best: setText(b!, unit), pr: pr ? PR_LABEL[pr.kinds[0]] : undefined };
             });
     return shareCard({
       kind,
@@ -888,9 +954,9 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
               <span className="clamp">{exerciseName(byId, x.exerciseId)}</span>
               <span className={`trend-${x.trend}`}>
                 {x.trend === 'up' ? '\u25B2 ' : x.trend === 'down' ? '\u25BC ' : ''}
-                {setText(x.now, unit)}
+                {setText(x.now, unit, { noUnit: true })}
               </span>
-              <span className="muted">{x.before ? setText(x.before, unit) : cmp.previous ? 'New' : ''}</span>
+              <span className="muted">{x.before ? setText(x.before, unit, { noUnit: true }) : cmp.previous ? 'New' : ''}</span>
             </div>
           ))}
           {cmp.previous && (
@@ -906,7 +972,7 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
           <ul className="plain">
             {prList.map(({ ex, s, kinds }) => (
               <li key={s.id}>
-                {ex}: {formatWeight(s.weightKg, unit)} {unit} x {s.reps} ({kinds.map((k) => PR_LABEL[k]).join(', ')})
+                {ex}: {setText(s, unit)} ({kinds.map((k) => PR_LABEL[k]).join(', ')})
               </li>
             ))}
           </ul>
@@ -996,7 +1062,6 @@ function TemplateChanges({ w, saved }: { w: Workout; saved: Workout }) {
   );
 }
 
-const setText = (x: LoggedSet, unit: 'kg' | 'lb') => `${x.weightKg ? formatWeight(x.weightKg, unit) : 'BW'} x ${x.reps ?? 0}`;
 
 /** A small change line under a stat: green up, red down; neutral for time. */
 function Delta({ v, text, neutral }: { v: number; text: (d: number) => string; neutral?: boolean }) {

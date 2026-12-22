@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { finishedWorkouts } from '../lib/workouts';
 import { equipmentChips, musclesOf, suggestSubstitutes } from '../lib/substitutes';
-import type { Exercise } from '../lib/types';
-import { formatWeight } from '../lib/calc';
+import type { Exercise, LoggedSet } from '../lib/types';
+import { bestSet } from '../lib/summary';
+import { setText } from '../lib/timed';
 import { Icon, Sheet, titleCase, useExercises, useSettings } from './common';
 import { Thumb } from './exercises';
 import { db } from '../lib/db';
@@ -19,19 +20,19 @@ function useDoneStats() {
   return (
     useLiveQuery(async () => {
       const count = new Map<string, number>();
-      const last = new Map<string, { kg: number | null; reps: number | null }>();
+      const last = new Map<string, LoggedSet>();
       for (const w of await finishedWorkouts()) {
         for (const e of w.entries) {
           if (!e.sets.some((s) => s.done)) continue;
           count.set(e.exerciseId, (count.get(e.exerciseId) ?? 0) + 1);
           if (!last.has(e.exerciseId)) {
-            const top = e.sets.filter((s) => s.done && s.type !== 'warmup').sort((a, b) => (b.weightKg ?? 0) - (a.weightKg ?? 0))[0];
-            if (top) last.set(e.exerciseId, { kg: top.weightKg, reps: top.reps });
+            const top = bestSet(e.sets);
+            if (top) last.set(e.exerciseId, top);
           }
         }
       }
       return { count, last };
-    }, []) ?? { count: new Map<string, number>(), last: new Map<string, { kg: number | null; reps: number | null }>() }
+    }, []) ?? { count: new Map<string, number>(), last: new Map<string, LoggedSet>() }
   );
 }
 
@@ -128,7 +129,7 @@ export function SwapSheet({
             </div>
             {last && (
               <div className="swap-last small">
-                Last time {last.kg != null ? `${formatWeight(last.kg, unit)} ${unit}` : 'BW'} x {last.reps ?? 0}
+                Last time {setText(last, unit)}
               </div>
             )}
           </div>

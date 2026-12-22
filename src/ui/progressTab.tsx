@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { epley1RM, formatDuration, formatTotal, formatWeight, isWorkingSet, toDisplay, weekStart, workoutSetCount, workoutVolumeKg } from '../lib/calc';
-import type { Template, Workout } from '../lib/types';
+import type { LoggedSet, Template, Workout } from '../lib/types';
 import { startWorkout } from '../lib/workouts';
 import { exerciseName, fmtDate, Icon, plural, useExercises, useLoadFactor, useSettings } from './common';
 import type { LoadFactor } from '../lib/load';
@@ -18,6 +18,8 @@ import { HeatMap } from './heatmap';
 import { weekStreak } from '../lib/streak';
 import { BodyView } from './body';
 import { bodyEntries, rollingAverage, series, weightAt } from '../lib/body';
+import { fmtSec } from '../lib/timed';
+import { isWeightMetric, METRIC_LABEL, METRIC_SHORT, metricsFor, sessionValue, workingSetsOf, type Metric } from '../lib/trend';
 import { averageMs, fmtLength, timeByWorkout } from '../lib/duration';
 import { addDays, monthKey } from '../lib/weeks';
 
@@ -361,15 +363,14 @@ function Log({ workouts, templates }: { workouts: Workout[]; templates: Template
 
 /* ---------- Lifts ---------- */
 
-type Metric = '1rm' | 'heaviest' | 'volume' | 'reps';
-const METRIC_LABEL: Record<Metric, string> = { '1rm': 'Best estimated 1RM per session', heaviest: 'Heaviest set per session', volume: 'Total volume per session', reps: 'Most reps in a set per session' };
-const METRIC_SHORT: Record<Metric, string> = { '1rm': 'Est. 1RM', heaviest: 'Heaviest', volume: 'Volume', reps: 'Reps' };
-
 interface LiftStat {
   id: string;
   sessions: number;
   last: string;
   best1rm: number;
+  bestReps: number;
+  bestSec: number;
+  sets: LoggedSet[];
 }
 
 const LIFT_RANGES: [number, string][] = [[90, '3 mo'], [180, '6 mo'], [365, '1 yr'], [0, 'All']];
@@ -378,7 +379,7 @@ const fmtOv = (v: number) => String(Math.round(v * 10) / 10);
 function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; selectedId: string | null; onSelect: (id: string) => void }) {
   const { unit } = useSettings();
   const { byId } = useExercises();
-  const [metric, setMetric] = useState<Metric>('1rm');
+  const [chosen, setMetric] = useState<Metric | null>(null);
   const factor = useLoadFactor();
   const [q, setQ] = useState('');
   const [picking, setPicking] = useState(false);
@@ -394,32 +395,31 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
       for (const e of w.entries) {
         const work = e.sets.filter(isWorkingSet);
         if (!work.length) continue;
-        const s = m.get(e.exerciseId) ?? { id: e.exerciseId, sessions: 0, last: w.startedAt, best1rm: 0 };
+        const s = m.get(e.exerciseId) ?? { id: e.exerciseId, sessions: 0, last: w.startedAt, best1rm: 0, bestReps: 0, bestSec: 0, sets: [] };
         s.sessions++;
         if (w.startedAt > s.last) s.last = w.startedAt;
-        for (const x of work) s.best1rm = Math.max(s.best1rm, epley1RM(x.weightKg, x.reps) ?? 0);
+        s.sets.push(...work);
+        for (const x of work) {
+          s.best1rm = Math.max(s.best1rm, epley1RM(x.weightKg, x.reps) ?? 0);
+          s.bestReps = Math.max(s.bestReps, x.reps ?? 0);
+          s.bestSec = Math.max(s.bestSec, x.sec ?? 0);
+        }
         m.set(e.exerciseId, s);
       }
-    return [...m.values()].sort((a, b) => b.sessions - a.sessions);
+    return [...m.values()].map((s) => ({ ...s, fits: metricsFor(s.sets) })).sort((a, b) => b.sessions - a.sessions);
   }, [workouts]);
   const selected = selectedId ?? stats[0]?.id ?? null;
+
+  // Only the charts this lift has numbers for: reps for body weight, seconds for holds.
+  const { can, best: fits } = stats.find((s) => s.id === selected)?.fits ?? metricsFor([]);
+  const metric = chosen && can.includes(chosen) ? chosen : fits;
 
   const points = useMemo(() => {
     if (!selected) return [];
     return workouts
       .map((w) => {
-        let v = 0;
-        for (const e of w.entries)
-          if (e.exerciseId === selected)
-            for (const s of e.sets)
-              if (isWorkingSet(s)) {
-                const kg = s.weightKg ?? 0;
-                if (metric === '1rm') v = Math.max(v, epley1RM(kg, s.reps) ?? 0);
-                else if (metric === 'heaviest') v = Math.max(v, kg);
-                else if (metric === 'volume') v += kg * s.reps! * factor(selected);
-                else v = Math.max(v, s.reps!);
-              }
-        return { t: new Date(w.startedAt).getTime(), v: metric === 'reps' ? v : Number(formatWeight(v, unit)) };
+        const v = sessionValue(workingSetsOf(w, selected), metric, factor(selected));
+        return { t: new Date(w.startedAt).getTime(), v: isWeightMetric(metric) ? Number(formatWeight(v, unit)) : v };
       })
       .filter((p) => p.v > 0 && (!range || p.t >= Date.now() - range * 86_400_000))
       .sort((a, b) => a.t - b.t);
@@ -440,7 +440,7 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
   const first = points[0]?.v ?? 0;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shownStats = words.length ? stats.filter((s) => words.every((x) => exerciseName(byId, s.id).toLowerCase().includes(x))) : stats;
-  const fmtV = (v: number) => (metric === 'reps' ? `${v} reps` : `${Math.round(v * 10) / 10 >= 10000 ? Math.round(v).toLocaleString('en-CA') : Math.round(v * 10) / 10} ${unit}`);
+  const fmtV = (v: number) => (metric === 'time' ? fmtSec(v) : metric === 'reps' ? `${v} reps` : `${Math.round(v * 10) / 10 >= 10000 ? Math.round(v).toLocaleString('en-CA') : Math.round(v * 10) / 10} ${unit}`);
 
   return (
     <>
@@ -451,7 +451,7 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
             <button className="link small" onClick={() => setPicking(true)}>Change</button>
           </div>
           <div className="chips metric-chips">
-            {(Object.keys(METRIC_SHORT) as Metric[]).map((k) => (
+            {can.map((k) => (
               <button key={k} className={`chip ${metric === k ? 'on' : ''}`} onClick={() => setMetric(k)}>{METRIC_SHORT[k]}</button>
             ))}
           </div>
@@ -470,11 +470,11 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
               <div className="stat-grid three">
                 <div><span className="muted small">Latest</span><strong>{fmtV(latest)}</strong></div>
                 <div><span className="muted small">Best</span><strong>{fmtV(best)}</strong></div>
-                <div><span className="muted small">Change</span><strong className={latest >= first ? 'up-text' : 'down-text'}>{latest >= first ? '+' : ''}{metric === 'reps' ? latest - first : Math.round((latest - first) * 10) / 10}</strong></div>
+                <div><span className="muted small">Change</span><strong className={latest >= first ? 'up-text' : 'down-text'}>{latest >= first ? '+' : ''}{metric === 'time' ? `${latest - first} s` : metric === 'reps' ? latest - first : Math.round((latest - first) * 10) / 10}</strong></div>
               </div>
               <TrendChart
                 points={points}
-                unit={metric === 'reps' ? 'reps' : unit}
+                unit={metric === 'time' ? 'seconds' : metric === 'reps' ? 'reps' : unit}
                 label={METRIC_LABEL[metric]}
                 overlay={overlayOn ? { points: bwAvg, unit, label: bw.length > 3 ? 'Bodyweight, 7 day average' : 'Bodyweight' } : null}
               />
@@ -511,7 +511,9 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
                   <span className="clamp trow-name">{exerciseName(byId, s.id)}</span>
                   <span className="muted small">{plural(s.sessions, 'session')} · last {fmtDate(s.last, { month: 'short', day: 'numeric' })}</span>
                 </span>
-                {s.best1rm > 0 && <span className="lift-best"><span className="muted small">1RM</span> {formatWeight(s.best1rm, unit)}</span>}
+                {s.fits.best === '1rm' ? s.best1rm > 0 && <span className="lift-best"><span className="muted small">1RM</span> {formatWeight(s.best1rm, unit)}</span>
+                  : s.fits.best === 'time' ? <span className="lift-best"><span className="muted small">Longest</span> {fmtSec(s.bestSec)}</span>
+                  : s.bestReps > 0 && <span className="lift-best"><span className="muted small">Reps</span> {s.bestReps}</span>}
                 <Icon name="chevron" size={16} />
               </button>
             </li>

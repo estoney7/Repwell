@@ -10,6 +10,8 @@ import { exerciseName, fmtDate, Icon, useExercises, useSettings } from './common
 import { SetStepper } from './stepper';
 import { usesBarbell } from '../lib/load';
 import { plateLine, useBarAndPlates } from './tools';
+import { fmtSec } from '../lib/timed';
+import { hasSetsLeft, useSpread } from './spread';
 
 /**
  * Large text view: one set at a time in big type, and a huge rest countdown, for
@@ -57,26 +59,38 @@ export function BigView({
   const sug = entry && pos ? suggestForSet(entry, pos.setIndex, last?.entry.sets ?? []) : null;
   const weightKg = set ? (sug ? sug.weightKg : set.weightKg) : null;
   const reps = set ? (sug ? sug.reps : set.reps) : null;
+  const sec = set ? (sug ? sug.sec : set.sec) ?? null : null;
+  const amount = sec != null ? fmtSec(sec) : reps ?? '-';
   const sugText = !sug
     ? null
     : sug.from === 'last-time' && last
       ? `From ${last.other ? last.workout.name || 'another workout' : 'last time'}, ${fmtDate(last.workout.startedAt, { month: 'short', day: 'numeric' })}`
       : sug.from === 'earlier-set'
         ? 'Same as your last set'
-        : 'Reps from the plan';
+        : `${entry?.timed ? 'Time' : 'Reps'} from the plan`;
   // "BW" only for bodyweight moves; a blank weight on anything else shows a dash.
   const blankWeight = entry && byId.get(entry.exerciseId)?.equipment === 'body only' ? 'BW' : '-';
   // Set by a number typed or bumped in the panel. iPhone saves a typed number in the same tap
   // that ticks the set off, before this screen has redrawn, so `sug` would still be the old
   // suggestion and would write over what was typed.
   const typed = useRef<string | null>(null);
+  const nums = (s: { weightKg: number | null; reps: number | null; sec?: number }) => ({ weightKg: s.weightKg, reps: s.reps, ...(s.sec != null ? { sec: s.sec } : {}) });
+  // The new weight can go on the sets left too. A blank set also gets the reps it was about to show.
+  const spread = useSpread(w.entries, (e, to) => {
+    e.sets.forEach((x, i) => {
+      if (!to.has(x.id) || x.done) return;
+      const fill = suggestForSet(e, i, e.id === entry?.id ? last?.entry.sets ?? [] : []);
+      onChangeSet(e.id, x.id, { ...(fill ? nums(fill) : {}), weightKg: to.get(x.id)!, carried: undefined });
+    });
+  });
   const done = () => {
     if (!entry || !set || !pos) return;
-    if (sug && typed.current !== set.id) onChangeSet(entry.id, set.id, { weightKg: sug.weightKg, reps: sug.reps });
+    spread.ticked(set.id);
+    if (sug && typed.current !== set.id) onChangeSet(entry.id, set.id, nums(sug));
     // Give the next blank set its own numbers from last time, so it is not just a copy of this one.
     const nextSug = suggestForSet(entry, pos.setIndex + 1, last?.entry.sets ?? []);
     const next = entry.sets[pos.setIndex + 1];
-    if (next && nextSug && nextSug.from === 'last-time') onChangeSet(entry.id, next.id, { weightKg: nextSug.weightKg, reps: nextSug.reps, carried: true });
+    if (next && nextSug && nextSug.from === 'last-time') onChangeSet(entry.id, next.id, { ...nums(nextSug), carried: true });
     onTick(entry, set);
   };
 
@@ -122,8 +136,9 @@ export function BigView({
               <div className="big-next-kicker">Up next · {label}</div>
               <div className="big-next-name">{exerciseName(byId, entry.exerciseId)}</div>
               <button className="big-next-nums" onClick={() => setEdit(true)} aria-label="Change next set">
-                {weightKg != null ? `${formatWeight(weightKg, unit)} ${unit}` : blankWeight} x {reps ?? '-'}
+                {weightKg != null ? `${formatWeight(weightKg, unit)} ${unit}` : blankWeight} x {amount}
               </button>
+              {!edit && spread.node}
               {change && <div className={`big-change ${diff! > 0 ? 'up' : diff! < 0 ? 'down' : ''}`}>{change}</div>}
               {plates && <div className="small soft">Each side: {plates}</div>}
               {sugText && <div className="small soft">{sugText}</div>}
@@ -141,8 +156,9 @@ export function BigView({
             <span className="big-w">{weightKg != null ? formatWeight(weightKg, unit) : blankWeight}</span>
             <span className="big-u">{weightKg != null ? unit : ''}</span>
             <span className="big-x">x</span>
-            <span className="big-r">{reps ?? '-'}</span>
+            <span className={`big-r ${sec != null ? 'time' : ''}`}>{amount}</span>
           </button>
+          {!edit && spread.node}
           {sugText && <div className="small big-from">{sugText}</div>}
           <div className="muted small big-hint">Tap the numbers to change them</div>
           <button className="btn primary block big big-done" onClick={done}>
@@ -166,14 +182,29 @@ export function BigView({
           done={set.done}
           onWeight={(v) => {
             const first = sug && typed.current !== set.id;
+            spread.changing(set, weightKg);
             typed.current = set.id;
-            onChangeSet(entry.id, set.id, { weightKg: fromDisplay(v, unit), ...(first ? { reps: sug.reps } : {}), carried: undefined });
+            onChangeSet(entry.id, set.id, { ...(first ? nums(sug) : {}), weightKg: fromDisplay(v, unit), carried: undefined });
           }}
           onReps={(v) => {
             const first = sug && typed.current !== set.id;
             typed.current = set.id;
             onChangeSet(entry.id, set.id, { reps: v == null ? null : Math.round(v), ...(first ? { weightKg: sug.weightKg } : {}), carried: undefined });
           }}
+          timed={
+            entry.timed
+              ? {
+                  sec,
+                  onSec: (v) => {
+                    const first = sug && typed.current !== set.id;
+                    typed.current = set.id;
+                    onChangeSet(entry.id, set.id, { ...(first ? { weightKg: sug.weightKg } : {}), reps: null, sec: v, carried: undefined });
+                  }
+                }
+              : undefined
+          }
+          offer={spread.setId === set.id && spread.node}
+          offerHint={hasSetsLeft(entry.sets, set.id) ? 'Change the weight to use it on the sets left too.' : undefined}
           onTick={done}
           onClose={() => setEdit(false)}
         />

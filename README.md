@@ -20,18 +20,27 @@ ChatGPT built Repwell code, which could not be recovered.
 ## Calculation rules
 
 - Estimated 1RM: Epley, weight x (1 + reps / 30); a single returns the weight.
-- Working sets: ticked off, not warmups, reps above 0. Only working sets count toward
-  records and volume.
+- Working sets: ticked off, not warmups, reps (or seconds) above 0. Only working sets count
+  toward records and volume.
+- Timed sets (2.47): an exercise is counted in reps or in seconds. The choice comes from the
+  template, else how it was logged last time, else a time in the target (`3 x 45 s`) or the kind
+  of exercise (planks, holds, carries, cardio). Seconds never count as reps, volume or 1RM.
 - PRs (compared with earlier workouts only, never the first session of an exercise):
   heaviest weight, best estimated 1RM, best single set volume (weight x reps), and most
-  reps at a given weight.
+  reps at a given weight. For sets with no added weight: most reps, and the first set with
+  weight added counts as a weight record. For timed sets: longest at that weight or heavier,
+  and heaviest weight held.
 - Muscle volume: each working set counts 1 set for every primary muscle of the exercise and
   0.5 set for every secondary muscle, per Monday to Sunday week. Compared with the average of
   the previous 4 weeks.
 - Supersets: exercises sharing a `supersetId` run back to back; the rest timer starts only
   after the last exercise in the group that still has sets to do.
-- Deload weeks and the first workout after a break start 10% lighter. Those sessions are skipped
-  when filling in last time's weights, so the full weights come back the time after.
+- Deload weeks start 10% lighter, and so does every program day the first time it is done after
+  10 or more days off (within 4 weeks of coming back). Choosing full weights on the first day
+  back turns it off for the other days. Eased sessions are skipped when filling in last time's
+  weights, so the full weights come back the time after.
+- A workout finished 45 min or more after its last ticked set ends at that set unless you say
+  otherwise. Times can be changed on the Finish sheet and in a past workout.
 - Workout length: averages use sessions of 8 min to 4 h with a known length. Imports that give
   dates but no times (Caliber) have no known length.
 
@@ -41,14 +50,22 @@ Settings, Import from another app: CSV, TSV, flat JSON, or a ZIP holding one. Co
 guessed from common names (Strong and Hevy style) and confirmed by the user, exercise names
 are matched to the library (or created as custom), ids are derived from the file name and
 workout so a second import of the same file is caught as a duplicate, and a restore point
-is saved first. Caliber's strength export is checked against a real file; Strong and Hevy
+is saved first. A set with a time and no reps comes in as a timed set; importing the same file
+again offers to fill in times that versions before 2.47 left out. Caliber's strength export is checked against a real file; Strong and Hevy
 headers have not been yet.
 
 ## Exercise library
 
 880 exercises from the Free Exercise DB by yuhonas
 (https://github.com/yuhonas/free-exercise-db), released into the public domain under the
-Unlicense. Photos load from that repository and are cached on the device after first view.
+Unlicense. Photos load from that repository. Those of the exercises in your templates are saved
+on the device a few seconds after the app opens (about 55 KB each); others are kept once viewed.
+
+## Apple Health
+
+A web app cannot write to Apple Health, so a finished workout is handed to a Shortcut as text:
+its length in minutes (`45`), or, for a workout that ended a while ago and once the Shortcut has
+the date steps, its length and how many minutes ago it started (`45 2885`).
 
 ## Developing
 

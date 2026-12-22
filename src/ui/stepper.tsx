@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, NumberBox } from './common';
+import { formatClock } from '../lib/calc';
 
 /** Rounds away float noise such as 102.49999. */
 const clean = (n: number) => Math.round(n * 100) / 100;
@@ -109,7 +110,10 @@ export function SetStepper({
   onClose,
   info,
   onTools,
-  focus
+  focus,
+  timed,
+  offer,
+  offerHint
 }: {
   title: string;
   unit: string;
@@ -125,7 +129,29 @@ export function SetStepper({
   onTools?: () => void;
   /** Open with this number ready to type, keyboard up. */
   focus?: 'weight' | 'reps';
+  /** A timed exercise: seconds take the place of reps, with a stopwatch. */
+  timed?: { sec: number | null; onSec: (v: number | null) => void };
+  /** Carry this weight to the sets left (see spread.tsx). */
+  offer?: ReactNode;
+  /** Shown in the offer's place until there is one, so the buttons above never move under a thumb. */
+  offerHint?: string;
 }) {
+  // The stopwatch counts from a clock time, so it stays right if the screen sleeps.
+  // However the panel is left, a running stopwatch is stopped and its time kept.
+  const [since, setSince] = useState<number | null>(null);
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (since == null) return;
+    const id = setInterval(() => redraw((n) => n + 1), 250);
+    return () => clearInterval(id);
+  }, [since]);
+  const elapsed = since == null ? 0 : Math.max(1, Math.round((Date.now() - since) / 1000));
+  const settle = () => {
+    saveTyped();
+    if (since == null || !timed) return;
+    timed.onSec(elapsed);
+    setSince(null);
+  };
   // Hold the page still while the panel is open. Otherwise iPhone scrolls the page when
   // the keyboard opens for a typed number, and you lose your place in the list.
   // The scroll position is put back exactly on close.
@@ -160,16 +186,26 @@ export function SetStepper({
     };
   }, []);
   return createPortal(
-    <div className="stp-backdrop" onClick={() => { saveTyped(); onClose(); }} style={lift ? { paddingBottom: lift } : undefined}>
+    <div className="stp-backdrop" onClick={() => { settle(); onClose(); }} style={lift ? { paddingBottom: lift } : undefined}>
       <div className="stp-panel" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="stp-head">
-          <span className="clamp">{title}</span>
-          <button className="link" onClick={() => { saveTyped(); onClose(); }}>Done</button>
+          <span className="stp-title"><span className="clamp">{title.replace(/ · [^·]*$/, '')}</span><span>{title.match(/ · [^·]*$/)?.[0]}</span></span>
+          <button className="link" onClick={() => { settle(); onClose(); }}>Done</button>
         </div>
         <div className="stp-grid">
           <Stepper label={`Weight (${unit})`} value={weight} step={weightStep} big={weightStep * 4} fine={weightStep / 2} onChange={onWeight} startTyping={focus === 'weight'} />
-          <Stepper label="Reps" value={reps} step={1} big={5} onChange={onReps} integer startTyping={focus === 'reps'} />
+          {timed ? (
+            <Stepper label="Time (s)" value={timed.sec} step={5} big={30} onChange={timed.onSec} integer startTyping={focus === 'reps'} />
+          ) : (
+            <Stepper label="Reps" value={reps} step={1} big={5} onChange={onReps} integer startTyping={focus === 'reps'} />
+          )}
         </div>
+        {timed && (
+          <button className={`btn block hold ${since != null ? 'on' : ''}`} onClick={() => (since == null ? (saveTyped(), setSince(Date.now())) : settle())}>
+            <Icon name="timer" size={18} />
+            {since == null ? 'Start stopwatch' : <><strong className="hold-clock">{formatClock(elapsed)}</strong> Stop</>}
+          </button>
+        )}
         {(info || onTools) && (
           <div className="stp-info">
             <span className="grow">{info}</span>
@@ -180,10 +216,11 @@ export function SetStepper({
             )}
           </div>
         )}
+        {(offer || offerHint) && <div className="stp-offer">{offer || <span className="muted small">{offerHint}</span>}</div>}
         <button
           className={`btn block big ${done ? '' : 'primary'}`}
           onClick={() => {
-            saveTyped();
+            settle();
             onTick();
             onClose();
           }}

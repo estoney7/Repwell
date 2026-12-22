@@ -177,5 +177,3 @@ export async function shareCard(d: ShareData): Promise<void> {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
-
-export const shareSetText = (kg: number | null, reps: number | null, unit: Unit) => `${kg ? `${formatWeight(kg, unit)} ${unit}` : 'BW'} x ${reps ?? 0}`;

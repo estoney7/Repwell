@@ -33,6 +33,8 @@ export interface Exercise {
 
 export interface TemplateSet {
   reps: number | null;
+  /** Seconds, for a timed exercise (2.47). */
+  sec?: number | null;
   weightKg: number | null;
   rpe: number | null;
   type: SetType;
@@ -49,6 +51,8 @@ export interface TemplateItem {
   target?: string;
   /** Rep range set by hand, e.g. 6 to 8. When missing, the range in target is used. */
   repRange?: RepRangeValue | null;
+  /** Counted in seconds (true) or reps (false). Unset: worked out, see lib/timed.ts. */
+  timed?: boolean;
   sets: TemplateSet[];
 }
 
@@ -70,6 +74,8 @@ export interface LoggedSet {
   type: SetType;
   weightKg: number | null;
   reps: number | null;
+  /** Seconds held or carried, for a timed set (2.47). A set has either this or reps. */
+  sec?: number | null;
   rpe: number | null;
   done: boolean;
   completedAt: string | null;
@@ -85,6 +91,8 @@ export interface WorkoutEntry {
   notes: string;
   target?: string;
   repRange?: RepRangeValue | null;
+  /** Counted in seconds instead of reps (2.47). */
+  timed?: boolean;
   sets: LoggedSet[];
 }
 
@@ -143,6 +151,8 @@ export interface Settings {
   healthShortcut?: string | null;
   /** Open the Health Shortcut straight after finishing a workout. */
   healthAuto?: boolean;
+  /** The Shortcut has the date steps (2.47), so older workouts can be sent with their real start. */
+  healthDated?: boolean;
   /** Used only for the strength score; kept on this device. */
   profile?: Profile;
   /** Decorative background behind the screens. */

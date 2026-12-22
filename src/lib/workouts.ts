@@ -1,9 +1,12 @@
 import { db, getSettings } from './db';
 import { newId, nowIso } from './ids';
-import type { LoggedSet, RepRangeValue, Template, TemplateItem, Workout, WorkoutEntry } from './types';
+import type { LoggedSet, RepRangeValue, Template, TemplateItem, TemplateSet, Workout, WorkoutEntry } from './types';
 import { takeSnapshot } from './backup';
 import { fromDisplay } from './calc';
 import { deloadOn, easeSets } from './progression';
+import { comebackFor } from './comeback';
+import { guessTimed, loggedAsTimed, secFromTarget } from './timed';
+import { loadLibrary } from './library';
 
 export function blankSet(prev?: Partial<LoggedSet>): LoggedSet {
   return {
@@ -11,6 +14,7 @@ export function blankSet(prev?: Partial<LoggedSet>): LoggedSet {
     type: prev?.type === 'warmup' ? 'normal' : prev?.type ?? 'normal',
     weightKg: prev?.weightKg ?? null,
     reps: prev?.reps ?? null,
+    ...(prev?.sec != null ? { sec: prev.sec } : {}),
     rpe: null,
     done: false,
     completedAt: null
@@ -158,13 +162,27 @@ export async function lastEntryFor(
  * position last time (same template first, see lastEntryFor), falling back to the
  * template's own numbers. Carried values are flagged so the screen can show them
  * as suggestions until they are changed or ticked off.
+ *
+ * Also settles whether the exercise is counted in seconds or reps (2.47): what the template
+ * says, else how it was logged last time on this day, else a time in the target ("3 x 45 s")
+ * or the kind of exercise (planks, holds, carries, cardio).
  */
-async function autofillSets(exerciseId: string, item?: TemplateItem, templateId?: string | null, occurrence = 0): Promise<LoggedSet[]> {
+async function autofill(exerciseId: string, item?: TemplateItem, templateId?: string | null, occurrence = 0): Promise<{ sets: LoggedSet[]; timed?: true }> {
   const last = await lastEntryFor(exerciseId, undefined, templateId, occurrence);
   // Numbers from a different program day are not carried into this one.
   const lastDone = last && !last.other ? last.entry.sets.filter((s) => s.done) : [];
+  const timed =
+    item?.timed ??
+    (last && (!item || !last.other) ? loggedAsTimed(last.entry) : undefined) ??
+    (secFromTarget(item?.target) != null || guessTimed(await exerciseInfo(exerciseId)));
+  const flag = timed ? { timed: true as const } : {};
+  const amount = (prev?: Partial<LoggedSet>, plan?: { reps: number | null; sec?: number | null }) => {
+    if (!timed) return { reps: prev?.reps ?? plan?.reps ?? null };
+    const sec = prev?.sec ?? plan?.sec ?? secFromTarget(item?.target);
+    return { reps: null, ...(sec != null ? { sec } : {}) };
+  };
   if (item && item.sets.length) {
-    return item.sets.map((t, i) => {
+    const sets = item.sets.map((t, i) => {
       // Match by position among sets of the same type, so warm ups line up with warm ups.
       const sameType = lastDone.filter((s) => s.type === t.type);
       const pos = item.sets.slice(0, i).filter((x) => x.type === t.type).length;
@@ -172,17 +190,23 @@ async function autofillSets(exerciseId: string, item?: TemplateItem, templateId?
       return {
         ...blankSet(),
         type: t.type,
-        reps: prev?.reps ?? t.reps ?? null,
+        ...amount(prev, t),
         weightKg: prev?.weightKg ?? t.weightKg ?? null,
         rpe: null,
-        carried: !!prev && (prev.reps != null || prev.weightKg != null)
+        carried: !!prev && (prev.reps != null || prev.weightKg != null || prev.sec != null)
       };
     });
+    return { sets, ...flag };
   }
   // An exercise added on the spot is not part of the day, so any last time will do.
   const anyDone = last?.entry.sets.filter((s) => s.done) ?? [];
-  if (anyDone.length) return anyDone.map((s) => ({ ...blankSet(), type: s.type, reps: s.reps, weightKg: s.weightKg, carried: true }));
-  return [blankSet(), blankSet(), blankSet()];
+  if (anyDone.length) return { sets: anyDone.map((s) => ({ ...blankSet(), type: s.type, ...amount(s), weightKg: s.weightKg, carried: true })), ...flag };
+  return { sets: [blankSet(), blankSet(), blankSet()], ...flag };
+}
+
+/** An exercise's record, your own or the library's. */
+async function exerciseInfo(id: string) {
+  return (await db.customExercises.get(id)) ?? (await loadLibrary()).find((e) => e.id === id);
 }
 
 /** comeback: easing back in after a break. deload: a lighter week. Both lower carried weights. */
@@ -190,13 +214,15 @@ export type Ease = 'comeback' | 'deload';
 
 /**
  * Starts a workout. Only one can run at a time: if one is already running it is returned
- * as it is. In a deload week every template starts lighter, wherever it is started from.
+ * as it is. In a deload week every template starts lighter, wherever it is started from, and
+ * so does each program day the first time it is done after a break (2.47, see comeback.ts).
+ * Pass 'none' to use full weights anyway.
  */
-export async function startWorkout(template?: Template, easeAsked?: Ease): Promise<Workout> {
+export async function startWorkout(template?: Template, easeAsked?: Ease | 'none'): Promise<Workout> {
   const running = await activeWorkout();
   if (running) return running;
   const settings = await getSettings();
-  const ease = easeAsked ?? (template && deloadOn(settings.deloadUntil) ? 'deload' : undefined);
+  const ease = easeAsked === 'none' ? undefined : easeAsked ?? (!template ? undefined : deloadOn(settings.deloadUntil) ? 'deload' : comebackFor(template, await finishedWorkouts()) ? 'comeback' : undefined);
   const stepKg = fromDisplay(settings.weightStep, settings.unit) ?? 0;
   const entries: WorkoutEntry[] = [];
   // Superset ids are re-issued so a workout never shares group ids with its template.
@@ -211,6 +237,7 @@ export async function startWorkout(template?: Template, easeAsked?: Ease): Promi
       if (!groupMap.has(item.supersetId)) groupMap.set(item.supersetId, newId());
       supersetId = groupMap.get(item.supersetId)!;
     }
+    const filled = await autofill(item.exerciseId, item, template?.id, occ);
     entries.push({
       id: newId(),
       exerciseId: item.exerciseId,
@@ -219,7 +246,8 @@ export async function startWorkout(template?: Template, easeAsked?: Ease): Promi
       notes: item.notes,
       target: item.target,
       ...(item.repRange ? { repRange: item.repRange } : {}),
-      sets: ease ? easeSets(await autofillSets(item.exerciseId, item, template?.id, occ), stepKg, ease === 'deload') : await autofillSets(item.exerciseId, item, template?.id, occ)
+      ...(filled.timed ? { timed: true } : {}),
+      sets: ease ? easeSets(filled.sets, stepKg, ease === 'deload') : filled.sets
     });
   }
   const w: Workout = {
@@ -236,6 +264,29 @@ export async function startWorkout(template?: Template, easeAsked?: Ease): Promi
   };
   await db.workouts.put(w);
   return w;
+}
+
+/**
+ * Puts a workout that started lighter after a break back to full weights: every set still
+ * to do whose number has not been touched takes the full weight from last time.
+ */
+export async function withFullWeights(w: Workout): Promise<Workout> {
+  const template = w.templateId ? await db.templates.get(w.templateId) : undefined;
+  const next = structuredClone(w);
+  delete next.eased;
+  const seen = new Map<string, number>();
+  for (const e of next.entries) {
+    const occ = seen.get(e.exerciseId) ?? 0;
+    seen.set(e.exerciseId, occ + 1);
+    const item = template?.items.filter((i) => i.exerciseId === e.exerciseId)[occ];
+    if (!item) continue;
+    const full = (await autofill(e.exerciseId, item, w.templateId, occ)).sets;
+    e.sets.forEach((s, i) => {
+      const same = full.filter((x) => x.type === s.type)[e.sets.slice(0, i).filter((x) => x.type === s.type).length];
+      if (!s.done && s.carried && same) s.weightKg = same.weightKg;
+    });
+  }
+  return next;
 }
 
 export function defaultWorkoutName(d = new Date()): string {
@@ -257,11 +308,13 @@ export async function swapEntry(old: WorkoutEntry, exerciseId: string): Promise<
   const last = await lastEntryFor(exerciseId);
   const lastDone = last?.entry.sets.filter((s) => s.done) ?? [];
   const plan = todo.length ? todo : [blankSet(old.sets[old.sets.length - 1])];
+  const timed = loggedAsTimed(last?.entry) ?? guessTimed(await exerciseInfo(exerciseId));
   const sets: LoggedSet[] = plan.map((t, i) => {
     const sameType = lastDone.filter((s) => s.type === t.type);
     const pos = plan.slice(0, i).filter((x) => x.type === t.type).length;
     const prev = sameType[pos] ?? sameType[sameType.length - 1];
-    return { ...blankSet(), type: t.type, weightKg: prev?.weightKg ?? null, reps: prev?.reps ?? t.reps ?? null, carried: !!prev };
+    const amount = timed ? { reps: null, ...((prev?.sec ?? t.sec) != null ? { sec: prev?.sec ?? t.sec } : {}) } : { reps: prev?.reps ?? t.reps ?? null };
+    return { ...blankSet(), type: t.type, weightKg: prev?.weightKg ?? null, ...amount, carried: !!prev };
   });
   const fresh: WorkoutEntry = {
     id: newId(),
@@ -272,6 +325,7 @@ export async function swapEntry(old: WorkoutEntry, exerciseId: string): Promise<
     // A superset label at the start of the target ("A1: ...") belongs to the old position.
     target: done.length && old.target ? old.target.replace(/^[A-Z]\d+:\s*/, '') || undefined : old.target,
     ...(old.repRange ? { repRange: old.repRange } : {}),
+    ...(timed ? { timed: true } : {}),
     sets
   };
   return done.length ? [{ ...old, sets: done }, fresh] : [fresh];
@@ -291,6 +345,15 @@ export async function setTemplateRepRange(templateId: string, exerciseId: string
   return true;
 }
 
+/** Saves the reps or time choice on the template, when the template has a choice of its own. */
+export async function setTemplateTimed(templateId: string, exerciseId: string, occurrence: number, timed: boolean): Promise<void> {
+  const t = await db.templates.get(templateId);
+  const item = t?.items.filter((i) => i.exerciseId === exerciseId)[occurrence];
+  if (!t || !item || item.timed == null || item.timed === timed) return;
+  item.timed = timed;
+  await db.templates.put({ ...t, updatedAt: nowIso() });
+}
+
 export async function makeEntry(exerciseId: string, restSec?: number): Promise<WorkoutEntry> {
   const settings = await getSettings();
   return {
@@ -299,7 +362,7 @@ export async function makeEntry(exerciseId: string, restSec?: number): Promise<W
     restSec: restSec ?? settings.defaultRestSec,
     supersetId: null,
     notes: '',
-    sets: await autofillSets(exerciseId)
+    ...(await autofill(exerciseId))
   };
 }
 
@@ -309,11 +372,12 @@ export async function saveWorkout(w: Workout): Promise<Workout> {
   return next;
 }
 
-export async function finishWorkout(w: Workout, dropIncomplete: boolean): Promise<Workout> {
+/** Saves the workout as finished, now or at `endedAt` (a workout left open is ended at its last set). */
+export async function finishWorkout(w: Workout, dropIncomplete: boolean, endedAt = nowIso()): Promise<Workout> {
   const entries = dropIncomplete
     ? w.entries.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length)
     : w.entries;
-  const done = await saveWorkout({ ...w, entries, endedAt: nowIso() });
+  const done = await saveWorkout({ ...w, entries, endedAt: endedAt < w.startedAt ? w.startedAt : endedAt });
   dropRescueCopy();
   // The workout is saved at this point. A restore point that cannot be made (storage full)
   // must not hold up finishing.
@@ -325,6 +389,8 @@ export async function discardWorkout(id: string) {
   await db.workouts.delete(id);
   dropRescueCopy();
 }
+
+const templateSet = (s: LoggedSet): TemplateSet => ({ reps: s.reps, ...(s.sec != null ? { sec: s.sec } : {}), weightKg: null, rpe: null, type: s.type });
 
 /** Turn a workout into a reusable template, keeping its exercise order, supersets and sets. */
 export async function templateFromWorkout(w: Workout, name: string): Promise<Template> {
@@ -349,7 +415,8 @@ export async function templateFromWorkout(w: Workout, name: string): Promise<Tem
         notes: e.notes,
         target: e.target,
         ...(e.repRange ? { repRange: e.repRange } : {}),
-        sets: e.sets.map((s) => ({ reps: s.reps, weightKg: null, rpe: null, type: s.type }))
+        ...(e.timed != null ? { timed: e.timed } : {}),
+        sets: e.sets.map(templateSet)
       };
     })
   };
@@ -414,7 +481,8 @@ export async function updateTemplateFromWorkout(t: Template, w: Workout): Promis
       notes: e.notes,
       target: e.target,
       ...(e.repRange ? { repRange: e.repRange } : {}),
-      sets: e.sets.map((s) => ({ reps: s.reps, weightKg: null, rpe: null, type: s.type }))
+      ...(e.timed != null ? { timed: e.timed } : {}),
+      sets: e.sets.map(templateSet)
     };
   });
   const next: Template = { ...t, items, updatedAt: nowIso() };

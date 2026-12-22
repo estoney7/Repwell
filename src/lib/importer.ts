@@ -4,6 +4,7 @@
 import { fromDisplay } from './calc';
 import { normaliseName } from './library';
 import { importMergeTarget } from './importMerge';
+import { isTimedSet } from './calc';
 import type { Exercise, LoggedSet, SetType, Unit, Workout, WorkoutEntry } from './types';
 
 export type Table = { headers: string[]; rows: string[][] };
@@ -57,7 +58,7 @@ export function jsonToTable(text: string): Table {
   return { headers, rows: objs.map((o) => headers.map((h) => (o[h] == null ? '' : String(o[h])))) };
 }
 
-export type Field = 'date' | 'endDate' | 'workout' | 'exercise' | 'setOrder' | 'setType' | 'weight' | 'weightKg' | 'weightLb' | 'reps' | 'rpe' | 'rir' | 'notes' | 'workoutNotes' | 'duration';
+export type Field = 'date' | 'endDate' | 'workout' | 'exercise' | 'setOrder' | 'setType' | 'weight' | 'weightKg' | 'weightLb' | 'reps' | 'seconds' | 'rpe' | 'rir' | 'notes' | 'workoutNotes' | 'duration';
 
 export const FIELD_LABELS: Record<Field, string> = {
   date: 'Date or start time',
@@ -70,6 +71,7 @@ export const FIELD_LABELS: Record<Field, string> = {
   weightKg: 'Weight in kg',
   weightLb: 'Weight in lb',
   reps: 'Reps',
+  seconds: 'Set time (planks, holds, carries)',
   rpe: 'RPE',
   rir: 'RIR (reps in reserve)',
   notes: 'Set or exercise notes',
@@ -88,6 +90,7 @@ const GUESSES: Record<Field, string[]> = {
   weightKg: ['weight_kg', 'weight (kg)', 'kg', 'weight kg'],
   weightLb: ['weight_lbs', 'weight_lb', 'weight (lb)', 'weight (lbs)', 'lbs', 'lb', 'weight lbs'],
   reps: ['reps', 'repetitions', 'rep', 'reps completed'],
+  seconds: ['seconds', 'duration_seconds', 'set time', 'set duration', 'time (s)', 'time (seconds)', 'hold time'],
   rpe: ['rpe'],
   rir: ['rir', 'reps in reserve'],
   notes: ['notes', 'exercise_notes', 'exercise notes', 'set notes', 'note'],
@@ -277,6 +280,8 @@ export function buildWorkouts(t: Table, o: ImportOptions): ParsedImport {
   const { mapping: m } = o;
   const get = (r: string[], f: Field) => (m[f] == null ? undefined : r[m[f]!]);
   const problems: string[] = [];
+  // Runs, rides and rows with a distance are cardio and stay out, as before; a timed set has none.
+  const distanceCol = t.headers.findIndex((h) => /^distance/i.test(h));
   let skipped = 0;
   const groups = new Map<string, { start: Date; end: Date | null; name: string; notes: string; durationSec: number | null; rows: string[][] }>();
 
@@ -322,6 +327,8 @@ export function buildWorkouts(t: Table, o: ImportOptions): ParsedImport {
       else if (m.weightLb != null && num(get(r, 'weightLb')) != null) weightKg = fromDisplay(num(get(r, 'weightLb')), 'lb');
       else weightKg = fromDisplay(num(get(r, 'weight')), o.unit);
       const reps = num(get(r, 'reps'));
+      // A set done for time: only when the row has no reps (some apps write 0 in the unused column).
+      const sec = reps ? null : parseDurationSec(get(r, 'seconds') ?? '');
       const note = (get(r, 'notes') ?? '').trim();
       if (note && !current.notes.includes(note)) current.notes = current.notes ? `${current.notes}; ${note}` : note;
       const rir = num(get(r, 'rir'));
@@ -330,15 +337,17 @@ export function buildWorkouts(t: Table, o: ImportOptions): ParsedImport {
         id: stableId(wid, 'r', String(i)),
         type: setTypeFrom(get(r, 'setType')),
         weightKg: weightKg != null && weightKg > 0 ? weightKg : weightKg === 0 ? null : weightKg,
-        reps: reps != null ? Math.round(reps) : null,
+        reps: sec ? null : reps != null ? Math.round(reps) : null,
+        ...(sec && sec > 0 ? { sec: Math.round(sec) } : {}),
         rpe: rpe != null && rpe >= 1 && rpe <= 10 ? rpe : null,
         done: true,
         completedAt: null
       };
-      if (set.reps == null && set.weightKg == null) return; // cardio or empty rows
+      const cardio = distanceCol >= 0 && (num(r[distanceCol]) ?? 0) > 0;
+      if (set.reps == null && set.weightKg == null && (cardio || !isTimedSet(set))) return; // cardio or empty rows
       current.sets.push(set);
     });
-    const kept = entries.filter((e) => e.sets.length);
+    const kept = entries.filter((e) => e.sets.length).map((e) => (e.sets.every(isTimedSet) ? { ...e, timed: true } : e));
     if (!kept.length) continue;
     // No end time or length in the file: start and end are the same, which the app reads as "length not known".
     const end = g.end ?? (g.durationSec ? new Date(g.start.getTime() + g.durationSec * 1000) : g.start);
@@ -394,6 +403,44 @@ export function findDuplicates(incoming: Workout[], existing: Workout[]): Set<st
     if (hit) dupes.add(w.id);
   }
   return dupes;
+}
+
+/**
+ * Set times for workouts that are already here (2.47). Earlier versions left the times of
+ * timed sets out of an import, so those sets have a weight and nothing else. Importing the
+ * same file again finds them by set, or by day, workout name, exercise and order, and fills
+ * the time in. Nothing that is already filled in is changed.
+ */
+export function fillTimes(incoming: Workout[], existing: Workout[]): { workouts: Workout[]; sets: number } {
+  const day = (w: Workout) => `${new Date(w.startedAt).toDateString()}|${w.name.trim().toLowerCase()}`;
+  const byId = new Map(existing.map((w) => [w.id, w]));
+  const byDay = new Map(existing.map((w) => [day(w), w]));
+  const same = (a: number | null, b: number | null) => Math.abs((a ?? 0) - (b ?? 0)) < 0.05;
+  const changed = new Map<string, Workout>();
+  let sets = 0;
+  for (const w of incoming) {
+    if (!w.entries.some((e) => e.sets.some(isTimedSet))) continue;
+    const at = byId.get(w.id) ?? byDay.get(day(w));
+    if (!at) continue;
+    const copy = changed.get(at.id) ?? structuredClone(at);
+    const open = (s: LoggedSet) => s.reps == null && s.sec == null;
+    let hits = 0;
+    for (const e of w.entries)
+      e.sets.forEach((s, i) => {
+        if (!isTimedSet(s)) return;
+        const target =
+          copy.entries.flatMap((x) => x.sets).find((x) => x.id === s.id && open(x)) ??
+          copy.entries.filter((x) => x.exerciseId === e.exerciseId).map((x) => x.sets[i]).find((x) => x && open(x) && same(x.weightKg, s.weightKg));
+        if (!target) return;
+        target.sec = s.sec;
+        hits++;
+      });
+    if (!hits) continue;
+    for (const e of copy.entries) if (e.timed == null && e.sets.length && e.sets.every(isTimedSet)) e.timed = true;
+    changed.set(at.id, copy);
+    sets += hits;
+  }
+  return { workouts: [...changed.values()], sets };
 }
 
 /** Reads a picked file into a table. ZIPs: the first CSV, TSV or JSON inside is used. */

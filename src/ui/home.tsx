@@ -3,10 +3,12 @@ import { finishedWorkouts } from '../lib/workouts';
 import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
-import { formatDuration, formatTotal, formatWeight, prsInWorkout, weekStart, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
+import { formatDuration, formatTotal, prsInWorkout, weekStart, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
 import { parseBackup, restoreBackup } from '../lib/backup';
 import { nextInProgram, programRound, startWorkout, type Ease, type ProgramRound } from '../lib/workouts';
-import { COMEBACK_DAYS, deloadOn } from '../lib/progression';
+import { deloadOn } from '../lib/progression';
+import { comebackFor } from '../lib/comeback';
+import { setText } from '../lib/timed';
 import { flameScale, weekStreak } from '../lib/streak';
 import { saveSettings } from '../lib/db';
 import type { Template, Workout } from '../lib/types';
@@ -16,13 +18,13 @@ import { WorkoutDetail } from './history';
 import { BackupReminder, UnlockProgram } from './unlock';
 import { GymSelect } from './gyms';
 import { usePlan, useSchedule } from './schedule';
-import { daysBetween, oldestWeekOffset, weekFrom, weekLabel } from '../lib/weeks';
+import { oldestWeekOffset, weekFrom, weekLabel } from '../lib/weeks';
 import { useSwipePages } from './weekSwipe';
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const PR_SHORT: Record<PRKind, string> = { weight: 'Heaviest', '1rm': 'Best 1RM', volume: 'Best set', reps: 'Most reps' };
+const PR_SHORT: Record<PRKind, string> = { weight: 'Heaviest', '1rm': 'Best 1RM', volume: 'Best set', reps: 'Most reps', time: 'Longest' };
 
 export const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 const sortTemplates = (a: Template, b: Template) =>
@@ -35,7 +37,7 @@ export function HomeScreen({ onStart }: { onStart: (w: Workout) => void }) {
   const templates = (templatesQ ?? []).filter((t) => !t.archived).sort(sortTemplates);
   const finished = finishedQ ?? [];
   const loaded = templatesQ !== undefined && finishedQ !== undefined;
-  const start = async (t?: Template, ease?: Ease) => onStart(await startWorkout(t, ease));
+  const start = async (t?: Template, ease?: Ease | 'none') => onStart(await startWorkout(t, ease));
   const today = new Date();
 
   return (
@@ -72,29 +74,34 @@ function templateMeta(t: Template) {
   return `${plural(t.items.length, 'exercise')} · ${plural(sets, 'set')}`;
 }
 
-function Hero({ templates, finished, onStart }: { templates: Template[]; finished: Workout[]; onStart: (t?: Template, ease?: Ease) => void }) {
+function Hero({ templates, finished, onStart }: { templates: Template[]; finished: Workout[]; onStart: (t?: Template, ease?: Ease | 'none') => void }) {
   const plan = usePlan(7);
   const { deloadUntil } = useSettings();
   const [fullWeights, setFullWeights] = useState(false);
   const deload = deloadOn(deloadUntil);
-  const lastAny = finished[0];
-  const daysOff = lastAny ? daysBetween(new Date(lastAny.startedAt), new Date()) : 0;
-  const comeback = !deload && daysOff >= COMEBACK_DAYS;
-  const ease: Ease | undefined = deload ? 'deload' : comeback && !fullWeights ? 'comeback' : undefined;
-  const easeNote = (deload || comeback) && (
+  // Each program day eases back in the first time it comes up after a break (2.47).
+  const backFor = (t: Template) => (deload ? null : comebackFor(t, finished));
+  const easeFor = (t: Template): Ease | 'none' => (deload ? 'deload' : backFor(t) && !fullWeights ? 'comeback' : 'none');
+  const easeNote = (t: Template) => {
+    const comeback = backFor(t);
+    if (!deload && !comeback) return null;
+    const daysOff = comeback?.daysOff ?? 0;
+    const lead = comeback?.first ? `Back after ${daysOff} days.` : `First time on this day since your ${daysOff} days off.`;
+    return (
     <div className="hero-ease">
       {deload
         ? `Deload week until ${new Date(deloadUntil + 'T12:00').toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' })}: weights 10% under last time, one set fewer where there are 3 or more.`
         : fullWeights
-          ? `Back after ${daysOff} days. Using your full weights from last time.`
-          : `Back after ${daysOff} days. Weights start 10% under last time so you can ease back in.`}
+          ? `${lead} Using your full weights from last time.`
+          : `${lead} Weights start 10% under last time so you can ease back in.`}
       {deload ? (
         <button className="link-btn" onClick={() => saveSettings({ deloadUntil: null })}>End the deload now</button>
       ) : (
         <button className="link-btn" onClick={() => setFullWeights(!fullWeights)}>{fullWeights ? 'Ease back in instead' : 'Use full weights'}</button>
       )}
     </div>
-  );
+    );
+  };
   const [pickedId, setPickedId] = useState<string>();
   const swipe = useRef<{ x: number; y: number }>();
   const schedule = useSchedule();
@@ -145,9 +152,9 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
             <div className="hero-title">Next: {t.name}</div>
             <div className="hero-meta">{nextTrain!.date.toLocaleDateString('en-CA', { weekday: 'long' })} · {templateMeta(t)}</div>
             <FinishTime t={t} finished={finished} />
-            {easeNote}
+            {easeNote(t)}
             {round && <RoundLine round={round} />}
-            <button className="btn block" onClick={() => onStart(t, ease)}>Train anyway</button>
+            <button className="btn block" onClick={() => onStart(t, easeFor(t))}>Train anyway</button>
           </>
         ) : (
           <div className="hero-title">Nothing planned</div>
@@ -215,8 +222,8 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
             )}
           </div>
         )}
-        {easeNote}
-        <button className="btn primary block big" onClick={() => onStart(picked, ease)}>Start {isSuggested ? 'workout' : `day ${idx + 1}`}</button>
+        {easeNote(picked)}
+        <button className="btn primary block big" onClick={() => onStart(picked, easeFor(picked))}>Start {isSuggested ? 'workout' : `day ${idx + 1}`}</button>
       </div>
     );
   }
@@ -548,7 +555,7 @@ export function RecentPRs({ finished, limit = 4 }: { finished: Workout[]; limit?
           const k = prs.get(s.id);
           if (!k) continue;
           const kind = k.includes('weight') ? 'weight' : k[0];
-          out.push({ id: s.id, ex: exerciseName(byId, e.exerciseId), text: `${s.weightKg != null ? `${formatWeight(s.weightKg, unit)} ${unit}` : 'Body weight'} x ${s.reps}`, kind, date: w.startedAt });
+          out.push({ id: s.id, ex: exerciseName(byId, e.exerciseId), text: setText(s, unit, { bw: 'Body weight' }), kind, date: w.startedAt });
         }
     }
     // One line per exercise: its most recent record.

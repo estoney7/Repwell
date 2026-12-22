@@ -55,6 +55,7 @@ const SET_TYPES = ['normal', 'warmup', 'drop', 'failure'];
 const setType = (v: unknown) => (SET_TYPES.includes(v as string) ? (v as LoggedSet['type']) : 'normal');
 const repRange = (v: any) =>
   v && typeof v.low === 'number' && typeof v.high === 'number' && v.low > 0 && v.high >= v.low ? { repRange: { low: v.low, high: v.high } } : {};
+const timed = (v: unknown) => (typeof v === 'boolean' ? { timed: v } : {});
 
 function cleanSet(s: any): LoggedSet {
   if (!s || typeof s.id !== 'string') throw new BackupError('A set is missing its id.');
@@ -63,6 +64,7 @@ function cleanSet(s: any): LoggedSet {
     type: setType(s.type),
     weightKg: num(s.weightKg),
     reps: num(s.reps),
+    ...(num(s.sec) != null ? { sec: num(s.sec) } : {}),
     rpe: num(s.rpe),
     done: Boolean(s.done),
     completedAt: typeof s.completedAt === 'string' ? s.completedAt : null
@@ -79,6 +81,7 @@ function cleanEntry(e: any): WorkoutEntry {
     notes: str(e.notes),
     target: str(e.target) || undefined,
     ...repRange(e.repRange),
+    ...timed(e.timed),
     sets: arr(e.sets).map(cleanSet)
   };
 }
@@ -120,7 +123,8 @@ function cleanTemplate(t: any): Template {
         notes: str(i.notes),
         target: str(i.target) || undefined,
         ...repRange(i.repRange),
-        sets: arr<any>(i.sets).map((s) => ({ reps: num(s?.reps), weightKg: num(s?.weightKg), rpe: num(s?.rpe), type: setType(s?.type) }))
+        ...timed(i.timed),
+        sets: arr<any>(i.sets).map((s) => ({ reps: num(s?.reps), ...(num(s?.sec) != null ? { sec: num(s.sec) } : {}), weightKg: num(s?.weightKg), rpe: num(s?.rpe), type: setType(s?.type) }))
       };
     })
   };
@@ -329,7 +333,7 @@ export function workoutsToCsv(workouts: Workout[], exerciseName: (id: string) =>
     const s = v == null ? '' : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const rows = [['workout_id', 'date', 'workout', 'exercise', 'set', 'type', 'weight_kg', 'weight_lb', 'reps', 'rpe', 'rir', 'done', 'superset', 'notes']];
+  const rows = [['workout_id', 'date', 'workout', 'exercise', 'set', 'type', 'weight_kg', 'weight_lb', 'reps', 'rpe', 'rir', 'done', 'superset', 'notes', 'seconds']];
   const sorted = [...workouts].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   for (const w of sorted)
     for (const e of w.entries)
@@ -348,7 +352,8 @@ export function workoutsToCsv(workouts: Workout[], exerciseName: (id: string) =>
           s.rpe != null ? String(Math.max(0, 10 - s.rpe)) : '',
           s.done ? 'yes' : 'no',
           e.supersetId ?? '',
-          e.notes
+          e.notes,
+          s.sec?.toString() ?? ''
         ])
       );
   return rows.map((r) => r.map(esc).join(',')).join('\n');

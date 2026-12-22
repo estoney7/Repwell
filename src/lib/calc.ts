@@ -32,9 +32,12 @@ export function epley1RM(weightKg: number | null, reps: number | null): number |
   return weightKg * (1 + reps / 30);
 }
 
-/** Sets that count toward records and volume: done, not warmups, with reps. */
+/** A set counted in seconds (a plank, hold or carry) instead of reps. */
+export const isTimedSet = (s: Pick<LoggedSet, 'sec'>): boolean => s.sec != null && s.sec > 0;
+
+/** Sets that count toward sets, muscle volume and records: done, not warmups, with reps or a time. */
 export function isWorkingSet(s: LoggedSet): boolean {
-  return s.done && s.type !== 'warmup' && (s.reps ?? 0) > 0;
+  return s.done && s.type !== 'warmup' && ((s.reps ?? 0) > 0 || isTimedSet(s));
 }
 
 export interface ExerciseRecords {
@@ -44,17 +47,31 @@ export interface ExerciseRecords {
   mostReps: number | null;
   /** Best reps achieved at each weight (kg rounded to 0.01), for rep PRs. */
   repsAtWeight: Map<string, number>;
+  /** Most reps in a set done with no added weight, such as pull ups (2.47). */
+  bodyweightReps: number | null;
+  /** Timed sets are kept apart from sets of reps (2.47). */
+  longestSec: number | null;
+  heaviestTimedKg: number | null;
+  timed: { kg: number; sec: number }[];
 }
 
 const wKey = (kg: number) => (Math.round(kg * 100) / 100).toFixed(2);
 
 export function emptyRecords(): ExerciseRecords {
-  return { heaviestKg: null, best1RMKg: null, bestSetVolumeKg: null, mostReps: null, repsAtWeight: new Map() };
+  return { heaviestKg: null, best1RMKg: null, bestSetVolumeKg: null, mostReps: null, repsAtWeight: new Map(), bodyweightReps: null, longestSec: null, heaviestTimedKg: null, timed: [] };
 }
 
 export function addSetToRecords(r: ExerciseRecords, s: LoggedSet): void {
   if (!isWorkingSet(s)) return;
+  if (isTimedSet(s)) {
+    const kg = Math.max(0, s.weightKg ?? 0);
+    r.longestSec = Math.max(r.longestSec ?? 0, s.sec!);
+    r.heaviestTimedKg = Math.max(r.heaviestTimedKg ?? 0, kg);
+    r.timed.push({ kg, sec: s.sec! });
+    return;
+  }
   const reps = s.reps!;
+  if (!s.weightKg) r.bodyweightReps = Math.max(r.bodyweightReps ?? 0, reps);
   r.mostReps = Math.max(r.mostReps ?? 0, reps);
   if (s.weightKg != null && s.weightKg > 0) {
     r.heaviestKg = Math.max(r.heaviestKg ?? 0, s.weightKg);
@@ -76,12 +93,25 @@ export function recordsFor(exerciseId: string, workouts: Workout[], excludeWorko
   return r;
 }
 
-export type PRKind = 'weight' | '1rm' | 'volume' | 'reps';
+export type PRKind = 'weight' | '1rm' | 'volume' | 'reps' | 'time';
 
-/** Which records a set beats, compared with prior history. First ever set is not a PR. */
+/**
+ * Which records a set beats, compared with prior history. First ever set is not a PR.
+ * With no added weight (2.47), more reps than any earlier set without weight is a rep PR,
+ * and the first set with weight added is a weight PR. A timed set (2.47) is a time PR when
+ * it lasts longer than any earlier one at that weight or heavier.
+ */
 export function prsForSet(s: LoggedSet, prior: ExerciseRecords): PRKind[] {
-  if (!isWorkingSet(s) || s.weightKg == null || s.weightKg <= 0) return [];
-  if (prior.heaviestKg == null) return [];
+  if (!isWorkingSet(s)) return [];
+  if (isTimedSet(s)) {
+    if (prior.longestSec == null) return [];
+    const kg = Math.max(0, s.weightKg ?? 0);
+    if (kg > prior.heaviestTimedKg! + 1e-6) return ['weight'];
+    return s.sec! > Math.max(...prior.timed.filter((x) => x.kg >= kg - 0.01).map((x) => x.sec)) ? ['time'] : [];
+  }
+  if (!s.weightKg) return prior.bodyweightReps != null && s.reps! > prior.bodyweightReps ? ['reps'] : [];
+  if (s.weightKg < 0) return [];
+  if (prior.heaviestKg == null) return prior.bodyweightReps != null ? ['weight'] : [];
   const out: PRKind[] = [];
   const eps = 1e-6;
   if (s.weightKg > prior.heaviestKg + eps) out.push('weight');
@@ -118,7 +148,7 @@ export function workoutVolumeKg(w: Workout, factor: (exerciseId: string) => numb
   let v = 0;
   for (const e of w.entries) {
     const f = factor(e.exerciseId);
-    for (const s of e.sets) if (isWorkingSet(s) && s.weightKg) v += s.weightKg * s.reps! * f;
+    for (const s of e.sets) if (isWorkingSet(s) && s.weightKg) v += s.weightKg * (s.reps ?? 0) * f;
   }
   return v;
 }

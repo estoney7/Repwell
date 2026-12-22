@@ -4,9 +4,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { newId, nowIso } from '../lib/ids';
+import { fmtSec, guessTimed, secFromTarget } from '../lib/timed';
 import { formatClock, formatWeight, fromDisplay } from '../lib/calc';
 import { moveWithSupersets, supersetTags, toggleSupersetWithNext } from '../lib/workouts';
-import type { Template } from '../lib/types';
+import type { Template, TemplateItem } from '../lib/types';
 import { exerciseName, Icon, NumberBox, Sheet, useExercises, useSettings, useUnsaved } from './common';
 import { ExercisePicker } from './exercisePicker';
 import { DemoButton, ExerciseDemo } from './exercises';
@@ -130,6 +131,8 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
       fn(d);
       return d;
     });
+  // Counted in seconds or reps: the choice made here, else a time in the target or the kind of exercise.
+  const isTimed = (item: TemplateItem) => item.timed ?? (secFromTarget(item.target) != null || guessTimed(byId.get(item.exerciseId)));
   const tags = supersetTags(t.items);
   const menuIndex = t.items.findIndex((x) => x.id === menu);
   const menuItem = menuIndex >= 0 ? t.items[menuIndex] : null;
@@ -171,11 +174,14 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
           const first = !!item.supersetId && t.items[i - 1]?.supersetId !== item.supersetId;
           const inGroup = !!item.supersetId && (t.items[i - 1]?.supersetId === item.supersetId || t.items[i + 1]?.supersetId === item.supersetId);
           const open = expanded.has(item.id);
-          const reps = item.sets.filter((x) => x.type !== 'warmup' && x.reps != null).map((x) => x.reps);
+          const timed = isTimed(item);
+          const reps = timed ? [] : item.sets.filter((x) => x.type !== 'warmup' && x.reps != null).map((x) => x.reps);
+          const secs = timed ? item.sets.filter((x) => x.type !== 'warmup' && x.sec).map((x) => fmtSec(x.sec!)) : [];
           const warm = item.sets.filter((x) => x.type === 'warmup').length;
           const summary = [
             `${item.sets.length} ${item.sets.length === 1 ? 'set' : 'sets'}`,
             reps.length ? `${[...new Set(reps)].length === 1 ? reps[0] : reps.join(', ')} reps` : '',
+            secs.length ? ([...new Set(secs)].length === 1 ? secs[0] : secs.join(', ')) : timed ? 'timed' : '',
             warm ? `${warm} warm up` : '',
             item.restSec ? `rest ${formatClock(item.restSec)}` : 'no timer'
           ].filter(Boolean).join(' · ');
@@ -189,7 +195,7 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
                     <span key={item.exerciseId} className="clamp tpl-name swap-in">{exerciseName(byId, item.exerciseId)}</span>
                     <span className="muted small clamp">{summary}</span>
                     {item.target && <span className="target small clamp">{item.target}</span>}
-                    {item.repRange && <span className="target small clamp">Aim for {item.repRange.low} to {item.repRange.high} reps</span>}
+                    {item.repRange && !timed && <span className="target small clamp">Aim for {item.repRange.low} to {item.repRange.high} reps</span>}
                   </span>
                 </button>
                 <button className="icon-btn" aria-label="Exercise options" onClick={() => setMenu(item.id)}>
@@ -218,6 +224,16 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
                     onChange={(e) => edit((d) => void (d.items[i].target = e.target.value || undefined))}
                   />
                   <div className="range-row">
+                    <span className="grow small">Count in</span>
+                    <div className="seg count-seg">
+                      {[false, true].map((v) => (
+                        <button key={String(v)} className={timed === v ? 'on' : ''} aria-pressed={timed === v} onClick={() => edit((d) => void (d.items[i].timed = v))}>
+                          {v ? 'Time' : 'Reps'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {!timed && <div className="range-row">
                     <span className="grow small">Rep range</span>
                     <select
                       aria-label="Lowest reps"
@@ -242,11 +258,11 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
                       <option value="">-</option>
                       {REP_CHOICES.slice(1).map((n) => <option key={n} value={n}>{n}</option>)}
                     </select>
-                  </div>
+                  </div>}
                   <div className="set-grid tpl head">
                     <span>Set</span>
                     <span>Target {unit}</span>
-                    <span>Reps</span>
+                    <span>{timed ? 'Seconds' : 'Reps'}</span>
                     <span>Warm up</span>
                   </div>
                   {item.sets.map((x, si) => (
@@ -258,7 +274,9 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
                         value={x.weightKg == null ? null : Number(formatWeight(x.weightKg, unit))}
                         onChange={(v) => edit((d) => void (d.items[i].sets[si].weightKg = fromDisplay(v, unit)))}
                       />
-                      <NumberBox label="Target reps" value={x.reps} onChange={(v) => edit((d) => void (d.items[i].sets[si].reps = v == null ? null : Math.round(v)))} />
+                      {timed ? (
+                        <NumberBox label="Target seconds" placeholder="Last" value={x.sec ?? null} onChange={(v) => edit((d) => void (d.items[i].sets[si].sec = v ? Math.round(v) : null))} />
+                      ) : <NumberBox label="Target reps" value={x.reps} onChange={(v) => edit((d) => void (d.items[i].sets[si].reps = v == null ? null : Math.round(v)))} />}
                       <input
                         type="checkbox"
                         aria-label="Warm up set"
@@ -369,14 +387,18 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
           onPick={(ids) => {
             edit((d) =>
               d.items.push(
-                ...ids.map((exerciseId) => ({
-                  id: newId(),
-                  exerciseId,
-                  restSec: defaultRest,
-                  supersetId: null,
-                  notes: '',
-                  sets: Array.from({ length: 3 }, () => ({ reps: 8, weightKg: null, rpe: null, type: 'normal' as const }))
-                }))
+                ...ids.map((exerciseId) => {
+                  const timed = guessTimed(byId.get(exerciseId));
+                  return {
+                    id: newId(),
+                    exerciseId,
+                    restSec: defaultRest,
+                    supersetId: null,
+                    notes: '',
+                    ...(timed ? { timed: true } : {}),
+                    sets: Array.from({ length: 3 }, () => ({ reps: timed ? null : 8, ...(timed ? { sec: 30 } : {}), weightKg: null, rpe: null, type: 'normal' as const }))
+                  };
+                })
               )
             );
             setPicking(false);
