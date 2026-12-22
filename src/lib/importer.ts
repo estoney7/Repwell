@@ -340,7 +340,8 @@ export function buildWorkouts(t: Table, o: ImportOptions): ParsedImport {
     });
     const kept = entries.filter((e) => e.sets.length);
     if (!kept.length) continue;
-    const end = g.end ?? (g.durationSec ? new Date(g.start.getTime() + g.durationSec * 1000) : new Date(g.start.getTime() + 60 * 60000));
+    // No end time or length in the file: start and end are the same, which the app reads as "length not known".
+    const end = g.end ?? (g.durationSec ? new Date(g.start.getTime() + g.durationSec * 1000) : g.start);
     workouts.push({
       id: wid,
       name: g.name,

@@ -7,7 +7,9 @@ import { FinishCelebration } from './celebrate';
 import { shareCard, shareSetText } from './shareCard';
 import { accentOf } from '../lib/theme';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { loadable, progressionHint, rangeFor, topOfRange, warmupPlan } from '../lib/progression';
+import { loadable, progressionHint, rangeFor, REP_CHOICES, topOfRange, warmupPlan } from '../lib/progression';
+import { usesBarbell } from '../lib/load';
+import { SaveQueue } from '../lib/saveQueue';
 import { findPastWarmups, roundToStep, scaleWarmups } from '../lib/warmups';
 import { db, getSettings } from '../lib/db';
 import { nowIso } from '../lib/ids';
@@ -18,6 +20,8 @@ import {
   activeWorkout,
   blankSet,
   discardWorkout,
+  dropRescueCopy,
+  keepRescueCopy,
   finishWorkout,
   lastEntryFor,
   makeEntry,
@@ -84,7 +88,19 @@ export function WorkoutScreen() {
   // The workout as it was just before finishing, with unticked exercises still in it.
   const [planned, setPlanned] = useState<Workout | null>(null);
   useEffect(() => {
-    void activeWorkout().then((x) => setW(x ?? null));
+    // Right after coming back from the background the first read can fail; try again.
+    let gone = false;
+    const load = (left: number): Promise<void> =>
+      activeWorkout().then(
+        (x) => void (gone || setW(x ?? null)),
+        (e) => {
+          if (gone) return;
+          if (!left) throw e;
+          setTimeout(() => void load(left - 1), 500);
+        }
+      );
+    void load(6);
+    return () => void (gone = true);
   }, []);
   // Each change of view (start, workout, summary) begins at the top of the page.
   const view = summary ? 'summary' : w ? `w-${w.id}` : String(w);
@@ -130,12 +146,25 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
   const prs = useMemo(() => prsInWorkout(w, history), [w, history]);
 
   // Every change is written straight to the device, so nothing is lost if Safari reloads.
-  const saving = useRef(Promise.resolve());
+  // A save the phone refuses is tried again, and the newest version is kept aside until it works.
+  const [saveTrouble, setSaveTrouble] = useState(false);
+  const [queue] = useState(
+    () =>
+      new SaveQueue<Workout>(saveWorkout, (failed, latest) => {
+        if (failed) keepRescueCopy(latest);
+        else dropRescueCopy();
+        setSaveTrouble(failed);
+      })
+  );
+  useEffect(() => {
+    queue.start();
+    return () => queue.stop();
+  }, [queue]);
   const update = (fn: (draft: Workout) => void) => {
     setW((prev) => {
       const draft = structuredClone(prev);
       fn(draft);
-      saving.current = saving.current.then(() => saveWorkout(draft).then(() => undefined));
+      queue.push(draft);
       return draft;
     });
   };
@@ -187,7 +216,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       }
     });
     if (willBeDone) {
-      const rest = restAfterSet(w, entry.id);
+      const rest = restAfterSet(w, entry.id, set.id);
       if (rest > 0) startRest(rest, exerciseName(byId, entry.exerciseId));
     }
   };
@@ -244,9 +273,15 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
         {plural(workoutSetCount(w), 'set')} done
         {remaining != null && <> · <span className="finish-at">done about {fmtClock(now + remaining)}</span></>}
       </p>
+      {saveTrouble && (
+        <div className="save-trouble small" role="alert">
+          <span className="grow">The phone is not saving right now. Your sets are kept and Repwell keeps trying. If this stays, close the app fully and open it again.</span>
+          <button className="btn small" onClick={() => void queue.flush().catch(() => {})}>Try now</button>
+        </div>
+      )}
       {w.eased && (
         <p className="carried-hint small">
-          {w.eased === 'deload' ? 'Deload week: weights are 10% under last time and one set is dropped where there were 3 or more.' : 'Easing back in after a break: weights are 10% under last time.'}
+          {w.eased === 'deload' ? 'Deload week: weights are 10% under last time and one set is dropped where there were 3 or more. Next time goes back to your full weights.' : 'Easing back in after a break: weights are 10% under last time. Next time goes back to your full weights.'}
         </p>
       )}
       {w.entries.some((e) => e.sets.some((x) => x.carried && !x.done)) && (
@@ -396,7 +431,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
           w={w}
           onClose={() => setEnding(false)}
           onFinish={async (drop) => {
-            await saving.current;
+            await queue.flush();
             const done = await finishWorkout(w, drop);
             stopRest();
             void cloudBackup();
@@ -406,7 +441,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
             onEnd(done, w);
           }}
           onDiscard={async () => {
-            await saving.current;
+            await queue.flush().catch(() => {});
             await discardWorkout(w.id);
             stopRest();
             dismissUndo();
@@ -462,7 +497,7 @@ function EntryCard({
   const [toolsFor, setToolsFor] = useState<{ w: number | null; r: number | null } | null>(null);
   const kit = useBarAndPlates();
   const ex = byId.get(entry.exerciseId);
-  const usesBar = ex?.equipment === 'barbell' || /barbell|squat|deadlift|bench press/i.test(ex?.name ?? '');
+  const usesBar = usesBarbell(ex);
   const editIndex = entry.sets.findIndex((x) => x.id === editId);
   const editSet = editIndex >= 0 ? entry.sets[editIndex] : null;
   const stepperInfo = (w: number | null, r: number | null) => {
@@ -572,7 +607,7 @@ function EntryCard({
       {topNow && nextKg != null && (
         <div className="coach-tip top-now">
           <Icon name="up" size={16} />
-          <div className="small">Top of the range on every set. Next time starts at {formatWeight(nextKg, unit)} {unit} x {range!.low}.</div>
+          <div className="small">Top of the range on every set. Next time, go up to {formatWeight(nextKg, unit)} {unit} x {range!.low}.</div>
         </div>
       )}
       {entry.notes && <p className="muted small">{entry.notes}</p>}
@@ -666,8 +701,8 @@ function EntryCard({
                 {shown(s.weightKg) ?? ''}
                 {usesBar && perSide(shown(s.weightKg)) && <span className="per-side">{perSide(shown(s.weightKg))}</span>}
               </button>
-              <button className={`num ${s.carried && !s.done ? 'carried' : ''} ${range && s.done && s.type !== 'warmup' && s.reps != null ? (s.reps >= range.high ? 'r-top' : s.reps < range.low ? 'r-low' : '') : ''}`} aria-label={`Set ${i + 1} reps`} onClick={(ev) => { keepRowAbovePanel(ev.currentTarget); setEditId(s.id); }}>
-                {s.reps ?? ''}
+              <button className={`num ${s.carried && !s.done ? 'carried' : ''} ${range && s.done && s.type !== 'warmup' && s.reps != null ? (s.reps >= range.high ? 'r-top' : s.reps < range.low ? 'r-low' : '') : ''} ${s.done && s.reps == null ? 'no-reps' : ''}`} aria-label={`Set ${i + 1} reps`} onClick={(ev) => { keepRowAbovePanel(ev.currentTarget); setEditId(s.id); }}>
+                {s.reps ?? (s.done ? 'reps?' : '')}
               </button>
               <select
                 className="rpe"
@@ -727,8 +762,22 @@ function EntryCard({
   );
 }
 
-function FinishSheet({ w, onClose, onFinish, onDiscard }: { w: Workout; onClose: () => void; onFinish: (drop: boolean) => void; onDiscard: () => void }) {
+function FinishSheet({ w, onClose, onFinish, onDiscard }: { w: Workout; onClose: () => void; onFinish: (drop: boolean) => Promise<void>; onDiscard: () => Promise<void> }) {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const run = async (f: () => Promise<void>, failed: string) => {
+    if (busy) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await f();
+    } catch {
+      setErr(failed);
+      setBusy(false);
+    }
+  };
+  const noReps = w.entries.reduce((n, e) => n + e.sets.filter((s) => s.done && s.type !== 'warmup' && !s.reps).length, 0);
   const open = w.entries.reduce((n, e) => n + e.sets.filter((s) => !s.done).length, 0);
   const done = workoutSetCount(w);
   return (
@@ -736,15 +785,17 @@ function FinishSheet({ w, onClose, onFinish, onDiscard }: { w: Workout; onClose:
       <p>
         {plural(done, 'set')} done.{open > 0 ? ` ${plural(open, 'set')} not ticked off will be left out.` : ''}
       </p>
-      <button className="btn primary block big" disabled={done === 0} onClick={() => onFinish(true)}>
-        Finish and save
+      {noReps > 0 && <p className="small warn">{plural(noReps, 'ticked set')} {noReps === 1 ? 'has' : 'have'} no reps, so {noReps === 1 ? 'it does' : 'they do'} not count toward sets, volume or records.</p>}
+      {err && <p className="small warn" role="alert">{err}</p>}
+      <button className="btn primary block big" disabled={done === 0 || busy} onClick={() => run(() => onFinish(true), 'The phone did not save it. Nothing is lost while this stays open. Try again in a moment.')}>
+        {busy ? 'Saving' : 'Finish and save'}
       </button>
       {done === 0 && <p className="muted small">Tick off at least one set to save this workout.</p>}
       <button className="btn block" onClick={onClose}>
         Keep going
       </button>
       {confirmDiscard ? (
-        <button className="btn block danger" onClick={onDiscard}>
+        <button className="btn block danger" disabled={busy} onClick={() => run(onDiscard, 'The phone did not delete it. Try again in a moment.')}>
           Yes, delete this workout
         </button>
       ) : (
@@ -833,7 +884,7 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
             <span>{cmp.previous ? 'Last time' : ''}</span>
           </div>
           {cmp.exercises.map((x) => (
-            <div key={x.exerciseId} className="sum-row">
+            <div key={x.entryId} className="sum-row">
               <span className="clamp">{exerciseName(byId, x.exerciseId)}</span>
               <span className={`trend-${x.trend}`}>
                 {x.trend === 'up' ? '\u25B2 ' : x.trend === 'down' ? '\u25BC ' : ''}
@@ -957,9 +1008,6 @@ function BackupNudge() {
   return <BackupReminder className="card" />;
 }
 
-const RANGE_LOWS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20];
-const RANGE_HIGHS = [3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30];
-
 /** Rep range for one exercise: low and high, saved on the workout and, if wanted, its template. */
 function RangeEditor({ entry, templateName, onSave }: { entry: WorkoutEntry; templateName: string | null; onSave: (r: { low: number; high: number } | null, toTemplate: boolean) => void }) {
   const current = rangeFor(entry);
@@ -974,12 +1022,12 @@ function RangeEditor({ entry, templateName, onSave }: { entry: WorkoutEntry; tem
         <span className="grow">Rep range</span>
         <select aria-label="Lowest reps" value={current?.low ?? ''} onChange={(e) => set(e.target.value ? Number(e.target.value) : null, current?.high ?? (Number(e.target.value) + 2))}>
           <option value="">Not set</option>
-          {RANGE_LOWS.map((n) => <option key={n} value={n}>{n}</option>)}
+          {REP_CHOICES.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
         <span className="muted">to</span>
         <select aria-label="Highest reps" value={current?.high ?? ''} onChange={(e) => set(current?.low ?? Math.max(1, Number(e.target.value) - 2), e.target.value ? Number(e.target.value) : null)}>
           <option value="">-</option>
-          {RANGE_HIGHS.map((n) => <option key={n} value={n}>{n}</option>)}
+          {REP_CHOICES.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </div>
       {templateName && (

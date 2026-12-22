@@ -1156,3 +1156,10 @@ body.typing .rest-chip-mini { bottom: calc(env(safe-area-inset-bottom) + 8px); }
 .load-count { margin: 4px 0 8px; }
 .load-count .seg { margin: 4px 0 4px; }
 .load-count p { margin: 0; }
+
+/* 2.46: unsaved edits, saving trouble, paused backup */
+.unsaved { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--card2); font-size: 0.92rem; }
+.save-trouble { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--warn, #f2b45a); border-radius: 12px; }
+.cloud-choice { display: grid; gap: 8px; }
+.cloud-choice p { margin: 0; }
+.set-grid .num.no-reps { color: var(--warn, #f2b45a); }

@@ -4,7 +4,7 @@ import { db, saveSettings } from '../lib/db';
 import { newId, nowIso } from '../lib/ids';
 import { formatWeight, fromDisplay, KG_PER_LB } from '../lib/calc';
 import type { GymProfile, Unit } from '../lib/types';
-import { NumberBox, Sheet, titleCase, useSettings } from './common';
+import { NumberBox, Sheet, titleCase, useSettings, useUnsaved } from './common';
 import { EQUIPMENT } from './exercisePicker';
 
 export const STANDARD_PLATES: Record<Unit, number[]> = { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] };
@@ -95,8 +95,9 @@ function GymEditor({ initial, onClose }: { initial: GymProfile; onClose: () => v
     onClose();
   };
   const toggleEq = (e: string) => setG({ ...g, equipment: g.equipment.includes(e) ? g.equipment.filter((x) => x !== e) : [...g.equipment, e] });
+  const guard = useUnsaved(JSON.stringify(g) !== JSON.stringify(initial), () => void save(), onClose);
   return (
-    <Sheet title="Gym" onClose={onClose} actions={<button className="btn small primary" onClick={save}>Save</button>}>
+    <Sheet title="Gym" onClose={onClose} {...guard} actions={<button className="btn small primary" onClick={save}>Save</button>}>
       <label>
         Name
         <input value={g.name} onChange={(e) => setG({ ...g, name: e.target.value })} />

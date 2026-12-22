@@ -36,10 +36,15 @@ function testUrl(name: string) {
 export function SendToHealthButton({ w }: { w: Workout }) {
   const { healthShortcut } = useSettings();
   if (!healthShortcut) return null;
+  // The shortcut is only given the minutes and logs a workout ending now, so an older one lands on today.
+  const old = !!w.endedAt && Date.now() - new Date(w.endedAt).getTime() > 60 * 60000;
   return (
-    <a className="btn primary block" href={shortcutUrl(healthShortcut, w)}>
-      Send to Apple Health
-    </a>
+    <>
+      <a className="btn primary block" href={shortcutUrl(healthShortcut, w)}>
+        Send to Apple Health
+      </a>
+      {old && <p className="muted small">This finished a while ago, and the shortcut logs it as ending now. To keep the real date, add it by hand in the Health app instead.</p>}
+    </>
   );
 }
 

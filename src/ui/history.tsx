@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { db } from '../lib/db';
 import { formatDuration, formatWeight, fromDisplay, prsInWorkout, toDisplay, rirLabel } from '../lib/calc';
+import { knownMs } from '../lib/duration';
 import { nowIso } from '../lib/ids';
 import { templateFromWorkout } from '../lib/workouts';
 import type { Workout } from '../lib/types';
 import { SendToHealthButton } from './health';
 import { offerUndo } from '../lib/undo';
-import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, Sheet, useExercises, useSettings } from './common';
+import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, Sheet, useExercises, useSettings, useUnsaved } from './common';
 
 export function WorkoutDetail({ w, all, onClose }: { w: Workout; all: Workout[]; onClose: () => void }) {
   const { byId } = useExercises();
@@ -23,10 +24,13 @@ export function WorkoutDetail({ w, all, onClose }: { w: Workout; all: Workout[];
     setEditing(false);
   };
 
+  const guard = useUnsaved(editing && JSON.stringify(draft) !== JSON.stringify(w), () => void save(), onClose);
+  const ms = knownMs(w);
   return (
     <Sheet
       title={view.name}
       onClose={onClose}
+      {...guard}
       actions={
         editing ? (
           <button className="btn small primary" onClick={save}>Save</button>
@@ -36,8 +40,8 @@ export function WorkoutDetail({ w, all, onClose }: { w: Workout; all: Workout[];
       }
     >
       <p className="muted">
-        {fmtDate(w.startedAt, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}, {fmtTime(w.startedAt)} ·{' '}
-        {formatDuration(new Date(w.endedAt!).getTime() - new Date(w.startedAt).getTime())}
+        {fmtDate(w.startedAt, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+        {ms != null && `, ${fmtTime(w.startedAt)} · ${formatDuration(ms)}`}
       </p>
       {editing && (
         <label>
@@ -96,7 +100,7 @@ export function WorkoutDetail({ w, all, onClose }: { w: Workout; all: Workout[];
             Save as template
           </button>
           {msg && <p className="muted small">{msg}</p>}
-          <SendToHealthButton w={w} />
+          {ms != null && <SendToHealthButton w={w} />}
           <button
             className="btn block danger-text"
             onClick={async () => {

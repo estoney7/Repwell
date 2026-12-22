@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './styles.css';
+import { installTapSave } from './ui/tapSave';
 import { registerSW } from 'virtual:pwa-register';
 
 // Keep the installed app current: check for a new version on launch, whenever the
@@ -16,6 +17,8 @@ const updateSW = registerSW({
     setInterval(check, 60 * 60 * 1000);
   }
 });
+
+installTapSave();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { disablePush, enablePush, PUSH_URL, pushState, testPush } from '../lib/push';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveSettings } from '../lib/db';
-import { bodyEntries, bodyToCsv } from '../lib/body';
+import { bodyEntries, bodyToCsv, localDay } from '../lib/body';
 import { backupFileName, buildBackup, parseBackup, restoreBackup, workoutsToCsv, BackupError, type BackupFile } from '../lib/backup';
 import { epley1RM, formatClock, formatWeight, platesPerSide } from '../lib/calc';
 import type { Background, Unit } from '../lib/types';
@@ -197,17 +197,17 @@ function BackupSection() {
     if (!pending) return;
     const r = await restoreBackup(pending, mode);
     setPending(null);
-    setMsg(`Done. ${r.added} added, ${r.updated} updated, ${r.unchanged} already up to date. A restore point was saved first.`);
+    setMsg(`Done. ${r.added} added, ${r.updated} updated, ${r.unchanged} already up to date.${r.settings ? ' Settings came back too.' : ''} A restore point was saved first.`);
     if (mode === 'replace') location.reload();
   };
 
   const csv = async () => {
     const ws = await db.workouts.filter((w) => w.endedAt != null).toArray();
-    await shareOrDownload(`repwell-sets-${new Date().toISOString().slice(0, 10)}.csv`, workoutsToCsv(ws, (id) => exerciseName(byId, id)), 'text/csv');
+    await shareOrDownload(`repwell-sets-${localDay()}.csv`, workoutsToCsv(ws, (id) => exerciseName(byId, id)), 'text/csv');
   };
 
   const bodyCsv = async () => {
-    await shareOrDownload(`repwell-body-${new Date().toISOString().slice(0, 10)}.csv`, bodyToCsv(await bodyEntries()), 'text/csv');
+    await shareOrDownload(`repwell-body-${localDay()}.csv`, bodyToCsv(await bodyEntries()), 'text/csv');
   };
 
   return (

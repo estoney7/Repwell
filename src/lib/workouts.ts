@@ -3,7 +3,7 @@ import { newId, nowIso } from './ids';
 import type { LoggedSet, RepRangeValue, Template, TemplateItem, Workout, WorkoutEntry } from './types';
 import { takeSnapshot } from './backup';
 import { fromDisplay } from './calc';
-import { easeSets } from './progression';
+import { deloadOn, easeSets } from './progression';
 
 export function blankSet(prev?: Partial<LoggedSet>): LoggedSet {
   return {
@@ -17,7 +17,44 @@ export function blankSet(prev?: Partial<LoggedSet>): LoggedSet {
   };
 }
 
+/*
+ * Rescue copy (2.46): if the phone refuses to save the running workout, its newest version
+ * is kept in localStorage, a separate store, until a save works again. It is picked up the
+ * next time the app looks for a running workout, so closing the app in between loses nothing.
+ */
+const RESCUE_KEY = 'repwell.rescue';
+
+export function keepRescueCopy(w: Workout) {
+  try {
+    localStorage.setItem(RESCUE_KEY, JSON.stringify({ ...w, updatedAt: nowIso() }));
+  } catch {
+    /* full or not available */
+  }
+}
+
+export function dropRescueCopy() {
+  try {
+    localStorage.removeItem(RESCUE_KEY);
+  } catch {
+    /* not available */
+  }
+}
+
+async function takeRescueCopy() {
+  let r: Workout | null = null;
+  try {
+    r = JSON.parse(localStorage.getItem(RESCUE_KEY) ?? 'null');
+  } catch {
+    /* not available or not readable */
+  }
+  if (!r?.id || r.endedAt != null) return;
+  const saved = await db.workouts.get(r.id);
+  if (!saved || (saved.endedAt == null && saved.updatedAt < r.updatedAt)) await db.workouts.put(r);
+  dropRescueCopy();
+}
+
 export async function activeWorkout(): Promise<Workout | undefined> {
+  await takeRescueCopy();
   const open = await db.workouts.filter((w) => w.endedAt == null).toArray();
   open.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   return open[0];
@@ -71,6 +108,10 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g
  * returned with other set, so the screen can name where the numbers came from and
  * prefill and progression hints can leave them alone. When an exercise is in a day more
  * than once, `occurrence` says which copy (0 first, 1 second), so each lines up with itself.
+ *
+ * Sessions done light on purpose (a deload or the first one after a break) do not become
+ * the new normal: the last full session is used instead, unless the light one ended up as
+ * heavy, or there is nothing else to go by (2.46).
  */
 export async function lastEntryFor(
   exerciseId: string,
@@ -82,23 +123,34 @@ export async function lastEntryFor(
   const tName = templateId ? (await db.templates.get(templateId))?.name ?? null : null;
   const isSame = (w: Workout) => !!templateId && (w.templateId === templateId || (w.templateId == null && tName != null && sameName(w.name, tName)));
   let sameFallback: { workout: Workout; entry: WorkoutEntry } | null = null;
+  let light: { workout: Workout; entry: WorkoutEntry } | null = null;
+  const top = (e: WorkoutEntry) => Math.max(0, ...e.sets.filter((s) => s.done && s.type !== 'warmup').map((s) => s.weightKg ?? 0));
+  const orLight = (hit: { workout: Workout; entry: WorkoutEntry }) => (light && top(light.entry) >= top(hit.entry) ? light : hit);
   let other: { workout: Workout; entry: WorkoutEntry; other: true } | null = null;
   for (const w of all) {
     if (w.id === excludeWorkoutId || w.endedAt == null) continue;
     const done = w.entries.filter((e) => e.exerciseId === exerciseId && e.sets.some((s) => s.done));
     if (!done.length) continue;
-    if (!templateId) return { workout: w, entry: done[0] };
+    if (!templateId) {
+      if (!w.eased) return orLight({ workout: w, entry: done[0] });
+      light ??= { workout: w, entry: done[0] };
+      continue;
+    }
     if (isSame(w)) {
       // Same program day: line up by position among this exercise's entries.
       const pick = done[occurrence];
-      if (pick) return { workout: w, entry: pick };
+      if (pick && w.eased) {
+        light ??= { workout: w, entry: pick };
+        continue;
+      }
+      if (pick) return orLight({ workout: w, entry: pick });
       // Not done at that position that time: look further back for this template.
       sameFallback ??= { workout: w, entry: done[done.length - 1] };
       continue;
     }
     other ??= { workout: w, entry: done[0], other: true };
   }
-  return sameFallback ?? other;
+  return light ?? sameFallback ?? other;
 }
 
 /**
@@ -136,8 +188,15 @@ async function autofillSets(exerciseId: string, item?: TemplateItem, templateId?
 /** comeback: easing back in after a break. deload: a lighter week. Both lower carried weights. */
 export type Ease = 'comeback' | 'deload';
 
-export async function startWorkout(template?: Template, ease?: Ease): Promise<Workout> {
+/**
+ * Starts a workout. Only one can run at a time: if one is already running it is returned
+ * as it is. In a deload week every template starts lighter, wherever it is started from.
+ */
+export async function startWorkout(template?: Template, easeAsked?: Ease): Promise<Workout> {
+  const running = await activeWorkout();
+  if (running) return running;
   const settings = await getSettings();
+  const ease = easeAsked ?? (template && deloadOn(settings.deloadUntil) ? 'deload' : undefined);
   const stepKg = fromDisplay(settings.weightStep, settings.unit) ?? 0;
   const entries: WorkoutEntry[] = [];
   // Superset ids are re-issued so a workout never shares group ids with its template.
@@ -255,12 +314,16 @@ export async function finishWorkout(w: Workout, dropIncomplete: boolean): Promis
     ? w.entries.map((e) => ({ ...e, sets: e.sets.filter((s) => s.done) })).filter((e) => e.sets.length)
     : w.entries;
   const done = await saveWorkout({ ...w, entries, endedAt: nowIso() });
-  await takeSnapshot(`After finishing "${w.name}"`);
+  dropRescueCopy();
+  // The workout is saved at this point. A restore point that cannot be made (storage full)
+  // must not hold up finishing.
+  await takeSnapshot(`After finishing "${w.name}"`).catch(() => {});
   return done;
 }
 
 export async function discardWorkout(id: string) {
   await db.workouts.delete(id);
+  dropRescueCopy();
 }
 
 /** Turn a workout into a reusable template, keeping its exercise order, supersets and sets. */
@@ -362,14 +425,19 @@ export async function updateTemplateFromWorkout(t: Template, w: Workout): Promis
 /**
  * Superset rest rule: rest after a set only when it is the last exercise in its
  * group for that round. Returns the rest in seconds, or 0 for "go straight to next".
+ * Exercises further down the group with no sets left are passed over, so a group with
+ * uneven sets still rests. With `setId` (the set being ticked), there is no rest after
+ * the very last set of the workout.
  */
-export function restAfterSet(w: Workout, entryId: string): number {
+export function restAfterSet(w: Workout, entryId: string, setId?: string): number {
   const idx = w.entries.findIndex((e) => e.id === entryId);
   const e = w.entries[idx];
   if (!e) return 0;
+  if (setId && !w.entries.some((x) => x.sets.some((s) => !s.done && s.id !== setId))) return 0;
   if (!e.supersetId) return e.restSec;
-  const next = w.entries[idx + 1];
-  if (next && next.supersetId === e.supersetId) return 0;
+  for (let i = idx + 1; i < w.entries.length && w.entries[i].supersetId === e.supersetId; i++) {
+    if (!w.entries[i].sets.length || w.entries[i].sets.some((s) => !s.done)) return 0;
+  }
   return e.restSec;
 }
 

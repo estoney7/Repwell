@@ -21,6 +21,23 @@ export function isDumbbell(ex: Pick<Exercise, 'equipment' | 'name'>): boolean {
   return ex.equipment === 'dumbbell' || DUMBBELL.test(ex.name);
 }
 
+/** One end of the bar is loaded, so there is no "each side". */
+const ONE_END = /landmine|t.?bar/i;
+const BAR_NAME = /barbell|squat|deadlift|bench press/i;
+const NOT_A_BAR = /dumbbell|\bdbs?\b|kettlebell|goblet|hack|smith|machine|leverage|cable|band|trap bar|hex bar|split|bodyweight|pistol|plate/i;
+
+/**
+ * Lifts done with a straight bar and plates on both ends: these get plates per side, bar
+ * warm ups and weights the plates can make. The exercise's equipment decides. Only your own
+ * exercises filed under "other" are judged by name (2.46; before, any name with "squat",
+ * "deadlift" or "bench press" counted, so dumbbell and machine lifts got bar plates too).
+ */
+export function usesBarbell(ex: Pick<Exercise, 'equipment' | 'name' | 'source'> | undefined): boolean {
+  if (!ex || ONE_END.test(ex.name)) return false;
+  if (ex.equipment === 'barbell') return true;
+  return ex.source === 'custom' && ex.equipment === 'other' && BAR_NAME.test(ex.name) && !NOT_A_BAR.test(ex.name);
+}
+
 /** The app's guess for an exercise, before any override. */
 export function guessLoadCount(ex: Pick<Exercise, 'equipment' | 'name'>): LoadCount {
   if (!isDumbbell(ex)) return 1;

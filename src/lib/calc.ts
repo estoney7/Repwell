@@ -13,10 +13,12 @@ export function fromDisplay(value: number | null, unit: Unit): number | null {
   return unit === 'kg' ? value : value * KG_PER_LB;
 }
 
+/** One decimal, or two for quarter steps such as 21.25, so small plates are not rounded away. */
 export function formatWeight(kg: number | null, unit: Unit): string {
   const v = toDisplay(kg, unit);
   if (v == null) return '';
-  return `${Number.isInteger(v) ? v : v.toFixed(1).replace(/\.0$/, '')}`;
+  if (Number.isInteger(v)) return String(v);
+  return Number.isInteger(v * 4) ? String(v) : v.toFixed(1).replace(/\.0$/, '');
 }
 
 /**

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Icon, Sheet } from './common';
+import { Icon, Sheet, useUnsaved } from './common';
 import { moveWithSupersets, supersetTags, toggleSupersetWithNext } from '../lib/workouts';
 import type { Template } from '../lib/types';
 
@@ -149,12 +149,14 @@ export function ReorderSheet({
       toggleSupersetWithNext({ items: d } as unknown as Template, i);
       return d;
     });
+  const save = () => {
+    onSave(rows.map((r) => r.id), new Map(rows.map((r) => [r.id, r.supersetId])));
+    onClose();
+  };
+  const [before] = useState(rows);
+  const guard = useUnsaved(JSON.stringify(rows) !== JSON.stringify(before), save, onClose);
   return (
-    <Sheet
-      title={title}
-      onClose={onClose}
-      actions={<button className="btn small primary" onClick={() => { onSave(rows.map((r) => r.id), new Map(rows.map((r) => [r.id, r.supersetId]))); onClose(); }}>Done</button>}
-    >
+    <Sheet title={title} onClose={onClose} {...guard} actions={<button className="btn small primary" onClick={save}>Done</button>}>
       <p className="muted small">
         {grouped
           ? 'Drag the grip to move a row. Drop it between two rows of a superset to add it, or drag it away to take it out. Tap a link to join or split two rows.'

@@ -6,21 +6,19 @@ import { db } from '../lib/db';
 import { formatDuration, formatTotal, formatWeight, prsInWorkout, weekStart, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
 import { parseBackup, restoreBackup } from '../lib/backup';
 import { nextInProgram, programRound, startWorkout, type Ease, type ProgramRound } from '../lib/workouts';
-import { COMEBACK_DAYS } from '../lib/progression';
+import { COMEBACK_DAYS, deloadOn } from '../lib/progression';
 import { flameScale, weekStreak } from '../lib/streak';
 import { saveSettings } from '../lib/db';
 import type { Template, Workout } from '../lib/types';
 import { exerciseName, fmtDate, Icon, plural, Sheet, useExercises, useLoadFactor, useNow, useSettings } from './common';
-import { basisText, estimateTemplate, fmtClock, fmtLength, roundEstimate } from '../lib/duration';
+import { basisText, estimateTemplate, fmtClock, fmtLength, knownMs, roundEstimate } from '../lib/duration';
 import { WorkoutDetail } from './history';
 import { BackupReminder, UnlockProgram } from './unlock';
 import { GymSelect } from './gyms';
 import { usePlan, useSchedule } from './schedule';
-import { oldestWeekOffset, weekFrom, weekLabel } from '../lib/weeks';
+import { daysBetween, oldestWeekOffset, weekFrom, weekLabel } from '../lib/weeks';
 import { useSwipePages } from './weekSwipe';
 
-/** YYYY-MM-DD in local time. */
-export const localDateKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -78,10 +76,9 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
   const plan = usePlan(7);
   const { deloadUntil } = useSettings();
   const [fullWeights, setFullWeights] = useState(false);
-  const todayKey = localDateKey(new Date());
-  const deload = !!deloadUntil && todayKey <= deloadUntil;
+  const deload = deloadOn(deloadUntil);
   const lastAny = finished[0];
-  const daysOff = lastAny ? Math.floor((startOfDay(new Date()).getTime() - startOfDay(new Date(lastAny.startedAt)).getTime()) / 86_400_000) : 0;
+  const daysOff = lastAny ? daysBetween(new Date(lastAny.startedAt), new Date()) : 0;
   const comeback = !deload && daysOff >= COMEBACK_DAYS;
   const ease: Ease | undefined = deload ? 'deload' : comeback && !fullWeights ? 'comeback' : undefined;
   const easeNote = (deload || comeback) && (
@@ -127,7 +124,7 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
         <div className="hero-title">{todayPlan.template?.name ?? w?.name}</div>
         {w && (
           <div className="hero-meta">
-            {formatDuration(new Date(w.endedAt!).getTime() - new Date(w.startedAt).getTime())} · {plural(workoutSetCount(w), 'set')}
+            {knownMs(w) != null && `${formatDuration(knownMs(w)!)} · `}{plural(workoutSetCount(w), 'set')}
           </div>
         )}
         {nextTrain?.template && (
@@ -352,6 +349,8 @@ export function DayDot({ d, finished, plan, templates, selected, onPick, compact
 
 /** What happened, or is planned, on one day: logged workouts open for viewing and editing. */
 export function DayDetail({ d, finished, plan, templates, onStart }: { d: Date; finished: Workout[]; plan: PlanList; templates: Template[]; onStart: (t?: Template) => void }) {
+  // Only one workout runs at a time, so from the Progress calendar this goes to the running one.
+  const running = useLiveQuery(() => db.workouts.filter((w) => w.endedAt == null).count(), []);
   const { byId } = useExercises();
   const { unit } = useSettings();
   const [open, setOpen] = useState<string | null>(null);
@@ -379,7 +378,7 @@ export function DayDetail({ d, finished, plan, templates, onStart }: { d: Date; 
             <span className="trow-name clamp">{shortName(planned.template)}</span>
             <span className="muted small">Planned · {templateMeta(planned.template)}</span>
           </span>
-          <button className="btn small primary" onClick={() => onStart(planned.template)}>Start</button>
+          <button className="btn small primary" onClick={() => onStart(planned.template)}>{running ? 'Open running workout' : 'Start'}</button>
         </div>
       )}
       {!logged.length && planned?.kind !== 'train' && (
@@ -597,6 +596,7 @@ function LastWorkout({ w }: { w: Workout }) {
 export function WorkoutRow({ w, byId, unit, onClick }: { w: Workout; byId: ReturnType<typeof useExercises>['byId']; unit: 'lb' | 'kg'; onClick: () => void }) {
   const factor = useLoadFactor();
   const d = new Date(w.startedAt);
+  const ms = knownMs(w);
   return (
     <button className="wrow" onClick={onClick}>
       <span className="date-block">
@@ -606,7 +606,7 @@ export function WorkoutRow({ w, byId, unit, onClick }: { w: Workout; byId: Retur
       <span className="grow">
         <span className="wrow-name clamp">{w.name}</span>
         <span className="wrow-stats">
-          <span><Icon name="timer" size={13} /> {formatDuration(new Date(w.endedAt!).getTime() - d.getTime())}</span>
+          {ms != null && <span><Icon name="timer" size={13} /> {formatDuration(ms)}</span>}
           <span>{plural(workoutSetCount(w), 'set')}</span>
           <span>{formatTotal(workoutVolumeKg(w, factor), unit)} {unit}</span>
         </span>

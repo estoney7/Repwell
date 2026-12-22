@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { suggestForSet } from '../lib/bigSuggest';
@@ -8,6 +8,7 @@ import type { LoggedSet, Workout, WorkoutEntry } from '../lib/types';
 import { lastEntryFor, nextSetPosition } from '../lib/workouts';
 import { exerciseName, fmtDate, Icon, useExercises, useSettings } from './common';
 import { SetStepper } from './stepper';
+import { usesBarbell } from '../lib/load';
 import { plateLine, useBarAndPlates } from './tools';
 
 /**
@@ -65,9 +66,13 @@ export function BigView({
         : 'Reps from the plan';
   // "BW" only for bodyweight moves; a blank weight on anything else shows a dash.
   const blankWeight = entry && byId.get(entry.exerciseId)?.equipment === 'body only' ? 'BW' : '-';
+  // Set by a number typed or bumped in the panel. iPhone saves a typed number in the same tap
+  // that ticks the set off, before this screen has redrawn, so `sug` would still be the old
+  // suggestion and would write over what was typed.
+  const typed = useRef<string | null>(null);
   const done = () => {
     if (!entry || !set || !pos) return;
-    if (sug) onChangeSet(entry.id, set.id, { weightKg: sug.weightKg, reps: sug.reps });
+    if (sug && typed.current !== set.id) onChangeSet(entry.id, set.id, { weightKg: sug.weightKg, reps: sug.reps });
     // Give the next blank set its own numbers from last time, so it is not just a copy of this one.
     const nextSug = suggestForSet(entry, pos.setIndex + 1, last?.entry.sets ?? []);
     const next = entry.sets[pos.setIndex + 1];
@@ -78,7 +83,7 @@ export function BigView({
   // During rest: what goes on the bar next, and the change from the set just done.
   const kit = useBarAndPlates();
   const ex = entry ? byId.get(entry.exerciseId) : undefined;
-  const usesBar = ex?.equipment === 'barbell' || /barbell|squat|deadlift|bench press/i.test(ex?.name ?? '');
+  const usesBar = usesBarbell(ex);
   const lastDone = w.entries
     .flatMap((e) => e.sets.filter((x) => x.done && x.completedAt).map((x) => ({ e, x })))
     .sort((a, b) => (b.x.completedAt ?? '').localeCompare(a.x.completedAt ?? ''))[0];
@@ -159,8 +164,16 @@ export function BigView({
           reps={reps}
           weightStep={weightStep}
           done={set.done}
-          onWeight={(v) => onChangeSet(entry.id, set.id, { weightKg: fromDisplay(v, unit), ...(sug ? { reps: sug.reps } : {}), carried: undefined })}
-          onReps={(v) => onChangeSet(entry.id, set.id, { reps: v == null ? null : Math.round(v), ...(sug ? { weightKg: sug.weightKg } : {}), carried: undefined })}
+          onWeight={(v) => {
+            const first = sug && typed.current !== set.id;
+            typed.current = set.id;
+            onChangeSet(entry.id, set.id, { weightKg: fromDisplay(v, unit), ...(first ? { reps: sug.reps } : {}), carried: undefined });
+          }}
+          onReps={(v) => {
+            const first = sug && typed.current !== set.id;
+            typed.current = set.id;
+            onChangeSet(entry.id, set.id, { reps: v == null ? null : Math.round(v), ...(first ? { weightKg: sug.weightKg } : {}), carried: undefined });
+          }}
           onTick={done}
           onClose={() => setEdit(false)}
         />

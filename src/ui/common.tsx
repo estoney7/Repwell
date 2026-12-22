@@ -26,14 +26,17 @@ const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 /**
  * Bottom sheet. Slides up when opened; drag the handle or header down, or pull the
  * content down when it is scrolled to the top, to close it. A short fast flick closes too.
+ * With `beforeClose`, returning false keeps it open (see useUnsaved).
  */
-export function Sheet({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
+export function Sheet({ title, onClose, children, actions, beforeClose, notice }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; beforeClose?: () => boolean; notice?: ReactNode }) {
   const sheetRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLDivElement>(null);
   const closing = useRef(false);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const beforeRef = useRef(beforeClose);
+  beforeRef.current = beforeClose;
 
   // Lock the page behind the sheet. iPhone Safari ignores overflow:hidden on body,
   // so pin the body in place and put the scroll position back afterwards.
@@ -56,8 +59,21 @@ export function Sheet({ title, onClose, children, actions }: { title: string; on
     };
   }, []);
 
+  /** Slides back up after a pull that did not close it. */
+  const settle = () => {
+    const el = sheetRef.current;
+    if (!el) return;
+    el.style.transition = 'transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1)';
+    el.style.transform = 'translateY(0)';
+    if (backRef.current) {
+      backRef.current.style.transition = 'opacity 0.25s';
+      backRef.current.style.opacity = '1';
+    }
+  };
+
   const animateClose = () => {
     if (closing.current) return;
+    if (beforeRef.current && !beforeRef.current()) return settle();
     closing.current = true;
     const el = sheetRef.current;
     if (!el || reduceMotion()) return closeRef.current();
@@ -125,14 +141,7 @@ export function Sheet({ title, onClose, children, actions }: { title: string; on
       state = 'idle';
       const v = dy / Math.max(1, Date.now() - startT);
       if (dy > el.offsetHeight * 0.25 || (v > 0.5 && dy > 30)) animateClose();
-      else {
-        el.style.transition = 'transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1)';
-        el.style.transform = 'translateY(0)';
-        if (backRef.current) {
-          backRef.current.style.transition = 'opacity 0.25s';
-          backRef.current.style.opacity = '1';
-        }
-      }
+      else settle();
     };
     el.addEventListener('touchstart', start, { passive: true });
     el.addEventListener('touchmove', move, { passive: false });
@@ -156,10 +165,35 @@ export function Sheet({ title, onClose, children, actions }: { title: string; on
           <h2>{title}</h2>
           <div className="sheet-actions">{actions}</div>
         </div>
+        {notice}
         <div className="sheet-body" ref={bodyRef}>{children}</div>
       </div>
     </div>
   );
+}
+
+/**
+ * Keeps a sheet with unsaved edits from closing by accident (Close, a tap beside it, or a
+ * swipe down). Spread the result on the Sheet; it asks to save or discard first.
+ */
+export function useUnsaved(dirty: boolean, onSave: () => void, onClose: () => void) {
+  const [asking, setAsking] = useState(false);
+  const now = useRef(dirty);
+  now.current = dirty;
+  return {
+    beforeClose: () => {
+      if (!now.current) return true;
+      setAsking(true);
+      return false;
+    },
+    notice: asking && dirty && (
+      <div className="unsaved" role="alert">
+        <span className="grow">Your changes are not saved.</span>
+        <button className="btn small" onClick={onClose}>Discard</button>
+        <button className="btn small primary" onClick={onSave}>Save</button>
+      </div>
+    )
+  };
 }
 
 /**

@@ -49,10 +49,13 @@ export async function getSettings(): Promise<Settings> {
   return { ...DEFAULT_SETTINGS, ...(s ?? {}) };
 }
 
+/** Changes some settings. Read and write happen in one transaction, so two quick changes both stick. */
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
-  const next = { ...(await getSettings()), ...patch, id: 'settings' as const, updatedAt: new Date().toISOString() };
-  await db.settings.put(next);
-  return next;
+  return db.transaction('rw', db.settings, async () => {
+    const next = { ...(await getSettings()), ...patch, id: 'settings' as const, updatedAt: new Date().toISOString() };
+    await db.settings.put(next);
+    return next;
+  });
 }
 
 /** Ask the browser not to clear our storage when space runs low. */

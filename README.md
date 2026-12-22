@@ -7,10 +7,13 @@ ChatGPT built Repwell code, which could not be recovered.
 ## How it works
 
 - Web app that installs to the home screen (Share, Add to Home Screen) and works with no signal.
-- All data is stored on the device in IndexedDB. Nothing is sent to a server.
+- All data is stored on the device in IndexedDB. The only thing that leaves it is the automatic
+  backup, and only if you connect it to a private GitHub repository of your own in Settings.
 - Backups are versioned JSON files (`format: "repwell-backup"`, `version: 1`) saved with the
   iPhone share sheet. Restore can merge (match by id, newer wins) or replace. An automatic
-  restore point is kept on the device after every workout and before every import (last 15).
+  restore point is kept on the device after every workout and before every import (the newest
+  10, then one a week for about 4 months). A merge onto a phone with no workouts also brings
+  the settings back. The GitHub backup is never replaced by a much smaller one without asking.
 - Every record has a permanent UUID. Library exercises use `lib:<Free Exercise DB id>`.
 - Weights are stored in kilograms; the lb or kg setting only changes the display.
 
@@ -26,7 +29,11 @@ ChatGPT built Repwell code, which could not be recovered.
   0.5 set for every secondary muscle, per Monday to Sunday week. Compared with the average of
   the previous 4 weeks.
 - Supersets: exercises sharing a `supersetId` run back to back; the rest timer starts only
-  after the last exercise in the group.
+  after the last exercise in the group that still has sets to do.
+- Deload weeks and the first workout after a break start 10% lighter. Those sessions are skipped
+  when filling in last time's weights, so the full weights come back the time after.
+- Workout length: averages use sessions of 8 min to 4 h with a known length. Imports that give
+  dates but no times (Caliber) have no known length.
 
 ## Importing from other apps
 
@@ -34,8 +41,8 @@ Settings, Import from another app: CSV, TSV, flat JSON, or a ZIP holding one. Co
 guessed from common names (Strong and Hevy style) and confirmed by the user, exercise names
 are matched to the library (or created as custom), ids are derived from the file name and
 workout so a second import of the same file is caught as a duplicate, and a restore point
-is saved first. Exact Caliber, Strong and Hevy headers have not been verified against real
-exports yet.
+is saved first. Caliber's strength export is checked against a real file; Strong and Hevy
+headers have not been yet.
 
 ## Exercise library
 

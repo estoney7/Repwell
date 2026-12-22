@@ -60,12 +60,22 @@ export async function saveBackupNow() {
   return saved ? b : null;
 }
 
-/** Shown when there is data and no backup file in the last 7 days. */
+/** Shown when there is data and no backup file in the last 7 days, or when the GitHub backup is waiting for a choice. */
 export function BackupReminder({ className = 'panel' }: { className?: string }) {
   const s = useLiveQuery(() => getSettings(), []);
   const count = useLiveQuery(() => db.workouts.count(), []);
   const [done, setDone] = useState(false);
   const cloud = useCloud();
+  if (cloud?.blocked)
+    return (
+      <div className={`${className} backup-nudge`}>
+        <div className="grow">
+          <div className="trow-name">Automatic backup is paused</div>
+          <div className="muted small">The backup on GitHub holds more than this phone. Choose what to do in Settings.</div>
+        </div>
+        <a className="btn small primary" href="#settings">Open</a>
+      </div>
+    );
   if (!s || !count || done) return null;
   if (cloud && !cloud.lastError && cloud.lastAt && Date.now() - new Date(cloud.lastAt).getTime() < 7 * 86400000) return null;
   const days = s.lastBackupAt ? (Date.now() - new Date(s.lastBackupAt).getTime()) / 86400000 : Infinity;

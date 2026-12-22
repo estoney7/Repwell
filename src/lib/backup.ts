@@ -214,17 +214,29 @@ export interface ImportResult {
   added: number;
   updated: number;
   unchanged: number;
+  /** Settings came from the file too (always on replace; on merge only when this phone had no workouts yet). */
+  settings?: boolean;
 }
 
 /**
  * merge: records are matched by id; a record replaces the local one only if it is newer.
  * replace: everything local is cleared first. A snapshot is always taken before either.
+ * A merge onto a phone with no workouts (new phone, or the app was removed and added again)
+ * also brings the settings back: units, gym, schedule, look, strength profile and so on.
  */
 export async function restoreBackup(file: BackupFile, mode: 'merge' | 'replace'): Promise<ImportResult> {
   await takeSnapshot(`Before ${mode === 'replace' ? 'replacing with' : 'merging'} backup from ${file.exportedAt.slice(0, 10)}`);
   const result: ImportResult = { added: 0, updated: 0, unchanged: 0 };
   await db.transaction('rw', [db.customExercises, db.templates, db.workouts, db.gyms, db.body, db.settings], async () => {
+    // A file that never had settings of its own (a program pack) carries the defaults, dated 1970.
+    const ownSettings = file.data.settings.updatedAt > DEFAULT_SETTINGS.updatedAt;
+    const newPhone = mode === 'merge' && ownSettings && file.data.workouts.length > 0 && (await db.workouts.count()) === 0;
+    if (newPhone) {
+      await db.settings.put(file.data.settings);
+      result.settings = true;
+    }
     if (mode === 'replace') {
+      result.settings = true;
       await Promise.all([db.customExercises.clear(), db.templates.clear(), db.workouts.clear(), db.gyms.clear(), db.body.clear()]);
       await db.settings.put(file.data.settings);
     }

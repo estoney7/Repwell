@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { cloudBackup, getCloud, keyOwner, restoreFromCloud, setCloud, testCloud, type CloudConfig } from '../lib/cloud';
+import { cloudBackup, connectCloud, getCloud, keyOwner, peekCloudBackup, restoreFromCloud, setCloud, testCloud, type CloudConfig, type CloudContents } from '../lib/cloud';
+import type { ImportResult } from '../lib/backup';
 import { fmtDate, fmtTime, plural } from './common';
 
 export const KEY_LINK =
@@ -17,6 +18,54 @@ export function useCloud() {
     };
   }, []);
   return c;
+}
+
+const restoredText = (r: ImportResult) => `Restored. ${plural(r.added, 'item')} added, ${r.updated} updated.${r.settings ? ' Your settings came back too.' : ''}`;
+
+/** Shown when GitHub holds more than this phone: restore it, or replace it on purpose. */
+function CloudChoice({ onMsg }: { onMsg: (s: string) => void }) {
+  const [there, setThere] = useState<CloudContents | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    void peekCloudBackup().then(setThere).catch(() => {});
+  }, []);
+  const run = async (f: () => Promise<string>) => {
+    setBusy(true);
+    try {
+      onMsg(await f());
+    } catch (e) {
+      onMsg((e as Error).message);
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="cloud-choice">
+      <p className="small warn">
+        Backups are paused so nothing gets written over. {there
+          ? `The backup on GitHub from ${fmtDate(there.exportedAt)} has ${plural(there.workouts, 'workout')}, ${there.missingHere} of them not on this phone.`
+          : 'The backup on GitHub holds more than this phone.'}
+      </p>
+      <button
+        className="btn primary block"
+        disabled={busy}
+        onClick={() => run(async () => {
+          const r = await restoreFromCloud('merge');
+          await cloudBackup(true);
+          return restoredText(r);
+        })}
+      >
+        {busy ? 'Working' : 'Restore it to this phone'}
+      </button>
+      {sure ? (
+        <button className="btn block danger" disabled={busy} onClick={() => run(async () => ((await cloudBackup(true, true)) === 'saved' ? 'Replaced with what is on this phone.' : getCloud()?.lastError ?? ''))}>
+          Yes, replace the backup on GitHub
+        </button>
+      ) : (
+        <button className="btn block danger-text" disabled={busy} onClick={() => setSure(true)}>Replace it with what is on this phone</button>
+      )}
+    </div>
+  );
 }
 
 export function CloudSection() {
@@ -45,10 +94,9 @@ export function CloudSection() {
     const err = await testCloud(cfg);
     if (err) setMsg(err);
     else {
-      setCloud(cfg);
       setToken('');
-      const res = await cloudBackup(true);
-      setMsg(res === 'saved' ? 'Connected. First backup saved to GitHub.' : getCloud()?.lastError ?? 'Connected.');
+      const res = await connectCloud(cfg);
+      setMsg(res === 'saved' ? 'Connected. First backup saved to GitHub.' : res === 'blocked' ? '' : getCloud()?.lastError ?? 'Connected.');
     }
     setBusy(false);
   };
@@ -81,18 +129,22 @@ export function CloudSection() {
   return (
     <div className="card form">
       <p className="small">
-        <span className={c.lastError ? 'warn' : 'ok'}>{c.lastError ? 'Last try failed. ' : 'On. '}</span>
+        <span className={c.lastError || c.blocked ? 'warn' : 'ok'}>{c.lastError ? 'Last try failed. ' : c.blocked ? 'Paused. ' : 'On. '}</span>
         Saving to {c.repo}.
         {c.lastAt ? ` Last backup ${fmtDate(c.lastAt)}, ${fmtTime(c.lastAt)}.` : ' No backup yet.'}
       </p>
       {c.lastError && <p className="small warn">{c.lastError}</p>}
+      {c.blocked ? (
+        <CloudChoice onMsg={setMsg} />
+      ) : (
+      <>
       <button
         className="btn block"
         disabled={busy}
         onClick={async () => {
           setBusy(true);
           const r = await cloudBackup(true);
-          setMsg(r === 'saved' ? 'Backup saved to GitHub.' : getCloud()?.lastError ?? '');
+          setMsg(r === 'saved' ? 'Backup saved to GitHub.' : r === 'blocked' ? '' : getCloud()?.lastError ?? '');
           setBusy(false);
         }}
       >
@@ -106,7 +158,7 @@ export function CloudSection() {
               setBusy(true);
               try {
                 const r = await restoreFromCloud('merge');
-                setMsg(`Restored. ${plural(r.added, 'item')} added, ${r.updated} updated.`);
+                setMsg(restoredText(r));
               } catch (e) {
                 setMsg((e as Error).message);
               }
@@ -120,6 +172,8 @@ export function CloudSection() {
         </div>
       ) : (
         <button className="btn block" disabled={busy} onClick={() => setConfirmRestore(true)}>Restore from GitHub</button>
+      )}
+      </>
       )}
       {msg && <p className="small muted">{msg}</p>}
       <button className="link muted small" onClick={() => setCloud(null)}>Turn off automatic backup</button>

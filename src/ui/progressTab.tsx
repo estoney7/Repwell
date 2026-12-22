@@ -18,7 +18,8 @@ import { HeatMap } from './heatmap';
 import { weekStreak } from '../lib/streak';
 import { BodyView } from './body';
 import { bodyEntries, rollingAverage, series, weightAt } from '../lib/body';
-import { fmtLength, timeByWorkout } from '../lib/duration';
+import { averageMs, fmtLength, timeByWorkout } from '../lib/duration';
+import { addDays, monthKey } from '../lib/weeks';
 
 type View = 'overview' | 'log' | 'lifts' | 'body' | 'muscles';
 const VIEWS: [View, string][] = [['overview', 'Overview'], ['log', 'Log'], ['lifts', 'Lifts'], ['body', 'Body'], ['muscles', 'Muscles']];
@@ -82,7 +83,7 @@ function sumUp(ws: Workout[], factor: LoadFactor) {
     count: ws.length,
     sets: ws.reduce((n, w) => n + workoutSetCount(w), 0),
     volume: ws.reduce((n, w) => n + workoutVolumeKg(w, factor), 0),
-    minutes: ws.length ? ws.reduce((n, w) => n + (new Date(w.endedAt!).getTime() - new Date(w.startedAt).getTime()), 0) / ws.length / 60000 : 0
+    avgMs: averageMs(ws)
   };
 }
 
@@ -107,15 +108,16 @@ function Overview({ workouts, templates, onLift, onLog }: { workouts: Workout[];
 
   const weeks = 12;
   const { counts, volume, labels } = useMemo(() => {
-    const start = weekStart(new Date()).getTime() - (weeks - 1) * WEEK;
+    const start = addDays(weekStart(new Date()), -(weeks - 1) * 7);
     const counts = Array(weeks).fill(0), volume = Array(weeks).fill(0);
     for (const w of workouts) {
-      const i = Math.floor((new Date(w.startedAt).getTime() - start) / WEEK);
+      // Whole weeks between Mondays, rounded, since a week with a clock change is not 7 x 24 h.
+      const i = Math.round((weekStart(new Date(w.startedAt)).getTime() - start.getTime()) / WEEK);
       if (i < 0 || i >= weeks) continue;
       counts[i]++;
       volume[i] += toDisplay(workoutVolumeKg(w, factor), unit) ?? 0;
     }
-    const labels = Array.from({ length: weeks }, (_, i) => fmtDate(new Date(start + i * WEEK).toISOString(), { month: 'short', day: 'numeric' }));
+    const labels = Array.from({ length: weeks }, (_, i) => fmtDate(addDays(start, i * 7).toISOString(), { month: 'short', day: 'numeric' }));
     return { counts, volume, labels };
   }, [workouts, unit, factor]);
 
@@ -142,7 +144,7 @@ function Overview({ workouts, templates, onLift, onLog }: { workouts: Workout[];
           <div><span className="muted small">Workouts</span><strong>{last30.count}</strong><Delta now={last30.count} before={prev30.count} /></div>
           <div><span className="muted small">Sets</span><strong>{last30.sets}</strong><Delta now={last30.sets} before={prev30.sets} /></div>
           <div><span className="muted small">Lifted</span><strong>{formatTotal(last30.volume, unit, true)} <small>{unit}</small></strong><Delta now={last30.volume} before={prev30.volume} /></div>
-          <div><span className="muted small">Avg time</span><strong>{last30.minutes ? formatDuration(last30.minutes * 60000) : '-'}</strong></div>
+          <div><span className="muted small">Avg time</span><strong>{last30.avgMs ? formatDuration(last30.avgMs) : '-'}</strong></div>
         </div>
         <div className="streak">
           <Icon name="calendar" size={16} />
@@ -288,7 +290,7 @@ function Log({ workouts, templates }: { workouts: Workout[]; templates: Template
   const monthCount = useMemo(() => {
     const m = new Map<string, number>();
     for (const w of list) {
-      const k = w.startedAt.slice(0, 7);
+      const k = monthKey(w.startedAt);
       m.set(k, (m.get(k) ?? 0) + 1);
     }
     return m;
@@ -332,7 +334,7 @@ function Log({ workouts, templates }: { workouts: Workout[]; templates: Template
           {words.length > 0 && <p className="muted small search-count">{plural(list.length, 'workout')} with "{q.trim()}"</p>}
           <ul className="list log-list">
             {list.slice(0, shown).map((w) => {
-              const key = w.startedAt.slice(0, 7);
+              const key = monthKey(w.startedAt);
               const head = key !== lastMonth;
               lastMonth = key;
               return (

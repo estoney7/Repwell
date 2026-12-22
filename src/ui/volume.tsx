@@ -1,20 +1,19 @@
 import { useMemo, useState } from 'react';
 import { muscleSets, weekStart } from '../lib/calc';
 import type { Workout } from '../lib/types';
+import { addDays } from '../lib/weeks';
 import { fmtDate, plural, titleCase, useExercises } from './common';
-
-const DAY = 86400000;
 
 export function MuscleVolume({ workouts }: { workouts: Workout[] }) {
   const { byId } = useExercises();
   const [offset, setOffset] = useState(0); // 0 = this week
   const info = (id: string) => byId.get(id);
   const thisWeek = weekStart(new Date());
-  const from = new Date(thisWeek.getTime() - offset * 7 * DAY);
-  const to = new Date(from.getTime() + 7 * DAY);
+  const from = addDays(thisWeek, -offset * 7);
+  const to = addDays(from, 7);
   const week = useMemo(() => muscleSets(workouts, info, from, to), [workouts, byId, offset]);
   // Average of the 4 weeks before the selected one, for comparison.
-  const avg = useMemo(() => muscleSets(workouts, info, new Date(from.getTime() - 28 * DAY), from), [workouts, byId, offset]);
+  const avg = useMemo(() => muscleSets(workouts, info, addDays(from, -28), from), [workouts, byId, offset]);
   const muscles = [...new Set([...week.keys(), ...avg.keys()])].sort((a, b) => (week.get(b) ?? 0) - (week.get(a) ?? 0) || a.localeCompare(b));
   const max = Math.max(1, ...muscles.map((m) => Math.max(week.get(m) ?? 0, (avg.get(m) ?? 0) / 4)));
   const total = [...week.values()].reduce((a, b) => a + b, 0);
@@ -25,7 +24,7 @@ export function MuscleVolume({ workouts }: { workouts: Workout[] }) {
         <button className="btn small" onClick={() => setOffset(offset + 1)}>Previous</button>
         <div className="center">
           <div>{offset === 0 ? 'This week' : offset === 1 ? 'Last week' : `Week of ${fmtDate(from.toISOString(), { month: 'short', day: 'numeric' })}`}</div>
-          <div className="muted small">{fmtDate(from.toISOString(), { month: 'short', day: 'numeric' })} to {fmtDate(new Date(to.getTime() - DAY).toISOString(), { month: 'short', day: 'numeric' })}</div>
+          <div className="muted small">{fmtDate(from.toISOString(), { month: 'short', day: 'numeric' })} to {fmtDate(addDays(to, -1).toISOString(), { month: 'short', day: 'numeric' })}</div>
         </div>
         <button className="btn small" disabled={offset === 0} onClick={() => setOffset(offset - 1)}>Next</button>
       </div>

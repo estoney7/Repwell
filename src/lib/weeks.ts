@@ -1,5 +1,17 @@
 import { weekStart } from './calc';
 
+/** Midnight n days from d, local time. Safe across clock changes, unlike adding 24 h at a time. */
+export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
+/** Whole calendar days from a to b, whatever the time of day. */
+export const daysBetween = (a: Date, b: Date) => Math.round((addDays(b, 0).getTime() - addDays(a, 0).getTime()) / 86400000);
+
+/** YYYY-MM in local time, so an evening workout on the last day of a month stays in that month. */
+export const monthKey = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
 /** Monday of the week `offset` weeks from the one holding `now` (0 = this week, -1 = last week). */
 export function weekFrom(offset: number, now = new Date()): Date {
   const m = weekStart(now);

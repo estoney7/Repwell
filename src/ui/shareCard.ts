@@ -4,6 +4,7 @@
 
 import { formatDuration, formatTotal, formatWeight } from '../lib/calc';
 import type { Unit } from '../lib/types';
+import { localDay } from '../lib/body';
 
 export interface ShareLine {
   name: string;
@@ -159,7 +160,7 @@ export async function shareCard(d: ShareData): Promise<void> {
   const cv = drawShareCard(d);
   const blob: Blob | null = await new Promise((r) => cv.toBlob(r, 'image/png'));
   if (!blob) return;
-  const name = `repwell-${d.kind}-${new Date().toISOString().slice(0, 10)}.png`;
+  const name = `repwell-${d.kind}-${localDay()}.png`;
   const file = new File([blob], name, { type: 'image/png' });
   try {
     if (navigator.canShare?.({ files: [file] })) {

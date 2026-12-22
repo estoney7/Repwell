@@ -2,6 +2,7 @@
 // These only suggest numbers. They never change how records, 1RM or volume are worked out.
 
 import type { LoggedSet, RepRangeValue } from './types';
+import { localDay } from './body';
 
 export type RepRange = RepRangeValue;
 
@@ -110,6 +111,12 @@ export function loadable(target: number, bar: number, plates: number[]): number 
 export const COMEBACK_DAYS = 10;
 /** Share of last time's weight used when easing back in after a break, and in a deload. */
 export const EASE_FACTOR = 0.9;
+
+/** Whether a deload week is running: `until` is its last day, YYYY-MM-DD. */
+export const deloadOn = (until: string | null | undefined, now = new Date()): boolean => !!until && localDay(now) <= until;
+
+/** Reps offered in the rep range menus. */
+export const REP_CHOICES = Array.from({ length: 30 }, (_, i) => i + 1);
 
 /** Rounds a weight in kg down to the nearest step (also in kg). */
 export function roundDownTo(kg: number, stepKg: number): number {

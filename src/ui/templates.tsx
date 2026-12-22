@@ -1,5 +1,5 @@
 import { SwapSheet } from './swap';
-import { rangeFor } from '../lib/progression';
+import { rangeFor, REP_CHOICES } from '../lib/progression';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
@@ -7,7 +7,7 @@ import { newId, nowIso } from '../lib/ids';
 import { formatClock, formatWeight, fromDisplay } from '../lib/calc';
 import { moveWithSupersets, supersetTags, toggleSupersetWithNext } from '../lib/workouts';
 import type { Template } from '../lib/types';
-import { exerciseName, Icon, NumberBox, Sheet, useExercises, useSettings } from './common';
+import { exerciseName, Icon, NumberBox, Sheet, useExercises, useSettings, useUnsaved } from './common';
 import { ExercisePicker } from './exercisePicker';
 import { DemoButton, ExerciseDemo } from './exercises';
 import { shortName } from './home';
@@ -144,8 +144,9 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
     await db.templates.put(next);
     onClose();
   };
+  const guard = useUnsaved(JSON.stringify(t) !== JSON.stringify(initial), () => void save(), onClose);
   return (
-    <Sheet title="Template" onClose={onClose} actions={<button className="btn small primary" onClick={save}>Save</button>}>
+    <Sheet title="Template" onClose={onClose} {...guard} actions={<button className="btn small primary" onClick={save}>Save</button>}>
       <label>
         Name
         <input value={t.name} onChange={(e) => edit((d) => void (d.name = e.target.value))} />
@@ -227,7 +228,7 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
                       })}
                     >
                       <option value="">{rangeFor(item) && !item.repRange ? `From target` : 'Not set'}</option>
-                      {[1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20].map((n) => <option key={n} value={n}>{n}</option>)}
+                      {REP_CHOICES.slice(0, -1).map((n) => <option key={n} value={n}>{n}</option>)}
                     </select>
                     <span className="muted small">to</span>
                     <select
@@ -239,7 +240,7 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
                       })}
                     >
                       <option value="">-</option>
-                      {[3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30].map((n) => <option key={n} value={n}>{n}</option>)}
+                      {REP_CHOICES.slice(1).map((n) => <option key={n} value={n}>{n}</option>)}
                     </select>
                   </div>
                   <div className="set-grid tpl head">

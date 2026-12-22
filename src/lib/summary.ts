@@ -4,12 +4,13 @@
 import { isWorkingSet, workoutSetCount, workoutVolumeKg } from './calc';
 import type { LoggedSet, Workout } from './types';
 
-/** The previous finished workout of the same template, before this one started. */
+/** The previous finished workout of the same template, before this one started. One done light on purpose (deload, after a break) is passed over if there is a full one. */
 export function previousSameTemplate(w: Workout, history: Workout[]): Workout | undefined {
   if (!w.templateId) return undefined;
-  return history
+  const before = history
     .filter((x) => x.id !== w.id && x.endedAt && x.templateId === w.templateId && x.startedAt < w.startedAt)
-    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  return before.find((x) => !x.eased) ?? before[0];
 }
 
 /** Heaviest working set, more reps breaking a tie. */
@@ -22,6 +23,8 @@ export function bestSet(sets: LoggedSet[]): LoggedSet | undefined {
 export type Trend = 'up' | 'same' | 'down' | 'new';
 
 export interface ExerciseCompare {
+  /** The entry in the workout, since one exercise can appear more than once. */
+  entryId: string;
   exerciseId: string;
   now: LoggedSet;
   before?: LoggedSet;
@@ -52,12 +55,15 @@ export function compareWorkout(w: Workout, history: Workout[], factor?: (exercis
   const prev = previousSameTemplate(w, history);
   const dur = (x: Workout) => new Date(x.endedAt!).getTime() - new Date(x.startedAt).getTime();
   const exercises: ExerciseCompare[] = [];
-  for (const e of w.entries) {
+  for (const [i, e] of w.entries.entries()) {
     const now = bestSet(e.sets);
     if (!now) continue;
-    const pe = prev?.entries.find((x) => x.exerciseId === e.exerciseId);
+    // An exercise done twice in a day is compared copy by copy: first with first, second with second.
+    const copy = w.entries.slice(0, i).filter((x) => x.exerciseId === e.exerciseId).length;
+    const same = prev?.entries.filter((x) => x.exerciseId === e.exerciseId) ?? [];
+    const pe = same[copy] ?? same[same.length - 1];
     const before = pe ? bestSet(pe.sets) : undefined;
-    exercises.push({ exerciseId: e.exerciseId, now, before, trend: compareBest(now, before) });
+    exercises.push({ entryId: e.id, exerciseId: e.exerciseId, now, before, trend: compareBest(now, before) });
   }
   return {
     previous: prev,

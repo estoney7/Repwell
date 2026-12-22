@@ -22,18 +22,23 @@ export function CustomExerciseForm({ initial, initialName = '', onSaved }: { ini
   }, [name, all, initial]);
 
   const save = async () => {
+    // Start from the stored record: the one on screen may be showing photos and steps borrowed
+    // from the library, and the link to that library exercise has to survive an edit.
+    const stored = initial ? await db.customExercises.get(initial.id) : undefined;
+    const primaryMuscles = stored?.primaryMuscles[0] === primary ? stored.primaryMuscles : [primary];
     const ex: Exercise = {
+      category: 'strength',
+      instructions: [],
+      images: [],
+      createdAt: nowIso(),
+      ...stored,
       id: initial?.id ?? newId(),
       name: name.trim(),
-      category: 'strength',
       equipment,
-      primaryMuscles: [primary],
-      secondaryMuscles: secondary.filter((m) => m !== primary),
-      instructions: initial?.instructions ?? [],
-      images: initial?.images ?? [],
+      primaryMuscles,
+      secondaryMuscles: secondary.filter((m) => !primaryMuscles.includes(m)),
       source: 'custom',
       notes,
-      createdAt: initial?.createdAt ?? nowIso(),
       updatedAt: nowIso()
     };
     await db.customExercises.put(ex);

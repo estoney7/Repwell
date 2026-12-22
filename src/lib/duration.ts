@@ -30,8 +30,27 @@ export const SETUP_SEC = 60;
 const PLAUSIBLE_MIN = 8 * MIN;
 const PLAUSIBLE_MAX = 4 * 60 * MIN;
 
-export const workoutMs = (w: Pick<Workout, 'startedAt' | 'endedAt'>) =>
-  w.endedAt ? new Date(w.endedAt).getTime() - new Date(w.startedAt).getTime() : 0;
+/**
+ * True length of a finished workout, or null when it is not known. History imported from
+ * an app that gives dates but no times (Caliber) used to be filed as exactly 60 min; those
+ * are treated as unknown, so a made up hour never reaches the averages (2.46).
+ */
+export function knownMs(w: Workout): number | null {
+  if (!w.endedAt) return null;
+  const ms = new Date(w.endedAt).getTime() - new Date(w.startedAt).getTime();
+  if (!(ms > 0)) return null;
+  const sets = w.entries.flatMap((e) => e.sets);
+  const imported = w.templateId == null && sets.length > 0 && sets.every((s) => !s.completedAt);
+  return imported && ms === 60 * MIN ? null : ms;
+}
+
+export const workoutMs = (w: Workout) => knownMs(w) ?? 0;
+
+/** Average length of the workouts whose length is known and believable (8 min to 4 h), or null. */
+export function averageMs(ws: Workout[]): number | null {
+  const ms = ws.map(workoutMs).filter((x) => x >= PLAUSIBLE_MIN && x <= PLAUSIBLE_MAX);
+  return ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : null;
+}
 
 const doneSets = (w: Workout) => w.entries.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0);
 

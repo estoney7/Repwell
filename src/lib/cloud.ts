@@ -1,4 +1,5 @@
 import { buildBackup, parseBackup, restoreBackup, type BackupFile } from './backup';
+import { db } from './db';
 
 /**
  * Automatic backup to a private GitHub repository through the GitHub REST API.
@@ -14,7 +15,14 @@ export interface CloudConfig {
   lastAt?: string;
   lastHash?: string;
   lastError?: string;
+  /** Set while a backup is being sent, so one cut off part way (app closed, no signal) is tried again next time. */
+  pending?: boolean;
+  /** The backup on GitHub holds much more than this phone, so it was left alone until you choose. */
+  blocked?: boolean;
 }
+
+/** A new backup smaller than this share of the one on GitHub is not sent without asking. */
+const SHRINK_LIMIT = 0.6;
 
 export function getCloud(): CloudConfig | null {
   try {
@@ -80,49 +88,70 @@ export async function testCloud(c: CloudConfig): Promise<string | null> {
   }
 }
 
-let running: Promise<'saved' | 'unchanged' | 'off' | 'error'> | null = null;
+type BackupResult = 'saved' | 'unchanged' | 'off' | 'error' | 'blocked';
+let running: Promise<BackupResult> | null = null;
 
-/** Uploads a backup if anything changed since the last one. Safe to call often. */
-export function cloudBackup(force = false) {
+/**
+ * Uploads a backup if anything changed since the last one. Safe to call often.
+ * There is one file on GitHub, so a phone that has lost its data must not write over it:
+ * when the new backup is far smaller than the one there, nothing is sent and `blocked` is
+ * set. Only `overwrite`, from a button that says so, goes ahead.
+ */
+export function cloudBackup(force = false, overwrite = false): Promise<BackupResult> {
   running ??= (async () => {
     const c = getCloud();
     if (!c) return 'off' as const;
+    if (c.blocked && !overwrite) return 'blocked' as const;
     try {
       const b = await buildBackup();
       const body = JSON.stringify(b.data);
       const h = await hash(body);
       if (!force && h === c.lastHash) return 'unchanged' as const;
+      patch({ pending: true });
+      const text = JSON.stringify(b, null, 1);
       const cur = await api(c, 'GET');
       if (!cur.ok && cur.status !== 404) throw new Error(explain(cur.status));
-      const sha = cur.ok ? (await cur.json()).sha : undefined;
+      const there = cur.ok ? await cur.json() : undefined;
+      const sha = there?.sha;
+      if (!overwrite && typeof there?.size === 'number' && new TextEncoder().encode(text).length < there.size * SHRINK_LIMIT) {
+        patch({ pending: false, blocked: true, lastError: undefined });
+        return 'blocked' as const;
+      }
       const res = await api(c, 'PUT', {
         message: `Backup ${new Date().toISOString().slice(0, 16).replace('T', ' ')} (${b.counts.workouts} workouts)`,
-        content: toBase64(JSON.stringify(b, null, 1)),
+        content: toBase64(text),
         sha
       });
       if (!res.ok) throw new Error(explain(res.status));
-      patch({ lastAt: new Date().toISOString(), lastHash: h, lastError: undefined });
+      patch({ lastAt: new Date().toISOString(), lastHash: h, lastError: undefined, pending: false, blocked: false });
       return 'saved' as const;
     } catch (e) {
-      patch({ lastError: e instanceof TypeError ? 'Could not reach GitHub. It will try again later.' : (e as Error).message });
+      patch({ pending: false, lastError: e instanceof TypeError ? 'Could not reach GitHub. It will try again later.' : (e as Error).message });
       return 'error' as const;
     }
   })().finally(() => (running = null));
   return running;
 }
 
-/** Backs up once a day when the app opens. */
+/** Backs up once a day when the app opens, and right away when the last try failed or was cut off. */
 export function cloudDaily() {
   const c = getCloud();
-  if (!c) return;
-  if (!c.lastAt || Date.now() - new Date(c.lastAt).getTime() > 20 * 3600 * 1000) void cloudBackup();
+  if (!c || c.blocked) return;
+  if (c.lastError || c.pending || !c.lastAt || Date.now() - new Date(c.lastAt).getTime() > 20 * 3600 * 1000) void cloudBackup();
 }
 
 export async function fetchCloudBackup(): Promise<BackupFile> {
+  const b = await readCloud();
+  if (!b) throw new Error('No backup has been saved to GitHub yet.');
+  return b;
+}
+
+/** The backup on GitHub, or null when there is none yet. */
+async function readCloud(): Promise<BackupFile | null> {
   const c = getCloud();
   if (!c) throw new Error('Automatic backup is not set up.');
   const res = await api(c, 'GET');
-  if (res.status === 404) throw new Error('No backup has been saved to GitHub yet.');
+  if (res.status === 404) return null;
   if (!res.ok) throw new Error(explain(res.status));
   const j = await res.json();
   let text: string;
@@ -137,7 +166,45 @@ export async function fetchCloudBackup(): Promise<BackupFile> {
 }
 
 export async function restoreFromCloud(mode: 'merge' | 'replace') {
-  return restoreBackup(await fetchCloudBackup(), mode);
+  const r = await restoreBackup(await fetchCloudBackup(), mode);
+  if (getCloud()?.blocked) patch({ blocked: false });
+  return r;
+}
+
+export interface CloudContents {
+  exportedAt: string;
+  workouts: number;
+  /** Finished workouts in the backup that are not on this phone. */
+  missingHere: number;
+}
+
+/**
+ * Connects this phone. If GitHub already holds workouts that are not on this phone (a new
+ * phone, or the app was removed and added again), nothing is sent: the backup is marked
+ * blocked and the caller offers to restore it first. Otherwise the first backup goes up.
+ */
+export async function connectCloud(c: CloudConfig): Promise<BackupResult> {
+  setCloud({ ...c, blocked: true });
+  let there: CloudContents | null;
+  try {
+    there = await peekCloudBackup();
+  } catch (e) {
+    // Something is there but could not be read: leave it alone and say why.
+    patch({ lastError: e instanceof TypeError ? 'Could not reach GitHub. Try again later.' : (e as Error).message });
+    return 'blocked';
+  }
+  if (there?.missingHere) return 'blocked';
+  patch({ blocked: false });
+  return cloudBackup(true);
+}
+
+/** What the backup on GitHub holds, or null when there is none yet. */
+export async function peekCloudBackup(): Promise<CloudContents | null> {
+  const b = await readCloud();
+  if (!b) return null;
+  const here = new Set(await db.workouts.toCollection().primaryKeys());
+  const done = b.data.workouts.filter((w) => w.endedAt);
+  return { exportedAt: b.exportedAt, workouts: done.length, missingHere: done.filter((w) => !here.has(w.id)).length };
 }
 
 /** The GitHub user name the key belongs to, to suggest the repository. */
