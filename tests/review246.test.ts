@@ -4,7 +4,7 @@ declare const Buffer: { from(s: string, e?: string): { toString(e: string): stri
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, getSettings, saveSettings } from '../src/lib/db';
 import { buildBackup, parseBackup, restoreBackup } from '../src/lib/backup';
-import { cloudBackup, connectCloud, getCloud, restoreFromCloud, setCloud } from '../src/lib/cloud';
+import { cloudBackup, cloudDaily, connectCloud, getCloud, restoreFromCloud, setCloud } from '../src/lib/cloud';
 import { activeWorkout, finishWorkout, keepRescueCopy, lastEntryFor, restAfterSet, startWorkout } from '../src/lib/workouts';
 import { SaveQueue } from '../src/lib/saveQueue';
 import { deloadOn, progressionHint } from '../src/lib/progression';
@@ -147,6 +147,21 @@ describe('GitHub backup safety', () => {
     await db.workouts.put(workout('a', '2026-12-20T12:00:00Z', 50));
     expect(await connectCloud({ repo: 'me/b', token: 'k' })).toBe('saved');
     expect(await connectCloud({ repo: 'me/b', token: 'k2' })).toBe('saved');
+  });
+
+  it('tries again on the next open after a failed or cut off backup, not a day later', async () => {
+    await db.workouts.put(workout('a', '2026-12-20T12:00:00Z', 50));
+    const lastAt = new Date().toISOString();
+    const opened = async (x: object) => {
+      file = null;
+      setCloud({ repo: 'me/b', token: 'k', lastAt, ...x });
+      cloudDaily();
+      await new Promise((r) => setTimeout(r, 30));
+      return file !== null;
+    };
+    expect(await opened({})).toBe(false);
+    expect(await opened({ lastError: 'Could not reach GitHub.' })).toBe(true);
+    expect(await opened({ pending: true })).toBe(true);
   });
 
   it('leaves settings alone on a phone that already has workouts, and for program packs', async () => {
