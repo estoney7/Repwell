@@ -55,8 +55,8 @@ h2 { font-family: var(--display); font-size: 1.4rem; font-weight: 700; letter-sp
 h3 { font-family: var(--display); font-size: 1.35rem; font-weight: 700; color: var(--text); text-transform: none; letter-spacing: 0.005em; line-height: 1.1; margin: 26px 2px 10px; }
 .panel-head h3, .tpl-list-head h3 { margin: 0; }
 .eyebrow { font-size: 0.8rem; text-transform: none; letter-spacing: 0; }
-.home-head { margin: 6px 0 14px; align-items: center; }
-.home-head .eyebrow { margin-bottom: 4px; }
+.home-head { margin: 2px 0 10px; align-items: center; }
+.home-head .eyebrow { margin-bottom: 2px; }
 .screen-head { margin: 8px 0 14px; }
 
 /* Numbers: one set of figures for weights, reps, clocks and totals. */
@@ -121,7 +121,7 @@ h3 { font-family: var(--display); font-size: 1.35rem; font-weight: 700; color: v
 
 /* ---------- Home: the next workout ---------- */
 .hero {
-  position: relative; border: 0; border-radius: 26px; padding: 16px 18px 18px; margin: 0 0 14px; overflow: hidden;
+  position: relative; border: 0; border-radius: 26px; padding: 14px 18px 16px; margin: 0 0 12px; overflow: hidden;
   background:
     radial-gradient(75% 85% at 88% 12%, color-mix(in srgb, var(--accent) 42%, transparent), transparent 72%),
     linear-gradient(165deg, color-mix(in srgb, var(--accent) 21%, #14171c), color-mix(in srgb, var(--accent) 7%, #14171c) 75%);
@@ -145,7 +145,7 @@ h3 { font-family: var(--display); font-size: 1.35rem; font-weight: 700; color: v
 .hero-nums small { font-size: 0.62em; margin-left: 1px; }
 .hero-nums span { font-size: 0.78rem; color: var(--soft); }
 .hero-top { position: relative; gap: 8px; }
-.body-map.mini { width: 118px; margin: 4px -6px -46px 0; filter: drop-shadow(0 6px 16px rgba(var(--accent-rgb), 0.35)); }
+.body-map.mini { width: 118px; margin: 2px -6px -68px 0; filter: drop-shadow(0 6px 16px rgba(var(--accent-rgb), 0.35)); }
 .hero .bm-body { fill: color-mix(in srgb, var(--text) 12%, var(--card)); }
 .hero .bm-m { fill: color-mix(in srgb, var(--text) 22%, var(--card)); }
 .hero .bm-m.l1 { fill: color-mix(in srgb, var(--accent) 40%, var(--card2)); }
@@ -153,8 +153,8 @@ h3 { font-family: var(--display); font-size: 1.35rem; font-weight: 700; color: v
 .hero .bm-m.l3 { fill: color-mix(in srgb, var(--accent) 80%, var(--card2)); }
 .hero .bm-m.l4 { fill: var(--accent); }
 .hero-preview { -webkit-line-clamp: 1; margin: 4px 0 0; font-size: 0.82rem; }
-.hero .btn.big { margin-top: 14px; }
-.day-pick { gap: 5px; margin-top: 14px; }
+.hero .btn.big { margin-top: 12px; min-height: 56px; }
+.day-pick { gap: 5px; margin-top: 12px; }
 .day-chip { height: 46px; border: 0; border-radius: 12px; font-size: 1.35rem; background: rgba(var(--tint), 0.08); }
 .day-chip.done:not(.on) { background: rgba(var(--accent-rgb), 0.2); }
 .day-chip.done:not(.on)::before { top: 6px; right: 5px; width: 7px; height: 4px; }
