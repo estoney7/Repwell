@@ -7,7 +7,7 @@ import type { LoggedSet, Template, Workout } from '../lib/types';
 import { startWorkout } from '../lib/workouts';
 import { exerciseName, fmtDate, Icon, plural, useExercises, useLoadFactor, useSettings } from './common';
 import type { LoadFactor } from '../lib/load';
-import { MonthView, RecentPRs, WorkoutRow } from './home';
+import { MonthView, RecentPRs, WorkoutName, WorkoutRow } from './home';
 import { WorkoutDetail } from './history';
 import { StrengthCard } from './strength';
 import { MuscleVolume } from './volume';
@@ -144,27 +144,14 @@ function Overview({ workouts, templates, onLift, onLog }: { workouts: Workout[];
           <h3>Last 30 days</h3>
           <span className="muted small">vs the 30 before</span>
         </div>
-        <div className="stat-grid">
-          <div><span className="muted small">Workouts</span><strong>{last30.count}</strong><Delta now={last30.count} before={prev30.count} /></div>
-          <div><span className="muted small">Sets</span><strong>{last30.sets}</strong><Delta now={last30.sets} before={prev30.sets} /></div>
-          <div><span className="muted small">Lifted</span><strong>{formatTotal(last30.volume, unit, true)} <small>{unit}</small></strong><Delta now={last30.volume} before={prev30.volume} /></div>
-          <div><span className="muted small">Avg time</span><strong>{last30.avgMs ? formatDuration(last30.avgMs) : '-'}</strong></div>
+        <div className="stat-grid four">
+          <div><strong>{last30.count}</strong><span>workouts</span><Delta now={last30.count} before={prev30.count} /></div>
+          <div><strong>{last30.sets}</strong><span>sets</span><Delta now={last30.sets} before={prev30.sets} /></div>
+          <div><strong>{formatTotal(last30.volume, unit, true)}</strong><span>{unit} lifted</span><Delta now={last30.volume} before={prev30.volume} /></div>
+          <div><strong>{last30.avgMs ? formatDuration(last30.avgMs) : '-'}</strong><span>average</span></div>
         </div>
-        <div className="streak">
-          <Icon name="calendar" size={16} />
-          {streak ? <span><strong>{streak}</strong> {streak === 1 ? 'week' : 'weeks in a row'} with a workout</span> : <span className="muted">Log a workout this week to start a streak</span>}
-        </div>
-      </div>
-
-      <LiftMoves workouts={workouts} onLift={onLift} />
-
-      <HeatMap workouts={workouts} onOpen={setOpen} />
-
-      <StrengthCard finished={workouts} />
-
-      <div className="panel">
-        <div className="panel-head">
-          <h3>Weekly {chart === 'count' ? 'workouts' : 'volume'}</h3>
+        <div className="weekly-head">
+          <span>Last 12 weeks</span>
           <div className="mini-seg">
             <button className={chart === 'count' ? 'on' : ''} onClick={() => setChart('count')}>Workouts</button>
             <button className={chart === 'volume' ? 'on' : ''} onClick={() => setChart('volume')}>Volume</button>
@@ -174,9 +161,15 @@ function Overview({ workouts, templates, onLift, onLog }: { workouts: Workout[];
           values={chart === 'count' ? counts : volume}
           labels={labels}
           format={chart === 'count' ? (v) => String(v) : (v) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : String(Math.round(v)))}
-          caption={chart === 'count' ? 'Last 12 weeks, Monday to Sunday' : `Weight x reps of working sets, in ${unit}`}
+          caption={chart === 'count' ? (streak ? `${streak} ${streak === 1 ? 'week' : 'weeks in a row'} with a workout` : 'Log a workout this week to start a streak') : `Weight x reps of working sets, in ${unit}`}
         />
       </div>
+
+      <LiftMoves workouts={workouts} onLift={onLift} />
+
+      <HeatMap workouts={workouts} onOpen={setOpen} />
+
+      <StrengthCard finished={workouts} />
 
       <RecentPRs finished={workouts} limit={6} />
 
@@ -234,7 +227,7 @@ function TimePerWorkout({ workouts, templates }: { workouts: Workout[]; template
         {shown.map((r) => (
           <li key={r.key} className="tp-row">
             <span className="grow">
-              <span className="clamp trow-name">{r.name}</span>
+              <WorkoutName className="trow-name" name={r.name} />
               <span className="muted small">
                 {r.n === 1 ? 'Done once' : `${fmtLength(r.shortestMs)} to ${fmtLength(r.longestMs)}, last ${fmtLength(r.lastMs)}`}
               </span>

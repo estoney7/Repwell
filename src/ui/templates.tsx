@@ -12,7 +12,7 @@ import type { Template, TemplateItem } from '../lib/types';
 import { exerciseName, Icon, NumberBox, Sheet, useExercises, useSettings, useUnsaved } from './common';
 import { ExercisePicker } from './exercisePicker';
 import { DemoButton, ExerciseDemo } from './exercises';
-import { shortName } from './home';
+import { shortName, splitTitle } from './home';
 import { ScheduleEditor, useSchedule } from './schedule';
 import { moveItem, useDragReorder } from './reorder';
 import { dismissUndo, offerUndo } from '../lib/undo';
@@ -102,8 +102,8 @@ function TemplateGroupList({ list, byId, onOpen }: { list: Template[]; byId: Ret
           <button className="trow" onClick={() => onOpen(t)}>
             {t.program ? <span className="order">{many ? i + 1 : t.programOrder ?? 1}</span> : <span className="order blank"><Icon name="list" size={15} /></span>}
             <span className="grow">
-              <span className="clamp trow-name">{shortName(t)}</span>
-              <span className="muted small clamp">{t.items.map((x) => exerciseName(byId, x.exerciseId)).join(' · ') || 'No exercises'}</span>
+              <span className="clamp trow-name">{splitTitle(shortName(t)).main}</span>
+              <span className="muted small clamp">{[splitTitle(shortName(t)).tag, ...t.items.map((x) => exerciseName(byId, x.exerciseId))].filter(Boolean).join(' · ') || 'No exercises'}</span>
             </span>
             <TemplateMap t={t} byId={byId} />
           </button>

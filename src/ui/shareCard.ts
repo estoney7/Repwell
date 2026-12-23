@@ -51,7 +51,7 @@ export function drawShareCard(d: ShareData): HTMLCanvasElement {
   cv.height = H;
   const c = cv.getContext('2d')!;
   // Titles and numbers use the app's condensed type (3.0), which is narrower, so drawn a little larger.
-  const font = (w: number, s: number) => `${w >= 800 ? 700 : w} ${w >= 800 ? Math.round(s * 1.2) : s}px ${w >= 800 ? '"Barlow Condensed", ' : ''}-apple-system, "SF Pro Display", system-ui, sans-serif`;
+  const font = (w: number, s: number) => `${w >= 800 ? 600 : w} ${w >= 800 ? Math.round(s * 1.2) : s}px ${w >= 800 ? '"Barlow Condensed", ' : ''}-apple-system, "SF Pro Display", system-ui, sans-serif`;
 
   // Background: dark with the accent glowing from the top corner.
   c.fillStyle = '#0e1115';

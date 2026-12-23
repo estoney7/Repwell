@@ -44,10 +44,10 @@ export function HomeScreen({ onStart }: { onStart: (w: Workout) => void }) {
   return (
     <section className="home">
       <header className="home-head">
-        <div>
-          <div className="eyebrow">{today.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-          <h1>Workout</h1>
-        </div>
+        <h1>
+          {today.toLocaleDateString('en-CA', { weekday: 'long' })}
+          <span>{today.toLocaleDateString('en-CA', { month: 'long', day: 'numeric' })}</span>
+        </h1>
         <GymSelect compact />
       </header>
       {loaded && (
@@ -76,14 +76,14 @@ export function splitTitle(name: string): { main: string; tag: string | null } {
   return m ? { main: m[1], tag: m[2] } : { main: name, tag: null };
 }
 
-function HeroTitle({ name, lead }: { name: string; lead?: string }) {
+/** A workout's name in a list: the name, then its bracketed part small and grey beside it. */
+export function WorkoutName({ name, className = '' }: { name: string; className?: string }) {
   const { main, tag } = splitTitle(name);
   return (
-    <div className="hero-title">
-      {lead && <span className="hero-lead">{lead} </span>}
-      {main}
-      {tag && <> <span className="hero-tag">{tag}</span></>}
-    </div>
+    <span className={`name-line ${className}`}>
+      <span className="clamp">{main}</span>
+      {tag && <span className="name-tag">{tag}</span>}
+    </span>
   );
 }
 
@@ -148,14 +148,14 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
         <div className="hero-top">
           <div className="grow">
             <div className="hero-label"><Icon name="check" size={14} /> Done today</div>
-            <HeroTitle name={todayPlan.template ? shortName(todayPlan.template) : w?.name ?? ''} />
+            <div className="hero-title">{splitTitle(todayPlan.template ? shortName(todayPlan.template) : w?.name ?? '').main}</div>
             {w && (
               <div className="hero-meta">
                 {knownMs(w) != null && `${formatDuration(knownMs(w)!)} · `}{plural(workoutSetCount(w), 'set')}
               </div>
             )}
             {nextTrain?.template && (
-              <div className="hero-meta">Next: {nextTrain.template.name}, {nextTrain.date.toLocaleDateString('en-CA', { weekday: 'long' })}</div>
+              <div className="hero-meta">Next: {splitTitle(nextTrain.template.name).main}, {nextTrain.date.toLocaleDateString('en-CA', { weekday: 'long' })}</div>
             )}
           </div>
           {w && <BodyMap className="mini" values={muscleSets([w], (id) => byId.get(id), new Date(0), new Date(8e15))} />}
@@ -174,9 +174,8 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
           <>
             <div className="hero-top">
               <div className="grow">
-                <HeroTitle lead="Next:" name={shortName(t)} />
-                <div className="hero-meta">{nextTrain!.date.toLocaleDateString('en-CA', { weekday: 'long' })} · {templateMeta(t)}</div>
-                <FinishTime t={t} finished={finished} />
+                <div className="hero-title">Next: {splitTitle(shortName(t)).main}</div>
+                <HeroFacts t={t} finished={finished} lead={nextTrain!.date.toLocaleDateString('en-CA', { weekday: 'long' })} />
               </div>
               <PlannedMap t={t} />
             </div>
@@ -220,11 +219,11 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
         </div>
         <div className="hero-top">
           <div className="grow">
-            <HeroTitle name={shortName(picked)} />
+            <div className="hero-title">{splitTitle(shortName(picked)).main}</div>
+            <HeroFacts t={picked} finished={finished} last={last} />
           </div>
           <PlannedMap t={picked} />
         </div>
-        <HeroNumbers t={picked} finished={finished} last={last} />
         <div className="hero-preview">{preview(picked)}</div>
         {canPick && (
           <div className="day-pick" role="radiogroup" aria-label="Choose a day">
@@ -287,7 +286,7 @@ function RoundLine({ round }: { round: ProgramRound }) {
               <li key={d.template.id} className={`round-day ${d.done ? 'done' : ''} ${d.template.id === round.next.id ? 'next' : ''}`}>
                 <span className="round-num">{d.done ? <Icon name="check" size={16} /> : i + 1}</span>
                 <span className="grow">
-                  <span className="round-name">{shortName(d.template)}</span>
+                  <WorkoutName className="round-name" name={shortName(d.template)} />
                   <span className="muted small">
                     {d.done
                       ? `Done ${fmtDate(d.done.startedAt, { weekday: 'short', month: 'short', day: 'numeric' })}`
@@ -409,7 +408,7 @@ export function DayDetail({ d, finished, plan, templates, onStart }: { d: Date; 
         <div className="trow static">
           <span className="order">{(planned.template.program && planned.template.programOrder) || <Icon name="list" size={15} />}</span>
           <span className="grow">
-            <span className="trow-name clamp">{shortName(planned.template)}</span>
+            <WorkoutName className="trow-name" name={shortName(planned.template)} />
             <span className="muted small">Planned · {templateMeta(planned.template)}</span>
           </span>
           <button className="btn small primary" onClick={() => onStart(planned.template)}>{running ? 'Open running workout' : 'Start'}</button>
@@ -484,7 +483,7 @@ function ThisWeek({ finished, templates, onStart }: { finished: Workout[]; templ
               <DayDot key={d.toISOString()} d={d} finished={finished} plan={plan} templates={templates} selected={!!picked && sameDay(picked, d)} onPick={() => setPicked(picked && sameDay(picked, d) ? null : d)} />
             ))}
           </div>
-          {picked ? <DayDetail d={picked} finished={finished} plan={plan} templates={templates} onStart={onStart} /> : <Legend hint={oldest < 0 || offset !== 0 ? 'Tap a day or swipe' : undefined} />}
+          {picked ? <DayDetail d={picked} finished={finished} plan={plan} templates={templates} onStart={onStart} /> : <Legend />}
           <div className="tiles">
             <div>
               <strong>{week.length}{planned > 0 && <span className="muted"> / {week.length + planned}</span>}</strong>
@@ -506,14 +505,13 @@ function ThisWeek({ finished, templates, onStart }: { finished: Workout[]; templ
   );
 }
 
-export function Legend({ hint = 'Tap a day' }: { hint?: string }) {
+export function Legend() {
   return (
     <div className="legend">
       <span><i className="tag-legs" /> Legs</span>
       <span><i className="tag-push" /> Push</span>
       <span><i className="tag-pull" /> Pull</span>
       <span><i className="tag-core" /> Core, other</span>
-      <span className="muted">{hint}</span>
     </div>
   );
 }
@@ -638,13 +636,13 @@ export function WorkoutRow({ w, byId, unit, onClick }: { w: Workout; byId: Retur
         <span className="db-num">{d.getDate()}</span>
       </span>
       <span className="grow">
-        <span className="wrow-name clamp">{w.name}</span>
+        <span className="wrow-name clamp">{splitTitle(w.name).main}</span>
         <span className="wrow-stats">
           {ms != null && <span><Icon name="timer" size={13} /> {formatDuration(ms)}</span>}
           <span>{plural(workoutSetCount(w), 'set')}</span>
           <span>{formatTotal(workoutVolumeKg(w, factor), unit)} {unit}</span>
         </span>
-        <span className="wrow-ex clamp">{w.entries.map((e) => exerciseName(byId, e.exerciseId)).join(' · ')}</span>
+        <span className="wrow-ex clamp">{[splitTitle(w.name).tag, ...w.entries.map((e) => exerciseName(byId, e.exerciseId))].filter(Boolean).join(' · ')}</span>
       </span>
       <Icon name="chevron" size={18} />
     </button>
@@ -672,7 +670,7 @@ function QuickTemplates({ templates, finished, onStart }: { templates: Template[
             <button className="trow" onClick={() => onStart(t)}>
               {t.program && t.programOrder ? <span className="order">{t.programOrder}</span> : <span className="order blank"><Icon name="list" size={15} /></span>}
               <span className="grow">
-                <span className="clamp trow-name">{shortName(t)}</span>
+                <WorkoutName className="trow-name" name={shortName(t)} />
                 <span className="muted small clamp">
                   {plural(t.items.reduce((n, i) => n + i.sets.length, 0), 'set')}
                   {lengths.get(t.id) ? ` · ${lengths.get(t.id)}` : ''}
@@ -688,45 +686,21 @@ function QuickTemplates({ templates, finished, onStart }: { templates: Template[
   );
 }
 
-/** Length, sets and exercises as big numbers, then when it would end and when it was last done. */
-function HeroNumbers({ t, finished, last }: { t: Template; finished: Workout[]; last?: Workout }) {
+/** What the day is and how long it takes: kind, exercises, sets, when it would end, and when it was last done. */
+function HeroFacts({ t, finished, last, lead }: { t: Template; finished: Workout[]; last?: Workout; lead?: string }) {
   const now = useNow(30_000);
   const est = useMemo(() => estimateTemplate(t, finished), [t, finished]);
-  const min = est ? Math.round(roundEstimate(est.ms) / 60_000) : 0;
-  const sets = t.items.reduce((n, i) => n + i.sets.length, 0);
+  const { tag } = splitTitle(shortName(t));
   return (
-    <>
-      <div className="hero-nums">
-        {est && (
-          <div aria-label={`About ${fmtLength(roundEstimate(est.ms))}`}>
-            <strong>{min >= 60 ? <>{Math.floor(min / 60)}<small>h</small>{min % 60 ? <> {min % 60}<small>m</small></> : ''}</> : min}</strong>
-            <span>{min >= 60 ? 'about' : 'min, about'}</span>
-          </div>
-        )}
-        <div><strong>{sets}</strong><span>{sets === 1 ? 'set' : 'sets'}</span></div>
-        <div><strong>{t.items.length}</strong><span>{t.items.length === 1 ? 'exercise' : 'exercises'}</span></div>
-      </div>
-      <div className="hero-meta split">
-        {est && <span className="nowrap">Done by {fmtClock(now + est.ms)}{est.basis !== 'history' && `, ${basisText(est)}`}</span>}
-        {last && <span className="nowrap">Last done {fmtDate(last.startedAt, { month: 'short', day: 'numeric' })}</span>}
-      </div>
-    </>
-  );
-}
-
-/** "About 55 min · done by 7:40 p.m." under the day, before Start. Updates every 30 s. */
-function FinishTime({ t, finished }: { t: Template; finished: Workout[] }) {
-  const now = useNow(30_000);
-  const est = useMemo(() => estimateTemplate(t, finished), [t, finished]);
-  if (!est) return null;
-  const ms = roundEstimate(est.ms);
-  return (
-    <div className="hero-finish">
-      <Icon name="timer" size={15} />
-      <span>
-        <strong>About {fmtLength(ms)}</strong> <span className="nowrap">done by {fmtClock(now + est.ms)}</span>
-        <span className="hero-finish-basis">{basisText(est)}</span>
-      </span>
+    <div className="hero-facts">
+      <div>{[lead, tag, templateMeta(t)].filter(Boolean).join(' · ')}</div>
+      {est && (
+        <div className="hero-time">
+          <strong>About {fmtLength(roundEstimate(est.ms))}</strong>, <span className="nowrap">done by {fmtClock(now + est.ms)}</span>
+          {est.basis !== 'history' && <span className="hero-basis"> ({basisText(est)})</span>}
+        </div>
+      )}
+      {last && <div>Last done {fmtDate(last.startedAt, { month: 'short', day: 'numeric' })}</div>}
     </div>
   );
 }
