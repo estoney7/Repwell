@@ -25,7 +25,8 @@ export function BigView({
   onClose
 }: {
   w: Workout;
-  onTick: (entry: WorkoutEntry, set: LoggedSet) => void;
+  /** last: history for the exercise, which also fills the next blank set. */
+  onTick: (entry: WorkoutEntry, set: LoggedSet, last: Awaited<ReturnType<typeof lastEntryFor>> | undefined) => void;
   onChangeSet: (entryId: string, setId: string, patch: Partial<LoggedSet>) => void;
   onClose: () => void;
 }) {
@@ -87,11 +88,7 @@ export function BigView({
     if (!entry || !set || !pos) return;
     spread.ticked(set.id);
     if (sug && typed.current !== set.id) onChangeSet(entry.id, set.id, nums(sug));
-    // Give the next blank set its own numbers from last time, so it is not just a copy of this one.
-    const nextSug = suggestForSet(entry, pos.setIndex + 1, last?.entry.sets ?? []);
-    const next = entry.sets[pos.setIndex + 1];
-    if (next && nextSug && nextSug.from === 'last-time') onChangeSet(entry.id, next.id, { ...nums(nextSug), carried: true });
-    onTick(entry, set);
+    onTick(entry, set, last);
   };
 
   // During rest: what goes on the bar next, and the change from the set just done.

@@ -69,3 +69,29 @@ export function suggestForSet(entry: WorkoutEntry, setIndex: number, lastSets: L
   const reps = repsFromTarget(entry.target, workingIndex);
   return reps != null ? { weightKg: null, reps, from: 'target' } : null;
 }
+
+/**
+ * Numbers for the next set after `setId` is ticked off, when that next set is still blank.
+ * They come from the same set last time, not from the set just done (3.0.1). When the only
+ * history is another day of the same program (heavy and light days use different weights),
+ * the set stays blank. The set just done is copied only when the exercise has no history.
+ * `last` is undefined while history is still being read.
+ */
+export function fillAfterTick(
+  entry: WorkoutEntry,
+  setId: string,
+  last: { entry: WorkoutEntry; otherDay?: boolean } | null | undefined
+): { id: string; weightKg: number | null; reps: number | null; sec?: number; carried?: boolean } | null {
+  const i = entry.sets.findIndex((s) => s.id === setId);
+  const set = entry.sets[i];
+  const next = entry.sets[i + 1];
+  if (!set || !next || next.done || next.weightKg != null || next.reps != null || next.sec != null) return null;
+  if (last === undefined || last?.otherDay) return null;
+  const sug = suggestForSet(entry, i + 1, last?.entry.sets ?? []);
+  if (sug?.from === 'last-time') {
+    const { from: _, ...nums } = sug;
+    if (nums.weightKg != null || nums.reps != null || nums.sec != null) return { id: next.id, ...nums, carried: true };
+  }
+  if (next.type !== set.type) return null;
+  return { id: next.id, weightKg: set.weightKg, reps: set.reps, ...(set.sec != null ? { sec: set.sec } : {}) };
+}

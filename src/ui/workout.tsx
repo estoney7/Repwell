@@ -7,7 +7,7 @@ import { FinishCelebration } from './celebrate';
 import { shareCard } from './shareCard';
 import { accentOf } from '../lib/theme';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { loadable, progressionHint, rangeFor, REP_CHOICES, topOfRange, warmupPlan } from '../lib/progression';
+import { easeSets, loadable, progressionHint, rangeFor, REP_CHOICES, topOfRange, warmupPlan } from '../lib/progression';
 import { usesBarbell } from '../lib/load';
 import { SaveQueue } from '../lib/saveQueue';
 import { findPastWarmups, roundToStep, scaleWarmups } from '../lib/warmups';
@@ -50,6 +50,7 @@ import { bestSet, compareWithLast, compareWorkout } from '../lib/summary';
 import { fmtSec, setText, setTimed } from '../lib/timed';
 import { FORGOTTEN_MS, idleMs, lastTickAt, LEFT_OPEN_MS } from '../lib/times';
 import { hasSetsLeft, useSpread } from './spread';
+import { fillAfterTick } from '../lib/bigSuggest';
 import { TimesEditor } from './times';
 import { nextType, RirSelect, TYPE_LABEL } from './rir';
 import { dismissUndo, offerUndo } from '../lib/undo';
@@ -64,6 +65,9 @@ import { HomeScreen, splitTitle } from './home';
 import { BackupReminder } from './unlock';
 import { cloudBackup } from '../lib/cloud';
 import { canHandOver, SendToHealthButton, shortcutUrl } from './health';
+
+/** What lastEntryFor found; undefined while it is still being read. */
+type LastEntry = Awaited<ReturnType<typeof lastEntryFor>> | undefined;
 
 const PR_LABEL: Record<PRKind, string> = { weight: 'Weight PR', '1rm': '1RM PR', volume: 'Volume PR', reps: 'Rep PR', time: 'Time PR' };
 
@@ -211,21 +215,22 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
   const listRef = useRef<HTMLDivElement>(null);
   useFlip(listRef, w.entries.map((e) => e.id).join());
 
-  const completeSet = (entry: WorkoutEntry, set: LoggedSet) => {
+  const completeSet = (entry: WorkoutEntry, set: LoggedSet, last: LastEntry) => {
     unlockAudio();
     const willBeDone = !set.done;
     update((d) => {
-      const s = d.entries.find((e) => e.id === entry.id)!.sets.find((x) => x.id === set.id)!;
+      const e = d.entries.find((x) => x.id === entry.id)!;
+      const s = e.sets.find((x) => x.id === set.id)!;
       s.done = willBeDone;
       s.carried = undefined;
       s.completedAt = willBeDone ? nowIso() : null;
-      // Carry this set's numbers into the next set if it is still blank.
-      const sets = d.entries.find((e) => e.id === entry.id)!.sets;
-      const next = sets[sets.findIndex((x) => x.id === set.id) + 1];
-      if (willBeDone && next && !next.done && next.weightKg == null && next.reps == null && next.sec == null && next.type === s.type) {
-        next.weightKg = s.weightKg;
-        next.reps = s.reps;
-        if (s.sec != null) next.sec = s.sec;
+      // A next set that is still blank takes its numbers from last time.
+      const fill = willBeDone ? fillAfterTick(e, s.id, last) : null;
+      if (fill) {
+        const next = e.sets.find((x) => x.id === fill.id)!;
+        Object.assign(next, fill);
+        // A lighter workout (deload, after a break) lowers last time's weights here too.
+        if (fill.carried && d.eased) next.weightKg = easeSets([next], fromDisplay(settings.weightStep, settings.unit) ?? 0, false)[0].weightKg;
       }
     });
     if (willBeDone) {
@@ -361,7 +366,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
           onSwap={() => setSwapFor(entry.id)}
           onOpen={() => setDetail(entry.exerciseId)}
           onMenu={() => setMenu(entry.id)}
-          onComplete={(s) => completeSet(entry, s)}
+          onComplete={(s, last) => completeSet(entry, s, last)}
           onChange={(fn) =>
             update((d) => {
               fn(d.entries.find((e) => e.id === entry.id)!);
@@ -494,7 +499,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       {big && (
         <BigView
           w={w}
-          onTick={(entry, set) => completeSet(entry, set)}
+          onTick={completeSet}
           onChangeSet={(entryId, setId, patch) =>
             update((d) => {
               const x = d.entries.find((e) => e.id === entryId)?.sets.find((y) => y.id === setId);
@@ -559,7 +564,7 @@ function EntryCard({
   onSwap: () => void;
   onOpen: () => void;
   onMenu: () => void;
-  onComplete: (s: LoggedSet) => void;
+  onComplete: (s: LoggedSet, last: LastEntry) => void;
   onChange: (fn: (e: WorkoutEntry) => void) => void;
 }) {
   const { byId } = useExercises();
@@ -574,7 +579,7 @@ function EntryCard({
     if (!s.done) haptic();
     if (!s.done) spread.ticked(s.id);
     setPop(s.done ? null : s.id);
-    onComplete(s);
+    onComplete(s, last);
   };
   const removeSet = (i: number) => {
     const set = entry.sets[i];

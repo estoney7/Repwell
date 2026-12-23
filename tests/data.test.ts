@@ -212,6 +212,10 @@ describe('same exercise in two program days', () => {
     expect(h1.entries[0].sets[0].weightKg).toBeNull();
     expect(h1.entries[0].sets[0].reps).toBe(12);
     expect((await lastEntryFor('lib:a', h1.id, hyper.id))?.other).toBe(true);
+    // Marked as another day only when both are in the same program.
+    expect((await lastEntryFor('lib:a', h1.id, hyper.id))?.otherDay).toBeUndefined();
+    await db.templates.bulkPut([{ ...strength, program: 'P' }, { ...hyper, program: 'P' }]);
+    expect((await lastEntryFor('lib:a', h1.id, hyper.id))?.otherDay).toBe(true);
     h1.entries[0].sets[0] = { ...h1.entries[0].sets[0], weightKg: 90, reps: 12, done: true };
     await finishWorkout(h1, true);
     // Strength done again later: hypertrophy still carries its own 90.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { repsFromTarget, suggestForSet } from '../src/lib/bigSuggest';
+import { fillAfterTick, repsFromTarget, suggestForSet } from '../src/lib/bigSuggest';
 import type { LoggedSet, WorkoutEntry } from '../src/lib/types';
 
 const set = (weightKg: number | null, reps: number | null, done = true, type: LoggedSet['type'] = 'normal'): LoggedSet => ({ id: Math.random().toString(), type, weightKg, reps, rpe: null, done, completedAt: null });
@@ -40,5 +40,27 @@ describe('suggestForSet', () => {
   it('ignores warm ups from last time for working sets', () => {
     const e = entry([set(null, null, false)]);
     expect(suggestForSet(e, 0, [set(20, 10, true, 'warmup'), set(80, 5)])).toEqual({ weightKg: 80, reps: 5, from: 'last-time' });
+  });
+});
+
+describe('fillAfterTick', () => {
+  const blank = () => set(null, null, false);
+  it('fills the next set from the same set last time, not from the set just done', () => {
+    const e = entry([set(75, 9), blank(), blank()]);
+    const last = { entry: entry([set(70, 10), set(65, 8), set(60, 6)]) };
+    expect(fillAfterTick(e, e.sets[0].id, last)).toEqual({ id: e.sets[1].id, weightKg: 65, reps: 8, carried: true });
+  });
+  it('leaves numbers already there alone', () => {
+    const e = entry([set(75, 9), set(65, null, false)]);
+    expect(fillAfterTick(e, e.sets[0].id, { entry: entry([set(70, 10), set(60, 8)]) })).toBeNull();
+  });
+  it('stays blank for another day of the program, or while history is being read', () => {
+    const e = entry([set(50, 12), blank()]);
+    expect(fillAfterTick(e, e.sets[0].id, { entry: entry([set(100, 5), set(100, 5)]), otherDay: true })).toBeNull();
+    expect(fillAfterTick(e, e.sets[0].id, undefined)).toBeNull();
+  });
+  it('copies the set just done only when there is no history', () => {
+    const e = entry([set(50, 12), blank()]);
+    expect(fillAfterTick(e, e.sets[0].id, null)).toEqual({ id: e.sets[1].id, weightKg: 50, reps: 12 });
   });
 });

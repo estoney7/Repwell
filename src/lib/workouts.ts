@@ -119,15 +119,18 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g
  * Sessions done light on purpose (a deload or the first one after a break) do not become
  * the new normal: the last full session is used instead, unless the light one ended up as
  * heavy, or there is nothing else to go by (2.46).
+ *
+ * otherDay marks numbers from a different day of the same program (3.0.1).
  */
 export async function lastEntryFor(
   exerciseId: string,
   excludeWorkoutId?: string,
   templateId?: string | null,
   occurrence = 0
-): Promise<{ workout: Workout; entry: WorkoutEntry; other?: boolean } | null> {
+): Promise<{ workout: Workout; entry: WorkoutEntry; other?: boolean; otherDay?: boolean } | null> {
   const all = await finishedWorkouts();
-  const tName = templateId ? (await db.templates.get(templateId))?.name ?? null : null;
+  const template = templateId ? await db.templates.get(templateId) : undefined;
+  const tName = template?.name ?? null;
   const isSame = (w: Workout) => !!templateId && (w.templateId === templateId || (w.templateId == null && tName != null && sameName(w.name, tName)));
   let sameFallback: { workout: Workout; entry: WorkoutEntry } | null = null;
   let light: { workout: Workout; entry: WorkoutEntry } | null = null;
@@ -157,7 +160,10 @@ export async function lastEntryFor(
     }
     other ??= { workout: w, entry: done[0], other: true };
   }
-  return light ?? sameFallback ?? other;
+  const own = light ?? sameFallback;
+  if (own || !other) return own;
+  const from = template?.program && other.workout.templateId ? await db.templates.get(other.workout.templateId) : undefined;
+  return from && from.program === template?.program ? { ...other, otherDay: true } : other;
 }
 
 /**
