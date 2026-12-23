@@ -285,4 +285,13 @@ describe('8: the real date for Apple Health', () => {
     expect(canHandOver(old, true, now)).toBe(true);
     expect(shortcutUrl('X', old, true, now)).toContain('45%202885');
   });
+  it('gives the shortcut the length first and the start last when it splits at spaces', () => {
+    // Read back from the link, the way the shortcut gets it.
+    const read = (w: typeof old) => {
+      const parts = new URL(shortcutUrl('X', w, true, now)).searchParams.get('text')!.split(' ').map(Number);
+      return { length: parts[0], started: new Date(now - parts[parts.length - 1] * 60000).toISOString() };
+    };
+    expect(read(old)).toEqual({ length: 45, started: old.startedAt });
+    expect(read(fresh)).toEqual({ length: 45, started: fresh.startedAt });
+  });
 });

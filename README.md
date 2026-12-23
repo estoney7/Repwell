@@ -65,7 +65,9 @@ on the device a few seconds after the app opens (about 55 KB each); others are k
 
 A web app cannot write to Apple Health, so a finished workout is handed to a Shortcut as text:
 its length in minutes (`45`), or, for a workout that ended a while ago and once the Shortcut has
-the date steps, its length and how many minutes ago it started (`45 2885`).
+the date steps, its length and how many minutes ago it started (`45 2885`). The Shortcut splits
+the text at the space, takes the last part for the start and the first for the length. The steps
+are in the app under Settings, Apple Health.
 
 ## Developing
 
