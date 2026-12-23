@@ -283,8 +283,8 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
           />
         ) : (
           <div className="grow active-title" onClick={() => setEditingName(true)}>
-            <div className="eyebrow">{day ? `${day} · ` : ''}Started {fmtTime(w.startedAt)}</div>
-            <h1>{splitTitle(title).main}{splitTitle(title).tag && <> <span className="hero-tag">{splitTitle(title).tag}</span></>}</h1>
+                        <h1>{splitTitle(title).main}</h1>
+            <div className="muted small">{[day, splitTitle(title).tag].filter(Boolean).join(' · ') || `Started ${fmtTime(w.startedAt)}`}</div>
           </div>
         )}
         <div className="head-actions">
@@ -681,14 +681,12 @@ function EntryCard({
           <Icon name="more" />
         </button>
       </div>
-      {(folded || vsText) && (
+      {folded && (
         <div className="entry-sum">
-          {folded && (
-            <button className="entry-sum-main" onClick={() => setUnfolded(true)} aria-label="Show sets">
-              <Icon name="check" size={16} /> {plural(doneSets.length, 'set')}
-              {bestNow && <span className="muted"> · best {setText(bestNow, unit)}</span>}
-            </button>
-          )}
+          <button className="entry-sum-main" onClick={() => setUnfolded(true)} aria-label="Show sets">
+            <Icon name="check" size={16} /> {plural(doneSets.length, 'set')}
+            {bestNow && <span className="muted"> · best {setText(bestNow, unit)}</span>}
+          </button>
           {vsText && <span className={`vs-pill ${vsDir}`}>{vsText} vs last time</span>}
         </div>
       )}
@@ -708,10 +706,15 @@ function EntryCard({
         </div>
       )}
       {note && <p className="muted small">{note}</p>}
-      {swaps > 0 && !finished && (
-        <button className="swap-chip small" onClick={onSwap}>
-          <Icon name="refresh" size={14} /> {plural(swaps, 'swap option')} in the program
-        </button>
+      {!folded && (vsText || (swaps > 0 && !finished)) && (
+        <div className="entry-tools">
+          {swaps > 0 && !finished && (
+            <button className="swap-chip small" onClick={onSwap} aria-label={`${plural(swaps, 'swap option')} in the program`}>
+              <Icon name="refresh" size={14} /> {plural(swaps, 'swap option')}
+            </button>
+          )}
+          {vsText && <span className={`vs-pill ${vsDir}`}>{vsText} vs last time</span>}
+        </div>
       )}
       {showHint && hint && (
         <div className="coach-tip">
@@ -1004,11 +1007,11 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
     <section>
       <FinishCelebration prs={prList.length} />
       <header className="fin">
-        <div className="fin-top">
-          <span className="hero-label"><Icon name="check" size={14} /> Workout saved</span>
-          <span className="small">{fmtDate(w.startedAt, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+        <span className="hero-label"><Icon name="check" size={14} /> Workout saved</span>
+        <h1>{title.main}</h1>
+        <div className="small muted">
+          {[title.tag, fmtDate(w.startedAt, { weekday: 'short', month: 'short', day: 'numeric' }), cmp.previous && `compared with ${fmtDate(cmp.previous.startedAt, { month: 'short', day: 'numeric' })}`].filter(Boolean).join(' · ')}
         </div>
-        <h1>{title.main}{title.tag && <> <span className="hero-tag">{title.tag}</span></>}</h1>
         <div className="fin-nums">
           <div>
             <strong><CountUp value={cmp.durationMs} format={(v) => formatDuration(v)} /></strong>
@@ -1028,7 +1031,6 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
             )}
           </div>
         </div>
-        {cmp.previous && <div className="fin-foot small">Compared with {fmtDate(cmp.previous.startedAt, { month: 'short', day: 'numeric' })}</div>}
       </header>
       {prList.length > 0 && (
         <div className="card records">
