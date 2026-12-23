@@ -107,7 +107,7 @@ function WeighInForm({ entries, startDay, unit, onClose }: { entries: BodyEntry[
   };
 
   return (
-    <Sheet title={existing ? 'Body log' : 'Weigh in'} onClose={onClose} actions={<button className="btn small primary" onClick={save}>Save</button>}>
+    <Sheet title={existing ? 'Body log' : 'Weigh in'} onClose={onClose}>
       <div className="body-day">
         <span className="body-day-name">{dayLabel(day)}</span>
         <input type="date" aria-label="Date" value={day} max={localDay()} onChange={(e) => e.target.value && setDay(e.target.value)} />
@@ -236,10 +236,11 @@ export function BodyView() {
   const newestFirst = [...entries].reverse();
   const shown = showAll ? newestFirst : newestFirst.slice(0, 20);
 
+  const loggedToday = entries.some((e) => e.date === localDay());
   return (
     <>
-      <button className="btn primary block big" onClick={() => setEditing(localDay())}>
-        <Icon name="plus" size={18} /> {entries.some((e) => e.date === localDay()) ? 'Edit today' : 'Weigh in'}
+      <button className={`btn block big ${loggedToday ? '' : 'primary'}`} onClick={() => setEditing(localDay())}>
+        <Icon name={loggedToday ? 'check' : 'plus'} size={18} /> {loggedToday ? 'Edit today' : 'Weigh in'}
       </button>
       {entries.length === 0 ? (
         <div className="panel empty-state">

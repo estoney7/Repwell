@@ -80,6 +80,10 @@ export function App() {
         if (!(document.activeElement instanceof HTMLElement && document.activeElement.matches('input:not([type=checkbox]):not([type=file]), textarea'))) document.body.classList.remove('typing');
       }, 350);
     };
+    // Something is scrolled under the clock: only then does the page need a band behind it.
+    const onScroll = () => document.documentElement.classList.toggle('scrolled', scrollY > 2);
+    onScroll();
+    addEventListener('scroll', onScroll, { passive: true });
     addEventListener('focusin', onIn);
     addEventListener('focusout', onOut);
     const onHash = () => {
@@ -95,6 +99,7 @@ export function App() {
       stopPhotos();
       removeEventListener('hashchange', onHash);
       document.removeEventListener('visibilitychange', onVis);
+      removeEventListener('scroll', onScroll);
       removeEventListener('focusin', onIn);
       removeEventListener('focusout', onOut);
     };

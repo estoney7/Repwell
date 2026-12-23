@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Icon, NumberBox } from './common';
+import { Icon, NumberBox, useKeyboardLift } from './common';
 import { formatClock } from '../lib/calc';
 
 /** Rounds away float noise such as 102.49999. */
@@ -173,20 +173,10 @@ export function SetStepper({
     };
   }, []);
   // Keep the panel just above the iPhone keyboard while typing.
-  const [lift, setLift] = useState(0);
-  useEffect(() => {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    const on = () => setLift(Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)));
-    on();
-    vv.addEventListener('resize', on);
-    vv.addEventListener('scroll', on);
-    return () => {
-      vv.removeEventListener('resize', on);
-      vv.removeEventListener('scroll', on);
-      const a = document.activeElement;
-      if (a instanceof HTMLInputElement && a.id === 'kb-prime') a.blur();
-    };
+  const lift = useKeyboardLift();
+  useEffect(() => () => {
+    const a = document.activeElement;
+    if (a instanceof HTMLInputElement && a.id === 'kb-prime') a.blur();
   }, []);
   return createPortal(
     <div className="stp-backdrop" onClick={() => { settle(); onClose(); }} style={lift ? { paddingBottom: lift } : undefined}>

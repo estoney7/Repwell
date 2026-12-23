@@ -463,7 +463,7 @@ function Records({ id, rec }: { id: string; rec: ReturnType<typeof recordsFor> }
         ))}
       </div>
       <p className="muted small">
-        {rec.heaviestKg ? 'Estimated 1RM uses the Epley formula: weight x (1 + reps / 30). ' : ''}Warmup sets are not counted.
+        {rec.heaviestKg ? 'Estimated 1RM uses the Epley formula: weight × (1 + reps / 30). ' : ''}Warmup sets are not counted.
       </p>
     </>
   );
@@ -502,10 +502,10 @@ function LiveBests({ id, workouts }: { id: string; workouts: Workout[] }) {
   const rows: [string, string, string][] = [];
   if (long) rows.push(['Longest', setText({ weightKg: long.kg, reps: null, sec: long.sec }, unit), d(long.at)]);
   if (heavyHold && heavyHold.kg > long!.kg) rows.push(['Heaviest hold', setText({ weightKg: heavyHold.kg, reps: null, sec: heavyHold.sec }, unit), d(heavyHold.at)]);
-  if (heavy) rows.push(['Heaviest', `${formatWeight(heavy.kg, unit)} ${unit} x ${heavy.reps}`, d(heavy.at)]);
+  if (heavy) rows.push(['Heaviest', `${formatWeight(heavy.kg, unit)} ${unit} × ${heavy.reps}`, d(heavy.at)]);
   if (oneRm) rows.push(['Est. 1RM', `${formatWeight(oneRm.kg, unit)} ${unit}`, d(oneRm.at)]);
   if (reps) rows.push(['Most reps', `${reps.reps}${reps.kg ? ` at ${formatWeight(reps.kg, unit)} ${unit}` : ''}`, d(reps.at)]);
-  if (vol) rows.push(['Most volume', `${formatWeight(vol.w, unit)} ${unit} x ${vol.reps} = ${Math.round(Number(formatWeight(vol.kg, unit))).toLocaleString('en-CA')} ${unit}`, d(vol.at)]);
+  if (vol) rows.push(['Most volume', `${formatWeight(vol.w, unit)} ${unit} × ${vol.reps} = ${Math.round(Number(formatWeight(vol.kg, unit))).toLocaleString('en-CA')} ${unit}`, d(vol.at)]);
   return (
     <>
       <h3>Best sets</h3>
@@ -547,7 +547,7 @@ export function ExerciseDemo({ id, onClose }: { id: string; onClose: () => void 
   const base = ex.baseId ? byId.get(ex.baseId) : undefined;
   const label = (n: number) => (images.length === 2 ? (n === 0 ? 'Start' : 'Finish') : `Step ${n + 1}`);
   return (
-    <Sheet title={ex.name} onClose={onClose}>
+    <Sheet tall title={ex.name} onClose={onClose}>
       {images.length > 0 ? (
         <div className="demo">
           <button className="demo-stage" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying((p) => !p)}>

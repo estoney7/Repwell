@@ -163,8 +163,8 @@ describe('5 and 6: body weight and timed sets', () => {
     expect([fmtSec(45), fmtSec(60), fmtSec(95)]).toEqual(['45 s', '1:00', '1:35']);
     expect([secFromTarget('3 x 45 s'), secFromTarget('2 x 30-60 sec'), secFromTarget('3 x 8-12'), secFromTarget('3 x 10 slow')]).toEqual([45, 30, null, null]);
     expect(setText(hold(45), 'lb')).toBe('45 s');
-    expect(setText(hold(45, 22.6796), 'lb')).toBe('50 lb x 45 s');
-    expect(setText(set(null, 12), 'lb')).toBe('BW x 12');
+    expect(setText(hold(45, 22.6796), 'lb')).toBe('50 lb × 45 s');
+    expect(setText(set(null, 12), 'lb')).toBe('BW × 12');
     expect(rangeFor({ target: '3 x 30-60 s' } as never)).toBeNull();
   });
   it('switching to time keeps what is already ticked', () => {

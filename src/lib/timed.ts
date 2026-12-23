@@ -46,12 +46,12 @@ export function fmtSec(sec: number): string {
 /** Reps, or seconds for a timed set: the number that says how much was done at that weight. */
 export const setAmount = (s: Pick<LoggedSet, 'reps' | 'sec'>): number => (isTimedSet(s) ? s.sec! : s.reps ?? 0);
 
-/** One set in words: "185 lb x 5", "BW x 12", "45 s", "50 lb x 45 s". */
+/** One set in words: "185 lb × 5", "BW × 12", "45 s", "50 lb × 45 s". */
 export function setText(s: Pick<LoggedSet, 'weightKg' | 'reps' | 'sec'>, unit: Unit, opts: { bw?: string; noUnit?: boolean } = {}): string {
   const timed = isTimedSet(s);
   const amount = timed ? fmtSec(s.sec!) : String(s.reps ?? 0);
-  if (!s.weightKg) return timed ? amount : `${opts.bw ?? 'BW'} x ${amount}`;
-  return `${formatWeight(s.weightKg, unit)}${opts.noUnit ? '' : ` ${unit}`} x ${amount}`;
+  if (!s.weightKg) return timed ? amount : `${opts.bw ?? 'BW'} × ${amount}`;
+  return `${formatWeight(s.weightKg, unit)}${opts.noUnit ? '' : ` ${unit}`} × ${amount}`;
 }
 
 /** Switches an exercise between reps and time. Sets already ticked off keep what was logged. */

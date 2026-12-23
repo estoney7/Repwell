@@ -477,8 +477,24 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
               Reorder exercises
             </button>
             <button className="btn block" onClick={() => { setSwapFor(menuEntry.id); setMenu(null); }}>
-              <Icon name="refresh" size={18} /> Swap exercise (machine busy)
+              <Icon name="swap" size={18} /> Swap exercise (machine busy)
             </button>
+            {menuEntry.sets.length > 0 && (
+              <button
+                className="btn block"
+                onClick={() => {
+                  const { id, sets } = menuEntry;
+                  const at = sets.length - 1;
+                  const gone = sets[at];
+                  const inEntry = (fn: (e: WorkoutEntry) => void) => update((d) => { const e = d.entries.find((x) => x.id === id); if (e) fn(e); });
+                  inEntry((e) => void e.sets.splice(at, 1));
+                  setMenu(null);
+                  offerUndo(`Set ${at + 1} removed`, () => inEntry((e) => void e.sets.splice(Math.min(at, e.sets.length), 0, gone)));
+                }}
+              >
+                Remove last set
+              </button>
+            )}
             <button
               className="btn block danger-text"
               onClick={() => {
@@ -639,7 +655,7 @@ function EntryCard({
   const warmups = !offerWarm ? [] : fromPast.length ? fromPast : usesBar ? warmupPlan(today, kit.bar, kit.plates) : [];
   const warmSource = !warmups.length ? null : fromPast.length && past
     ? `Like ${fmtDate(past.date, { month: 'short', day: 'numeric' })}${Math.abs((shown(past.workKg) ?? 0) - today) < 0.01 ? '' : `, scaled from ${shown(past.workKg)} to ${today} ${unit}`}`
-    : 'Standard ramp for the bar';
+    : null;
   const cls = ['card', 'entry', group.inGroup ? 'superset' : '', group.first ? 'ss-first' : '', group.last ? 'ss-last' : ''].join(' ');
   const swaps = useMemo(() => programSwapNames(entry.notes).length, [entry.notes]);
   const note = useMemo(() => noteWithoutSwaps(entry.notes), [entry.notes]);
@@ -695,57 +711,53 @@ function EntryCard({
       {finished && unfolded && collapseDone !== false && (
         <button className="link small fold-again" onClick={() => setUnfolded(false)}>Fold up</button>
       )}
-      {entry.target && <p className="target small">{entry.target}</p>}
-      {range && !entry.target?.includes(`${range.low}-${range.high}`) && (
-        <p className="target small">Aim for {range.low} to {range.high} reps</p>
+      {(entry.target || range || (swaps > 0 && !finished)) && (
+        <div className="goal-line">
+          <p className="target small">
+            {entry.target ?? (range ? `Aim for ${range.low} to ${range.high} reps` : '')}
+            {entry.target && range && !entry.target.includes(`${range.low}-${range.high}`) ? `. Aim for ${range.low} to ${range.high} reps` : ''}
+          </p>
+          {swaps > 0 && !finished && !folded && (
+            <button className="link small swap-link" onClick={onSwap} aria-label={`${plural(swaps, 'swap option')} in the program`}>
+              <Icon name="swap" size={16} /> Swap
+            </button>
+          )}
+        </div>
       )}
       {topNow && nextKg != null && (
-        <div className="coach-tip top-now">
+        <div className="tip-row">
           <Icon name="up" size={16} />
-          <div className="small">Top of the range on every set. Next time, go up to {formatWeight(nextKg, unit)} {unit} x {range!.low}.</div>
+          <span className="grow">Hit {range!.high} on every set. Next time {formatWeight(nextKg, unit)} {unit} × {range!.low}.</span>
         </div>
       )}
       {note && <p className="muted small">{note}</p>}
-      {!folded && (vsText || (swaps > 0 && !finished)) && (
-        <div className="entry-tools">
-          {swaps > 0 && !finished && (
-            <button className="swap-chip small" onClick={onSwap} aria-label={`${plural(swaps, 'swap option')} in the program`}>
-              <Icon name="refresh" size={14} /> {plural(swaps, 'swap option')}
-            </button>
-          )}
-          {vsText && <span className={`vs-pill ${vsDir}`}>{vsText} vs last time</span>}
-        </div>
-      )}
       {showHint && hint && (
-        <div className="coach-tip">
-          <Icon name="trophy" size={16} />
-          <div className="grow">
-            <div className="small">You hit {hint.range.high} reps on every set last time. Time to go up.</div>
-            <div className="coach-actions">
-              <button
-                className="btn small primary"
-                onClick={() =>
-                  onChange((e) => {
-                    for (const x of e.sets) {
-                      if (!x.done && x.type !== 'warmup' && x.type !== 'drop' && x.weightKg != null && Math.abs(x.weightKg - hint.fromKg) < 0.01) {
-                        x.weightKg = hint.toKg;
-                        x.reps = hint.range.low;
-                        x.carried = true;
-                      }
-                    }
-                  })
+        <div className="tip-row">
+          <Icon name="up" size={16} />
+          <span className="grow">Hit {hint.range.high} on every set</span>
+          <button
+            className="tip-go"
+            aria-label={`Use ${formatWeight(hint.toKg, unit)} ${unit} for ${hint.range.low} reps`}
+            onClick={() =>
+              onChange((e) => {
+                for (const x of e.sets) {
+                  if (!x.done && x.type !== 'warmup' && x.type !== 'drop' && x.weightKg != null && Math.abs(x.weightKg - hint.fromKg) < 0.01) {
+                    x.weightKg = hint.toKg;
+                    x.reps = hint.range.low;
+                    x.carried = true;
+                  }
                 }
-              >
-                Use {formatWeight(hint.toKg, unit)} {unit} x {hint.range.low}
-              </button>
-              <button className="link small muted" onClick={() => setHintGone(true)}>Not today</button>
-            </div>
-          </div>
+              })
+            }
+          >
+            Go to {formatWeight(hint.toKg, unit)} × {hint.range.low}
+          </button>
+          <button className="icon-btn" aria-label="Not today" onClick={() => setHintGone(true)}><Icon name="close" size={14} /></button>
         </div>
       )}
       {warmups.length > 0 && (
         <button
-          className="warmup-chip small"
+          className="tip-row warm"
           onClick={() =>
             onChange((e) => {
               const add = warmups.map((x) => ({ ...blankSet(), type: 'warmup' as const, weightKg: fromDisplay(x.weight, unit), reps: x.reps }));
@@ -755,8 +767,8 @@ function EntryCard({
         >
           <Icon name="plus" size={14} />
           <span className="grow">
-            Warm ups: {warmups.map((x) => `${x.weight ?? 'BW'} x ${x.reps}`).join(' · ')}
-            {warmSource && <span className="warmup-src">{warmSource}</span>}
+            Warm up <span className="tip-dim">{warmups.map((x) => `${x.weight ?? 'BW'} × ${x.reps}`).join(', ')}</span>
+            {past && fromPast.length > 0 && <span className="tip-src">{warmSource}</span>}
           </span>
         </button>
       )}
@@ -769,7 +781,7 @@ function EntryCard({
         <span>Set</span>
         <span>Last</span>
         <span>{unit}</span>
-        <span>{entry.timed ? 'Time' : range ? `Reps ${range.low}-${range.high}` : 'Reps'}</span>
+        <span>{entry.timed ? 'Time' : range ? <><i>Reps </i>{range.low}-{range.high}</> : 'Reps'}</span>
         <span>RIR</span>
         <span />
       </div>
@@ -850,11 +862,7 @@ function EntryCard({
         <button className="link" onClick={() => onChange((e) => void e.sets.push(blankSet(e.sets[e.sets.length - 1])))}>
           <Icon name="plus" size={16} /> Add set
         </button>
-        {entry.sets.length > 0 && (
-          <button className="link muted" onClick={() => removeSet(entry.sets.length - 1)}>
-            Remove last set
-          </button>
-        )}
+        {vsText && !folded && <span className={`vs-pill ${vsDir}`}>{vsText} vs last time</span>}
       </div>
       </div>
       </div>
@@ -875,7 +883,7 @@ function sizeClass(v: string | number | null | undefined): string {
   return /[a-z?]/i.test(String(v ?? '')) || n > 5 ? 'len6' : n > 3 ? 'len5' : '';
 }
 
-const RECORD_NAME: Record<PRKind, string> = { weight: 'heaviest weight', '1rm': 'estimated 1RM', volume: 'weight x reps in one set', reps: 'most reps at this weight', time: 'longest time' };
+const RECORD_NAME: Record<PRKind, string> = { weight: 'heaviest weight', '1rm': 'estimated 1RM', volume: 'weight × reps in one set', reps: 'most reps at this weight', time: 'longest time' };
 
 /** What the set being entered needs for a record, or which one it would set as it stands. */
 function recordText(r: NonNullable<ReturnType<typeof recordHint>>, reps: number | null): string {
@@ -1016,18 +1024,18 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
           <div>
             <strong><CountUp value={cmp.durationMs} format={(v) => formatDuration(v)} /></strong>
             <span>Time</span>
-            {cmp.prevDurationMs != null && <Delta v={Math.round((cmp.durationMs - cmp.prevDurationMs) / 60000)} text={(d) => `${d > 0 ? '+' : ''}${d} min`} neutral />}
+            {cmp.prevDurationMs != null && <Delta v={Math.round((cmp.durationMs - cmp.prevDurationMs) / 60000)} text={(d) => `${d > 0 ? '+' : '−'}${Math.abs(d)} min`} neutral />}
           </div>
           <div>
             <strong><CountUp value={cmp.sets} format={(v) => Math.round(v)} /></strong>
             <span>Sets</span>
-            {cmp.prevSets != null && <Delta v={cmp.sets - cmp.prevSets} text={(d) => `${d > 0 ? '+' : ''}${d}`} />}
+            {cmp.prevSets != null && <Delta v={cmp.sets - cmp.prevSets} text={(d) => `${d > 0 ? '+' : '−'}${Math.abs(d)}`} />}
           </div>
           <div>
             <strong><CountUp value={cmp.volumeKg} format={(v) => formatTotal(v, unit)} /></strong>
             <span>{unit} lifted</span>
             {cmp.prevVolumeKg != null && (
-              <Delta v={Math.round(toDisplay(cmp.volumeKg - cmp.prevVolumeKg, unit) ?? 0)} text={(d) => `${d > 0 ? '+' : d < 0 ? '-' : ''}${formatTotal(Math.abs(cmp.volumeKg - cmp.prevVolumeKg!), unit, true)}`} />
+              <Delta v={Math.round(toDisplay(cmp.volumeKg - cmp.prevVolumeKg, unit) ?? 0)} text={(d) => `${d > 0 ? '+' : d < 0 ? '−' : ''}${formatTotal(Math.abs(cmp.volumeKg - cmp.prevVolumeKg!), unit, true)}`} />
             )}
           </div>
         </div>
@@ -1096,7 +1104,7 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
       {shareOn && (
         <div className="share-row">
           <button className="btn block" onClick={() => void share('workout')}>
-            <Icon name="up" size={18} /> Share workout
+            <Icon name="share" size={18} /> Share workout
           </button>
           {prList.length > 0 && (
             <button className="btn block" onClick={() => void share('record')}>

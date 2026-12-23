@@ -157,7 +157,7 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
   };
   const guard = useUnsaved(JSON.stringify(t) !== JSON.stringify(initial), () => void save(), onClose);
   return (
-    <Sheet title="Template" onClose={onClose} {...guard} actions={<button className="btn small primary" onClick={save}>Save</button>}>
+    <Sheet tall title="Template" onClose={onClose} {...guard} actions={<button className="btn small primary" onClick={save}>Save</button>}>
       <label>
         Name
         <input value={t.name} onChange={(e) => edit((d) => void (d.name = e.target.value))} />
@@ -430,7 +430,7 @@ function ScheduleSummary({ programs }: { programs: string[] }) {
   return (
     <div className="panel">
       <button className="trow" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="order blank"><Icon name="timer" size={15} /></span>
+        <span className="order blank"><Icon name="calendar" size={16} /></span>
         <span className="grow">
           <span className="trow-name">Schedule</span>
           <span className="muted small clamp">{text}{s.mode !== 'off' ? ` · ${s.program ?? programs[0] ?? 'no program'}` : ''}</span>

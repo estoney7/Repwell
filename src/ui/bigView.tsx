@@ -124,7 +124,7 @@ export function BigView({
           <div className="big-kicker">Rest</div>
           <div className="big-clock">{formatClock(left)}</div>
           <div className="big-rest-btns">
-            <button className="btn big" onClick={() => adjustRest(-15)}>-15</button>
+            <button className="btn big" onClick={() => adjustRest(-15)} aria-label="15 seconds less">−15</button>
             <button className="btn big" onClick={() => adjustRest(15)}>+15</button>
             <button className="btn big" onClick={stopRest}>Skip</button>
           </div>
@@ -133,7 +133,7 @@ export function BigView({
               <div className="big-next-kicker">Up next · {label}</div>
               <div className="big-next-name">{exerciseName(byId, entry.exerciseId)}</div>
               <button className="big-next-nums" onClick={() => setEdit(true)} aria-label="Change next set">
-                {weightKg != null ? `${formatWeight(weightKg, unit)} ${unit}` : blankWeight} x {amount}
+                {weightKg != null ? `${formatWeight(weightKg, unit)} ${unit}` : blankWeight} × {amount}
               </button>
               {!edit && spread.node}
               {change && <div className={`big-change ${diff! > 0 ? 'up' : diff! < 0 ? 'down' : ''}`}>{change}</div>}
@@ -152,7 +152,7 @@ export function BigView({
           <button className={`big-numbers ${set.carried || sug ? 'carried' : ''}`} onClick={() => setEdit(true)} aria-label="Change weight and reps">
             <span className="big-w">{weightKg != null ? formatWeight(weightKg, unit) : blankWeight}</span>
             <span className="big-u">{weightKg != null ? unit : ''}</span>
-            <span className="big-x">x</span>
+            <span className="big-x">×</span>
             <span className={`big-r ${sec != null ? 'time' : ''}`}>{amount}</span>
           </button>
           {!edit && spread.node}

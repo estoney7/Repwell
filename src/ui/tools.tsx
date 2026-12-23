@@ -62,7 +62,7 @@ export function OneRmBody({ initialWeight, initialReps }: { initialWeight?: numb
           </table>
         </>
       )}
-      <p className="muted small">Epley formula: weight x (1 + reps / 30). Less reliable above about 12 reps.</p>
+      <p className="muted small">Epley formula: weight × (1 + reps / 30). Less reliable above about 12 reps.</p>
     </>
   );
 }

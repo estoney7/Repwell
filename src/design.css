@@ -1,4 +1,4 @@
-/* Repwell look (3.1). Loaded after styles.css: one layer for type, colour, depth, spacing and
+/* Repwell look (3.2). Loaded after styles.css: one layer for type, colour, depth, spacing and
    motion. Layout rules that are not about looks stay in styles.css.
 
    Rules this file keeps to:
@@ -70,21 +70,20 @@ h2, h3, .month-nav strong { font-size: var(--t-head); font-weight: 600; letter-s
 h3 { margin: 24px 2px 8px; }
 .panel-head h3, .tpl-list-head h3, .month h3 { margin: 0; }
 .small, .hero-meta, .wrow-stats, .wrow-ex, .trow .small, .link.small, .chip, .target, .carried-hint, .entry > p.muted.small, .entry-sum-main, .stp-info, .stat-grid span, .tiles span, legend { font-size: var(--t-small); }
-.btn, .link, .trow-name, .wrow-name, .round-name, .vol-label, label.inline, .body-field, .rest-btn, .coach-tip .small { font-size: var(--t-body); }
-.coach-tip .small { font-size: var(--t-small); }
+.btn, .link, .trow-name, .wrow-name, .round-name, .vol-label, label.inline, .body-field, .rest-btn { font-size: var(--t-body); }
 .eyebrow { font-size: var(--t-small); text-transform: none; letter-spacing: 0; }
 .trow-name, .wrow-name, .round-name { font-weight: 500; }
 .screen-head { margin: 6px 0 12px; }
 .push { margin-left: auto; }
 
 /* Figures: weights, reps, clocks and totals. */
-.tiles strong, .stat-grid strong, .stats strong, .sc-num, .moves-pick strong, .moves-pct, .tp-avg, .pr-val, .rec-val, .lift-best,
+.tiles strong, .stat-grid strong, .stats strong, .sc-num, .moves-pick strong, .moves-pct, .tp-line strong, .pr-val, .rec-val, .lift-best,
 .body-now strong, .rest-time, .fin-nums strong, .import-count strong, .pat-score, .hold-clock,
 .set-grid .num, .set-grid .prev, .set-grid .rpe, .set-grid .set-type, .stp-val, .stp-input, .big-w, .big-r, .big-clock, .big-next-nums {
   font-family: var(--display); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0;
 }
 .tiles strong, .stat-grid strong, .stat-grid.three strong, .stats strong, .fin-nums strong, .moves-pick strong, .body-now strong, .import-count strong { font-size: var(--t-num); line-height: 1.15; }
-.tp-avg, .pr-val, .rec-val, .lift-best, .moves-pct, .pat-score { font-size: 18px !important; }
+.pr-val, .rec-val, .lift-best, .moves-pct, .pat-score { font-size: 18px !important; }
 .day-chip, .rail-stop, .order, .wk-dot, .round-num, .tpl-num, .ro-num, .db-num { font-family: inherit; font-variant-numeric: tabular-nums; font-weight: 600; }
 
 /* A name with its bracketed part ("Strength") small and grey beside it. */
@@ -101,13 +100,18 @@ h3 { margin: 24px 2px 8px; }
 .strength-card { margin: 12px 0; }
 .wk-swipe { margin: 0 -16px; padding: 0 16px; }
 .app .card.superset { border-left: 3px solid var(--ss); }
+.app .entry.superset:not(.ss-first) { border-top-left-radius: 0; }
+.app .entry.superset:not(.ss-last) { border-bottom-left-radius: 0; }
+.entry.superset:not(.ss-last)::after, .tpl-item.ss-linked::after { left: -3px; width: 3px; }
+.app .tpl-item.ss-linked { border-bottom-left-radius: 0; }
+.app .tpl-item.superset:not(.ss-first) { border-top-left-radius: 0; }
 .backup-nudge, .app .save-trouble { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 40%, transparent); }
 .btn { border: 0; background: var(--card2); font-weight: 600; transition: transform 0.12s ease; }
 .btn:not(:disabled):active, .day-chip:active, .check:active, .play:active { transform: scale(0.97); }
 .btn.primary { background: var(--accent); }
 .btn.big, .btn.primary.big { min-height: 50px; font-size: 16px; border-radius: 14px; background: var(--card2); }
 .btn.primary.big { background: var(--accent); }
-.body-card .btn.primary { background: var(--soft-accent); color: var(--accent); }
+.body-card .btn.primary:not(.sheet *) { background: var(--soft-accent); color: var(--accent); }
 .btn.quiet { border: 0; background: none; color: var(--soft); font-weight: 500; margin: -4px 0; }
 .btn.small { font-size: var(--t-body); }
 .link { font-weight: 500; }
@@ -123,19 +127,37 @@ h3 { margin: 24px 2px 8px; }
 .db-day { font-size: var(--t-micro); font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
 .db-num { font-size: var(--t-head); line-height: 1.15; }
 .pr-icon { width: 28px; height: 28px; background: none; color: var(--gold); margin: 0 -2px 0 -4px; }
-.lift-best { color: var(--text); }
-.lift-best .small { font-family: -apple-system, system-ui, sans-serif; font-weight: 400; }
+/* The little charts and the figures beside them line up down the list. */
+.lift-list .spark { width: 60px; }
+.lift-best { flex: none; min-width: 42px; margin: 0; text-align: right; color: var(--text); }
+.lift-best small { font-family: -apple-system, system-ui, sans-serif; font-size: var(--t-micro); font-weight: 400; color: var(--muted); }
+.trow.sel { width: calc(100% + 20px); margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: 12px; background: var(--soft-accent); }
 
 /* Switches: a raised segment, in greys. */
 .app .seg { border: 0; border-radius: 13px; padding: 3px; box-shadow: none; background: var(--card2); }
 .seg button { height: 38px; border-radius: 10px; font-size: var(--t-body); font-weight: 500; }
 .seg.five button { font-size: 14px; }
 .seg button.on { background: var(--raised); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); }
-.seg-count { font-size: var(--t-small); }
+.seg-count { font-size: var(--t-small); font-weight: 400; color: var(--muted); opacity: 1; }
+.seg button.on .seg-count { color: var(--soft); }
 .mini-seg { border-radius: 10px; padding: 2px; }
 .mini-seg button { border-radius: 8px; padding: 7px 10px; font-size: var(--t-small); font-weight: 500; }
 .mini-seg button.on { background: var(--raised); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18); }
-.app .sticky-seg { background: var(--card2); box-shadow: 0 8px 18px 2px rgba(var(--bar-rgb), 0.85); }
+.app .sticky-seg { background: var(--card2); }
+.scrolled .app .sticky-seg { box-shadow: 0 8px 18px 2px rgba(var(--bar-rgb), 0.85); }
+
+/* On and off, like the rest of the phone. */
+label.inline > input[type='checkbox'] {
+  -webkit-appearance: none; appearance: none; position: relative; width: 50px; height: 30px; margin: 0; border-radius: 15px;
+  background: rgba(var(--tint), 0.17); transition: background 0.2s;
+}
+label.inline > input[type='checkbox']::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 26px; height: 26px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+label.inline > input[type='checkbox']:checked { background: var(--accent); }
+label.inline > input[type='checkbox']:checked::after { transform: translateX(20px); }
+label.inline > input[type='checkbox']:disabled { opacity: 0.5; }
 
 /* Tab bar: colour marks the tab in use, without a filled shape behind it. */
 .tabs { background: rgba(var(--bar-rgb), 0.93); }
@@ -147,7 +169,7 @@ h3 { margin: 24px 2px 8px; }
 .bg-glow { background: radial-gradient(80% 34% at 50% 0%, rgba(var(--accent-rgb), 0.13), transparent 75%); }
 
 /* ---------- Home ---------- */
-.home-head { margin: 4px 0 10px; align-items: center; min-height: 36px; }
+.home-head { margin: 6px 0 8px; align-items: center; min-height: 40px; }
 .home-head h1 { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
 .home-head h1 span { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif; font-size: var(--t-body); font-weight: 400; color: var(--muted); letter-spacing: 0; }
 
@@ -194,6 +216,7 @@ h3 { margin: 24px 2px 8px; }
 .streak-flame { font-size: var(--t-small); font-weight: 600; margin-left: 10px; }
 .streak-flame svg { width: 12px; height: 15px; filter: none; }
 .streak-flame .streak-u { font-size: var(--t-micro); font-weight: 500; }
+:root[data-theme='light'] .streak-flame { color: var(--gold); }
 
 /* ---------- Live workout ---------- */
 .active-head { align-items: center; }
@@ -211,19 +234,31 @@ h3 { margin: 24px 2px 8px; }
 .entry.folded .entry-head .link { color: var(--soft); font-weight: 500; }
 .entry.folded .entry-sum { margin: -2px 0 0; }
 .entry-sum-main { font-weight: 500; }
-button.rest-chip, .swap-chip { border: 0; background: none; color: var(--muted); }
+button.rest-chip { border: 0; background: none; color: var(--muted); }
 button.rest-chip { padding: 4px 6px; min-height: 40px; }
 .entry .target, .tpl-item .target { color: var(--soft); font-weight: 400; margin: -2px 0 4px; line-height: 1.4; }
-.entry-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 2px 0 4px; }
-.entry-tools .swap-chip { margin: 0; padding: 0 12px; min-height: 36px; background: var(--card2); }
+/* The goal and the way to swap share a line. Tips and warm ups are one line each, in grey: the set
+   to do next is the only thing on the card with a colour behind it. */
+.goal-line { display: flex; align-items: flex-start; gap: 10px; margin: -4px 0 6px; }
+.goal-line .target { flex: 1; min-width: 0; margin: 0; padding-top: 1px; }
+.swap-link { display: inline-flex; align-items: center; gap: 5px; flex: none; margin: -11px -2px -11px 0; padding: 12px 2px; color: var(--muted); font-weight: 500; }
+.swap-link svg { color: var(--accent); }
+.tip-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 42px; margin: 0 0 6px; padding: 4px 12px; border: 0; border-radius: 12px; background: var(--card2); color: var(--soft); font: inherit; font-size: var(--t-small); line-height: 1.35; text-align: left; }
+.tip-row > svg { flex: none; color: var(--accent); }
+.tip-row:has(.tip-go) { padding: 0 2px 0 12px; }
+.tip-row.warm { color: var(--text); }
+.tip-dim { margin-left: 6px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tip-src { display: block; font-size: var(--t-micro); color: var(--muted); }
+.tip-go { flex: none; min-height: 34px; padding: 0 11px; border: 0; border-radius: 9px; background: var(--soft-accent); color: var(--accent); font: inherit; font-weight: 600; }
+.tip-row .icon-btn { width: 36px; height: 42px; color: var(--muted); }
 .vs-pill { font-size: var(--t-small); font-weight: 500; padding: 0; background: none !important; }
-.entry-tools .vs-pill { padding: 0 4px; line-height: 36px; }
+.set-grid.head i { font-style: normal; }
 .set-grid.head { font-size: var(--t-micro); text-transform: none; margin: 6px 0 0; padding: 0 5px; }
 .app .entry .set-grid:not(.head) { margin: 0; padding: 0 5px; border-radius: 13px; min-height: 48px; transition: background 0.25s ease; }
 .set-grid .num, .set-grid .rpe, .set-grid .prev, .set-grid .set-type { background: none; border-color: transparent; }
 .set-grid .num { font-size: 20px; }
 .set-grid .num.carried { font-style: normal; font-weight: 600; }
-.set-grid .rpe { font-size: 17px; color: var(--soft); }
+.set-grid .rpe { font-size: 17px; color: var(--muted); }
 .set-grid .prev { font-size: 15px; border: 0; }
 .set-grid .set-type { font-size: 16px; color: var(--muted); }
 .set-grid .set-type.t-warmup { color: var(--warn); }
@@ -245,10 +280,7 @@ button.rest-chip { padding: 4px 6px; min-height: 40px; }
 .app .set-grid .num.len6 { font-size: 15px; }
 .set-grid.editing { outline-width: 1.5px; outline-offset: 0; }
 .swipe[data-dir='right'] .swipe-fg, .swipe[data-dir='left'] .swipe-fg { border-radius: 13px; }
-.warmup-chip { border: 0; background: var(--card2); border-radius: 12px; }
-.coach-tip { border: 0; background: var(--soft-accent); }
-.coach-tip .btn.primary { color: var(--accent-ink); font-size: var(--t-small); }
-.entry-foot { border-top: 1px solid var(--line); }
+.entry-foot { align-items: center; border-top: 1px solid var(--line); }
 .entry-foot .link { font-size: 14px; }
 
 /* Rest timer: one line while the next set is the same exercise. */
@@ -259,7 +291,7 @@ button.rest-chip { padding: 4px 6px; min-height: 40px; }
 .rest-btn { min-width: 50px; height: 44px; border: 0; background: rgba(var(--tint), 0.07); border-radius: 13px; font-weight: 500; }
 button.rest-mid { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .rest-time { font-size: 28px; line-height: 1; }
-.rest-say { display: grid; min-width: 0; text-align: left; font-size: 12px; line-height: 1.3; color: var(--muted); white-space: nowrap; }
+.rest-say { display: grid; min-width: 0; text-align: left; font-size: 12px; line-height: 1.3; color: var(--soft); white-space: nowrap; }
 .rest-say strong { font-size: var(--t-small); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .rest-next { margin: 6px 0 0; min-height: 44px; padding: 0 8px; font-size: 14px; }
 .rest-next-k { text-transform: none; letter-spacing: 0; font-size: var(--t-small); font-weight: 500; }
@@ -333,8 +365,18 @@ button.rest-mid { min-height: 44px; display: flex; align-items: center; justify-
 .sc-num { font-size: var(--t-title); }
 .sc-num.big { font-size: 36px; }
 .sc-delta { font-size: var(--t-small); font-family: -apple-system, system-ui, sans-serif; font-weight: 500; }
-.tier-pill, .tier-pill.small, .sc-big .tier-pill { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; }
-.strength-card .tier-pill { background: var(--card2); color: var(--soft); font-weight: 500; }
+.tier-pill, .tier-pill.small, .sc-big .tier-pill, .strength-card .tier-pill { text-transform: none; letter-spacing: 0; padding: 2px 8px; font-size: 12px; font-weight: 500; background: rgba(var(--tint), 0.07); color: var(--soft); }
+.sc-big .tier-pill { padding: 4px 12px; font-size: var(--t-small); font-weight: 600; color: var(--text); }
+/* Strength: one colour. Filled up to your tier, and the warning colour only where you lag. */
+.tierbar { height: 8px; gap: 3px; }
+.tierbar span { opacity: 1; border-radius: 2px; overflow: hidden; background: rgba(var(--tint), 0.1); }
+.tierbar b { display: block; height: 100%; background: var(--accent); }
+.tier-scale, .tier-scale span { font-size: var(--t-micro); }
+.pat-bar { background: rgba(var(--tint), 0.08); }
+.pat-bar span { background: var(--accent); }
+.pat-bar.low span { background: var(--warn); }
+.pat-row .trow-name { font-weight: 500; }
+.lag { font-size: var(--t-small); font-weight: 500; text-transform: none; letter-spacing: 0; }
 .moves-bar { display: flex; gap: 3px; height: 6px; margin: 2px 0 8px; }
 .moves-bar i { min-width: 6px; border-radius: 3px; background: var(--soft); opacity: 0.5; }
 .moves-bar .up { background: var(--accent); opacity: 1; }
@@ -353,6 +395,18 @@ button.rest-mid { min-height: 44px; display: flex; align-items: center; justify-
 .vol-track { height: 6px; border-radius: 3px; }
 .vol-bar { border-radius: 3px; background: var(--accent); }
 .vol-avg { top: -3px; height: 12px; }
+/* Time per workout: a line each. Every bar is drawn to the same scale. */
+.tp-list { list-style: none; margin: 0; padding: 0; }
+.tp-list h4 { margin: 10px 0 2px; font-size: var(--t-small); font-weight: 400; color: var(--muted); }
+.tp-list li:first-child h4 { margin-top: 0; }
+.tp-line { display: grid; grid-template-columns: minmax(0, 1fr) 76px 62px; align-items: center; gap: 10px; min-height: 34px; font-size: 14px; }
+.tp-list.numbered .tp-line { grid-template-columns: 12px minmax(0, 1fr) 76px 62px; gap: 8px; }
+.tp-num { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tp-line strong { font-size: 17px; text-align: right; white-space: nowrap; }
+.tp-track { position: relative; height: 4px; margin: 0 5px; border-radius: 2px; background: rgba(var(--tint), 0.08); }
+.tp-track i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.tp-track b { position: absolute; top: -3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--accent); }
+.tp-note { margin: 6px 0 2px; }
 .month { margin-top: 20px; }
 .map-pick { border-radius: 14px; }
 .body-day-name { font-size: var(--t-body); font-weight: 600; }
@@ -360,17 +414,53 @@ button.rest-mid { min-height: 44px; display: flex; align-items: center; justify-
 /* ---------- Library, sheets, large text ---------- */
 .body-map.row-map { flex: none; width: 40px; gap: 1px; }
 .tpl-order .trow { gap: 10px; }
+/* Photos in lists sit back in black and white. Opened, the exercise is in colour. */
 .thumb { width: 48px; height: 48px; border-radius: 12px; }
+img.thumb { filter: grayscale(1) contrast(1.05) brightness(0.92); }
 .list > li > .row { min-height: 64px; }
 .demo-row, .body-more, .ro-list li { border: 0; border-radius: 14px; }
 .ro-list li.ss { border-left: 3px solid var(--ss); }
 .ex-img { border-radius: 16px; }
 .tpl-num { background: none; font-size: 14px; }
-.sheet { border: 0; border-radius: 22px 22px 0 0; box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.35); }
+/* Pop ups are as tall as what is in them, on a surface that stands out from the page behind. */
+.sheet { --sheet: color-mix(in srgb, var(--card) 88%, var(--card2)); border: 0; border-radius: 22px 22px 0 0; background: var(--sheet); box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.35), 0 40px 0 var(--sheet), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.sheet.tall { height: calc(100% - env(safe-area-inset-top) - 16px); }
+:root[data-theme='black'] .sheet { --sheet: color-mix(in srgb, var(--card) 70%, var(--card2)); }
+:root[data-theme='light'] .sheet { --sheet: var(--card); }
+.sheet-body { flex: 0 1 auto; padding-top: 4px; padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
+.sheet.tall .sheet-body { flex: 1; }
+.sheet-body > h3:first-child { margin-top: 6px; }
 .sheet-head { border-bottom: 0; padding-bottom: 8px; }
 .sheet-grip { padding-top: 8px; }
 .sheet-grip span { width: 34px; height: 4px; background: rgba(var(--tint), 0.2) !important; }
-.sheet .card, .sheet .panel { border: 0; border-radius: 16px; }
+.sheet .card, .sheet .panel { border: 0; border-radius: 16px; background: rgba(var(--tint), 0.045); }
+
+/* ---------- Settings ---------- */
+.card.form { padding-top: 4px; padding-bottom: 8px; }
+.form label.inline { min-height: 50px; margin: 0; }
+.form label.inline > select { margin: 0; }
+.form label.inline + label.inline { border-top: 1px solid var(--line); }
+.theme-seg button { justify-content: center; text-align: center; }
+.swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 9px 4px; justify-items: center; margin: 0 -4px; }
+.swatch { width: 34px; height: 34px; }
+.bg-gallery { position: relative; display: flex; gap: 10px; overflow-x: auto; margin: 0 -14px; padding: 4px 14px 2px; scrollbar-width: none; }
+.bg-gallery::-webkit-scrollbar { display: none; }
+.bg-gallery button { flex: none; display: grid; gap: 5px; justify-items: center; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; }
+.bg-gallery button.on { color: var(--text); font-weight: 600; }
+.bg-thumb { position: relative; display: block; width: 66px; height: 104px; border-radius: 12px; overflow: hidden; contain: strict; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); }
+.bg-gallery button.on .bg-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* A small screen drawn at a third of its size. Quiet patterns are drawn brighter, or they all look black. */
+.bg-thumb-in { --tabs-h: 10px; --tabs-pad: 0px; position: absolute; left: 0; top: 0; width: 220px; height: 347px; transform: scale(0.3); transform-origin: 0 0; background: var(--bg); filter: brightness(2.1) saturate(1.1); }
+.bg-thumb-in:has(.bg-aurora, .bg-brushed, .bg-neon, .bg-lights, .bg-smoke, .bg-concrete, .bg-brick, .bg-cage, .bg-retro, .bg-spot, .bg-embers, .bg-pulse, .bg-lava, .bg-waves, .bg-beat) { filter: brightness(1.35); }
+:root[data-theme='light'] .bg-thumb-in { filter: none; }
+.bg-thumb .bg-art { position: absolute; z-index: 0; display: block; }
+/* Previews hold still: twenty moving pictures at once would tire the phone. */
+.bg-thumb .bg-art, .bg-thumb .bg-art::before, .bg-thumb .bg-art::after { animation-play-state: paused !important; animation-delay: -2s !important; }
+.bg-thumb .bg-pulse::before { animation: none; transform: translateX(-90px); }
+.bg-thumb .bg-lava::before, .bg-thumb .bg-lava::after { width: 200px; height: 200px; filter: blur(14px); animation: none; }
+.bg-moves { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: rgba(0, 0, 0, 0.5); color: #fff; }
+.bg-thumb .bg-moves { position: absolute; right: 5px; bottom: 5px; }
+.bg-key { display: flex; align-items: center; gap: 5px; }
 .stats > div { border: 0; border-radius: 14px; background: var(--card2); }
 .big-kicker, .big-next-kicker { text-transform: none; letter-spacing: 0; font-size: var(--t-body); font-weight: 500; }
 .big-name { font-size: 28px; font-weight: 600; }
@@ -415,4 +505,10 @@ button.rest-mid { min-height: 44px; display: flex; align-items: center; justify-
   .set-grid .prev { font-size: 14px; }
   .wk-dot { width: 34px; height: 34px; }
   .seg.five button { font-size: var(--t-small); }
+  .tp-line, .tp-list.numbered .tp-line { gap: 6px; font-size: var(--t-small); }
+  .tp-line { grid-template-columns: minmax(0, 1fr) 54px 56px; }
+  .tp-list.numbered .tp-line { grid-template-columns: 12px minmax(0, 1fr) 54px 56px; }
+  .swatches { grid-template-columns: repeat(5, 1fr); }
+  .set-grid.head i { display: none; }
+  .lift-list .spark { width: 46px; }
 }

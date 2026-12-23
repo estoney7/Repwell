@@ -152,7 +152,7 @@ export function ImportWizard({ onClose, initialFile }: { onClose: () => void; in
   const canContinue = mapping.date != null && mapping.exercise != null && (mapping.reps != null || mapping.seconds != null || mapping.weight != null || mapping.weightKg != null || mapping.weightLb != null);
 
   return (
-    <Sheet title="Import from another app" onClose={onClose}>
+    <Sheet tall title="Import from another app" onClose={onClose}>
       {step === 'pick' && (
         <>
           <p>Bring in workout history exported from another app. CSV, TSV, flat JSON, or a ZIP holding one of those all work.</p>

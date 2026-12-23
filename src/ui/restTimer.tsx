@@ -82,7 +82,7 @@ export function RestTimerBar() {
     <div className={`rest-bar ${done ? 'done' : ''} ${next && !next.same ? 'two' : ''}`} role="timer" aria-live="off">
       <div className="rest-fill" style={{ width: `${pct}%` }} />
       <div className="rest-row">
-      <button className="rest-btn" onClick={() => adjustRest(-15)} aria-label="15 seconds less">-15</button>
+      <button className="rest-btn" onClick={() => adjustRest(-15)} aria-label="15 seconds less">−15</button>
       <button className="rest-mid" onClick={() => setSmall(true)} aria-label="Shrink the timer">
         <span className="rest-time">{done ? 'Go' : formatClock(left)}</span>
         <span className="rest-say">

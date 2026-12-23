@@ -24,11 +24,37 @@ let sheetDepth = 0;
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Bottom sheet. Slides up when opened; drag the handle or header down, or pull the
+ * How much of the screen the iPhone keyboard covers, so a panel at the bottom can sit above it.
+ * Small gaps (browser bars) and pinch zoom are not the keyboard.
+ */
+export function useKeyboardLift(): number {
+  const [lift, setLift] = useState(0);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const on = () => {
+      const gap = window.innerHeight - (vv.height + vv.offsetTop);
+      setLift(vv.scale < 1.05 && gap > 80 ? Math.round(gap) : 0);
+    };
+    on();
+    vv.addEventListener('resize', on);
+    vv.addEventListener('scroll', on);
+    return () => {
+      vv.removeEventListener('resize', on);
+      vv.removeEventListener('scroll', on);
+    };
+  }, []);
+  return lift;
+}
+
+/**
+ * Bottom sheet, as tall as what is in it. `tall` keeps it full height, for lists that change
+ * length while you search or filter. Slides up when opened; drag the handle or header down, or pull the
  * content down when it is scrolled to the top, to close it. A short fast flick closes too.
  * With `beforeClose`, returning false keeps it open (see useUnsaved).
  */
-export function Sheet({ title, onClose, children, actions, beforeClose, notice }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; beforeClose?: () => boolean; notice?: ReactNode }) {
+export function Sheet({ title, onClose, children, actions, beforeClose, notice, tall }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; beforeClose?: () => boolean; notice?: ReactNode; tall?: boolean }) {
+  const lift = useKeyboardLift();
   const sheetRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLDivElement>(null);
@@ -156,9 +182,9 @@ export function Sheet({ title, onClose, children, actions, beforeClose, notice }
   }, []);
 
   return (
-    <div className="sheet-backdrop" onClick={animateClose}>
+    <div className="sheet-backdrop" onClick={animateClose} style={lift ? { paddingBottom: lift } : undefined}>
       <div className="sheet-dim" ref={backRef} />
-      <div className="sheet" ref={sheetRef} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <div className={`sheet ${tall ? 'tall' : ''}`} ref={sheetRef} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-grip" aria-hidden="true"><span /></div>
         <div className="sheet-head">
           <button className="link" onClick={animateClose}>Close</button>
@@ -314,7 +340,7 @@ export function CountUp({ value, format }: { value: number; format: (v: number) 
   return <>{format(v)}</>;
 }
 
-export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear' | 'chevron' | 'play' | 'calendar' | 'close' | 'grip' | 'refresh' | 'calc' | 'chart' | 'info';
+export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear' | 'chevron' | 'play' | 'calendar' | 'close' | 'grip' | 'refresh' | 'calc' | 'chart' | 'info' | 'swap' | 'share';
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const p: Record<string, ReactNode> = {
@@ -336,6 +362,8 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     info: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01" />,
     calc: <path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8v3H8zM8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01" />,
     grip: <path d="M5 9h14M5 15h14" />,
+    swap: <path d="M7 4L3.5 7.5 7 11M3.5 7.5H19M17 13l3.5 3.5L17 20M20.5 16.5H5" />,
+    share: <path d="M12 15V3.5M8 7l4-4 4 4M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16" />,
     refresh: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />,
     play: <path d="M7 4.5v15l12-7.5z" fill="currentColor" />,
     dumbbell: <path d="M6 8v8M3 10v4M18 8v8M21 10v4M6 12h12" />,

@@ -15,7 +15,71 @@ import { ImportWizard } from './importer';
 import { HealthSection } from './health';
 import { GymsSection } from './gyms';
 import { OneRmCalc, PlateCalc } from './tools';
-import { exerciseName, fmtDate, fmtTime, NumberBox, Sheet, shareOrDownload, useExercises, useSettings } from './common';
+import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, Sheet, shareOrDownload, useExercises, useSettings } from './common';
+
+/** The backgrounds, in the order shown. The ones marked `moves` are animated. */
+const BACKGROUNDS: { id: Background; label: string; moves?: boolean }[] = [
+  { id: 'glow', label: 'Glow' },
+  { id: 'grid', label: 'Grid' },
+  { id: 'knurl', label: 'Knurling' },
+  { id: 'tread', label: 'Tread plate' },
+  { id: 'rubber', label: 'Rubber floor' },
+  { id: 'chalk', label: 'Chalk' },
+  { id: 'aurora', label: 'Aurora', moves: true },
+  { id: 'carbon', label: 'Carbon fibre' },
+  { id: 'brushed', label: 'Brushed steel' },
+  { id: 'neon', label: 'Neon' },
+  { id: 'lights', label: 'Gym lights' },
+  { id: 'dust', label: 'Chalk dust', moves: true },
+  { id: 'smoke', label: 'Smoke', moves: true },
+  { id: 'concrete', label: 'Concrete' },
+  { id: 'brick', label: 'Garage brick' },
+  { id: 'hex', label: 'Hex floor' },
+  { id: 'cage', label: 'Cage' },
+  { id: 'retro', label: 'Retro grid', moves: true },
+  { id: 'spot', label: 'Spotlights', moves: true },
+  { id: 'embers', label: 'Embers', moves: true },
+  { id: 'pulse', label: 'Heartbeat', moves: true },
+  { id: 'lava', label: 'Lava lamp', moves: true },
+  { id: 'rain', label: 'Rain', moves: true },
+  { id: 'radar', label: 'Radar', moves: true },
+  { id: 'waves', label: 'Waves', moves: true },
+  { id: 'beat', label: 'Beat', moves: true },
+  { id: 'plain', label: 'Plain' }
+];
+
+/** Small still previews of every background, side by side. Opens at the one in use. */
+function BackgroundPicker({ value }: { value: Background }) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = row.current, on = el?.querySelector<HTMLElement>('.on');
+    if (el && on) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+  }, []);
+  return (
+    <div className="accent-pick">
+      <span>Background</span>
+      <div className="bg-gallery" role="radiogroup" aria-label="Background" ref={row}>
+        {BACKGROUNDS.map((b) => (
+          <button
+            key={b.id}
+            role="radio"
+            aria-checked={value === b.id}
+            aria-label={b.moves ? `${b.label}, moves` : b.label}
+            className={value === b.id ? 'on' : ''}
+            onClick={() => void saveSettings({ background: b.id })}
+          >
+            <span className="bg-thumb">
+              <span className="bg-thumb-in"><span className={`bg-art bg-${b.id}`} /></span>
+              {b.moves && <span className="bg-moves"><Icon name="play" size={9} /></span>}
+            </span>
+            {b.label}
+          </button>
+        ))}
+      </div>
+      <span className="muted small bg-key"><span className="bg-moves"><Icon name="play" size={9} /></span> means it moves.</span>
+    </div>
+  );
+}
 
 export function SettingsScreen() {
   const s = useSettings();
@@ -26,15 +90,8 @@ export function SettingsScreen() {
         <h1>Settings</h1>
       </header>
 
-      <h3>Units and timer</h3>
+      <h3>Look</h3>
       <div className="card form">
-        <label className="inline">
-          Weight unit
-          <select value={s.unit} onChange={(e) => saveSettings({ unit: e.target.value as Unit, weightStep: e.target.value === 'kg' ? 2.5 : 5 })}>
-            <option value="lb">Pounds (lb)</option>
-            <option value="kg">Kilograms (kg)</option>
-          </select>
-        </label>
         <div className="accent-pick">
           <span>Theme</span>
           <div className="mini-seg theme-seg" role="radiogroup" aria-label="Theme">
@@ -62,36 +119,16 @@ export function SettingsScreen() {
           </div>
           <span className="muted small">{accentOf(s.accent).label}. The home screen icon stays green; iPhone does not let web apps change it.</span>
         </div>
+        <BackgroundPicker value={bgValue(s.background)} />
+      </div>
+
+      <h3>Workouts</h3>
+      <div className="card form">
         <label className="inline">
-          Background
-          <select value={bgValue(s.background)} onChange={(e) => saveSettings({ background: e.target.value as Background })}>
-            <option value="glow">Glow</option>
-            <option value="grid">Grid</option>
-            <option value="knurl">Knurling</option>
-            <option value="tread">Tread plate</option>
-            <option value="rubber">Rubber floor</option>
-            <option value="chalk">Chalk</option>
-            <option value="aurora">Aurora (moves)</option>
-            <option value="carbon">Carbon fibre</option>
-            <option value="brushed">Brushed steel</option>
-            <option value="neon">Neon</option>
-            <option value="lights">Gym lights</option>
-            <option value="dust">Chalk dust (moves)</option>
-            <option value="smoke">Smoke (moves)</option>
-            <option value="concrete">Concrete</option>
-            <option value="brick">Garage brick</option>
-            <option value="hex">Hex floor</option>
-            <option value="cage">Cage</option>
-            <option value="retro">Retro grid (moves)</option>
-            <option value="spot">Spotlights (moves)</option>
-            <option value="embers">Embers (moves)</option>
-            <option value="pulse">Heartbeat (moves)</option>
-            <option value="lava">Lava lamp (moves)</option>
-            <option value="rain">Rain (moves)</option>
-            <option value="radar">Radar (moves)</option>
-            <option value="waves">Waves (moves)</option>
-            <option value="beat">Beat (moves)</option>
-            <option value="plain">Plain</option>
+          Weight unit
+          <select value={s.unit} onChange={(e) => saveSettings({ unit: e.target.value as Unit, weightStep: e.target.value === 'kg' ? 2.5 : 5 })}>
+            <option value="lb">Pounds (lb)</option>
+            <option value="kg">Kilograms (kg)</option>
           </select>
         </label>
         <label className="inline">
@@ -141,7 +178,7 @@ export function SettingsScreen() {
       <h3>About</h3>
       <div className="card">
         <ScreenCheck />
-        <p className="small">Repwell version {__APP_VERSION__}, built {new Date(__BUILD_TIME__).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Your data is stored only on this device, in this browser. Save backup files regularly.</p>
+        <p className="small">Repwell version {__APP_VERSION__}, built {new Date(__BUILD_TIME__).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/\.$/, '')}. Your data is stored only on this device, in this browser. Save backup files regularly.</p>
         <p className="small muted">
           Exercise descriptions and photos come from the Free Exercise DB (github.com/yuhonas/free-exercise-db), released into the public domain. Estimated 1RM uses the Epley formula.
         </p>
@@ -350,11 +387,9 @@ function ScreenCheck() {
   );
 }
 
-const BACKGROUNDS: Background[] = ['glow', 'grid', 'knurl', 'tread', 'rubber', 'chalk', 'aurora', 'carbon', 'brushed', 'neon', 'lights', 'dust', 'smoke', 'concrete', 'brick', 'hex', 'cage', 'retro', 'spot', 'embers', 'pulse', 'lava', 'rain', 'radar', 'waves', 'beat', 'plain'];
-
 /** Older saves may hold a style that was removed; show those as Glow. */
 export function bgValue(b: string | undefined): Background {
-  return BACKGROUNDS.includes(b as Background) ? (b as Background) : 'glow';
+  return BACKGROUNDS.find((x) => x.id === b)?.id ?? 'glow';
 }
 
 /** Rest alerts that arrive with the screen locked, through the push server. */

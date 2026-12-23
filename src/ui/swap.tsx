@@ -134,7 +134,7 @@ export function SwapSheet({
             )}
           </div>
           <span className="swap-go" aria-hidden="true">
-            <Icon name="refresh" size={18} />
+            <Icon name="swap" size={18} />
           </span>
         </button>
       </li>
@@ -142,7 +142,7 @@ export function SwapSheet({
   };
 
   return (
-    <Sheet title={target ? `Swap ${target.name}` : 'Swap exercise'} onClose={onClose}>
+    <Sheet tall={chips.length > 1} title={target ? `Swap ${target.name}` : 'Swap exercise'} onClose={onClose}>
       <p className="muted small swap-intro">
         Machine busy?{' '}
         {pattern
@@ -170,7 +170,7 @@ export function SwapSheet({
                         <div className="muted small">Not in your exercises yet. Tap to add it and swap.</div>
                       </div>
                       <span className="swap-go" aria-hidden="true">
-                        <Icon name="refresh" size={18} />
+                        <Icon name="swap" size={18} />
                       </span>
                     </button>
                   </li>

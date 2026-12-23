@@ -5,9 +5,9 @@ import { db } from '../lib/db';
 import { epley1RM, formatDuration, formatTotal, formatWeight, isWorkingSet, toDisplay, weekStart, workoutSetCount, workoutVolumeKg } from '../lib/calc';
 import type { LoggedSet, Template, Workout } from '../lib/types';
 import { startWorkout } from '../lib/workouts';
-import { exerciseName, fmtDate, Icon, plural, useExercises, useLoadFactor, useSettings } from './common';
+import { exerciseName, fmtDate, Icon, InfoNote, plural, useExercises, useLoadFactor, useSettings } from './common';
 import type { LoadFactor } from '../lib/load';
-import { MonthView, RecentPRs, WorkoutName, WorkoutRow } from './home';
+import { MonthView, RecentPRs, WorkoutRow, splitTitle } from './home';
 import { WorkoutDetail } from './history';
 import { StrengthCard } from './strength';
 import { MuscleVolume } from './volume';
@@ -69,7 +69,7 @@ export function ProgressScreen() {
       ) : (
         loaded && (
           <>
-            {view === 'overview' && <Overview workouts={workouts} templates={templates} onLift={openLift} onLog={() => setView('log')} />}
+            {view === 'overview' && <Overview workouts={workouts} templates={templates} onLift={openLift} />}
             {view === 'log' && <Log workouts={workouts} templates={templates} />}
             {view === 'lifts' && <Lifts workouts={workouts} selectedId={liftId} onSelect={setLiftId} />}
             {view === 'muscles' && <MuscleVolume workouts={workouts} />}
@@ -95,11 +95,11 @@ function Delta({ now, before }: { now: number; before: number }) {
   if (!before) return null;
   const pct = Math.round(((now - before) / before) * 100);
   if (!pct) return <span className="delta flat">same</span>;
-  return <span className={`delta ${pct > 0 ? 'up' : 'down'}`}>{pct > 0 ? '+' : ''}{pct}%</span>;
+  return <span className={`delta ${pct > 0 ? 'up' : 'down'}`}>{pct > 0 ? '+' : '−'}{Math.abs(pct)}%</span>;
 }
 
 
-function Overview({ workouts, templates, onLift, onLog }: { workouts: Workout[]; templates: Template[]; onLift: (id: string) => void; onLog: () => void }) {
+function Overview({ workouts, templates, onLift }: { workouts: Workout[]; templates: Template[]; onLift: (id: string) => void }) {
   const { unit } = useSettings();
   const { byId } = useExercises();
   const [open, setOpen] = useState<string | null>(null);
@@ -161,7 +161,7 @@ function Overview({ workouts, templates, onLift, onLog }: { workouts: Workout[];
           values={chart === 'count' ? counts : volume}
           labels={labels}
           format={chart === 'count' ? (v) => String(v) : (v) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : String(Math.round(v)))}
-          caption={chart === 'count' ? (streak ? `${streak} ${streak === 1 ? 'week' : 'weeks in a row'} with a workout` : 'Log a workout this week to start a streak') : `Weight x reps of working sets, in ${unit}`}
+          caption={chart === 'count' ? (streak ? `${streak} ${streak === 1 ? 'week' : 'weeks in a row'} with a workout` : 'Log a workout this week to start a streak') : `Weight × reps of working sets, in ${unit}`}
         />
       </div>
 
@@ -197,49 +197,72 @@ function Overview({ workouts, templates, onLift, onLog }: { workouts: Workout[];
         </div>
       )}
 
-      <div className="panel">
-        <div className="panel-head">
-          <h3>Recent workouts</h3>
-          <button className="link small" onClick={onLog}>See all</button>
-        </div>
-        {workouts.slice(0, 3).map((w) => (
-          <WorkoutRow key={w.id} w={w} byId={byId} unit={unit} onClick={() => setOpen(w.id)} />
-        ))}
-      </div>
       {openW && <WorkoutDetail w={openW} all={workouts} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
-/** How long each workout day takes: the average of its last 6 sessions, with the range and last time. */
+/**
+ * Workout names cut down for one line each: "Day 3: Legs (Strength)" becomes 3 and Legs, under
+ * a "Strength" heading. Headings only when each kind of workout sits together in the list;
+ * otherwise the kind stays beside the name.
+ */
+export function shortNames(names: string[]): { num: string | null; name: string; tag: string | null; head: string | null }[] {
+  const parts = names.map((n) => {
+    const { main, tag } = splitTitle(n);
+    const m = main.match(/^day\s*(\d+)\s*[:.\-–]?\s+(?=\S)/i);
+    return { num: m ? m[1] : null, name: m ? main.slice(m[0].length) : main, tag };
+  });
+  const runs = parts.filter((p, i) => !i || p.tag !== parts[i - 1].tag).map((p) => p.tag);
+  const grouped = runs.some(Boolean) && new Set(runs).size === runs.length;
+  return parts.map((p, i) => ({
+    ...p,
+    tag: grouped ? null : p.tag,
+    head: grouped && (!i || p.tag !== parts[i - 1].tag) ? p.tag ?? 'Other workouts' : null
+  }));
+}
+
+/** How long each workout day takes: a line each, with the average and the range of its last 6 sessions. */
 function TimePerWorkout({ workouts, templates }: { workouts: Workout[]; templates: Template[] }) {
   const rows = useMemo(() => timeByWorkout(workouts, templates), [workouts, templates]);
   const [all, setAll] = useState(false);
   if (!rows.length) return null;
   const shown = all ? rows : rows.slice(0, 8);
+  const names = shortNames(shown.map((r) => r.name));
+  const numbered = names.some((n) => n.num);
+  const lo = Math.min(...shown.map((r) => r.shortestMs));
+  const hi = Math.max(...shown.map((r) => r.longestMs));
+  const at = (ms: number) => (hi > lo ? ((ms - lo) / (hi - lo)) * 100 : 50);
   return (
     <div className="panel time-per">
       <div className="panel-head">
         <h3>Time per workout</h3>
-        <span className="muted small">average of last 6</span>
+        <span className="muted small push">average of last 6</span>
+        <InfoNote label="What is counted">From start to finish. Workouts under 8 min or over 4 h are left out.</InfoNote>
       </div>
-      <ul className="list compact">
-        {shown.map((r) => (
-          <li key={r.key} className="tp-row">
-            <span className="grow">
-              <WorkoutName className="trow-name" name={r.name} />
-              <span className="muted small">
-                {r.n === 1 ? 'Done once' : `${fmtLength(r.shortestMs)} to ${fmtLength(r.longestMs)}, last ${fmtLength(r.lastMs)}`}
-              </span>
-            </span>
-            <strong className="tp-avg">{fmtLength(r.avgMs)}</strong>
-          </li>
-        ))}
+      <ul className={`tp-list ${numbered ? 'numbered' : ''}`}>
+        {shown.map((r, i) => {
+          const n = names[i];
+          return (
+            <li key={r.key}>
+              {n.head && <h4>{n.head}</h4>}
+              <div className="tp-line">
+                {numbered && <span className="tp-num">{n.num}</span>}
+                <span className="name-line"><span className="clamp">{n.name}</span>{n.tag && <span className="name-tag">{n.tag}</span>}</span>
+                <span className="tp-track" role="img" aria-label={r.n === 1 ? 'Done once' : `${fmtLength(r.shortestMs)} to ${fmtLength(r.longestMs)}`}>
+                  <i style={{ left: `${at(r.shortestMs)}%`, right: `${100 - at(r.longestMs)}%` }} />
+                  <b style={{ left: `${at(r.avgMs)}%` }} />
+                </span>
+                <strong>{fmtLength(r.avgMs)}</strong>
+              </div>
+            </li>
+          );
+        })}
       </ul>
       {rows.length > 8 && (
         <button className="link small tp-more" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${rows.length}`}</button>
       )}
-      <p className="muted small tp-note">From start to finish. Workouts under 8 min or over 4 h are left out.</p>
+      <p className="muted small tp-note">Bar: shortest to longest of the last 6. Dot: average.</p>
     </div>
   );
 }
@@ -482,7 +505,7 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
               )}
               {ratio && (
                 <p className="bw-ratio small">
-                  <strong>{ratio.latest.r.toFixed(2)} x bodyweight</strong>
+                  <strong>{ratio.latest.r.toFixed(2)} × bodyweight</strong>
                   <span className="muted">
                     {' '}latest {metric === '1rm' ? 'est. 1RM' : 'heaviest'} at {fmtOv(ratio.latest.b)} {unit}
                     {ratio.n > 1 && ratio.first.t !== ratio.latest.t ? `, was ${ratio.first.r.toFixed(2)} on ${fmtDate(new Date(ratio.first.t).toISOString(), { month: 'short', day: 'numeric' })}` : ''}
@@ -495,8 +518,8 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
       )}
       <div className="panel">
         <div className="panel-head">
-          <h3>Your lifts</h3>
-          <span className="muted small">{stats.length}</span>
+          <h3>Your lifts <span className="seg-count">{stats.length}</span></h3>
+          <span className="muted small">best, est. 1RM in {unit}</span>
         </div>
         <div className="search">
           <Icon name="search" size={18} />
@@ -510,10 +533,11 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
                   <span className="clamp trow-name">{exerciseName(byId, s.id)}</span>
                   <span className="muted small">{plural(s.sessions, 'session')} · last {fmtDate(s.last, { month: 'short', day: 'numeric' })}</span>
                 </span>
-                {moves.has(s.id) && <Spark t={moves.get(s.id)!} />}
-                {s.fits.best === '1rm' ? s.best1rm > 0 && <span className="lift-best"><span className="muted small">1RM</span> {formatWeight(s.best1rm, unit)}</span>
-                  : s.fits.best === 'time' ? <span className="lift-best"><span className="muted small">Longest</span> {fmtSec(s.bestSec)}</span>
-                  : s.bestReps > 0 && <span className="lift-best"><span className="muted small">Reps</span> {s.bestReps}</span>}
+                {moves.has(s.id) ? <Spark t={moves.get(s.id)!} /> : <span className="spark" />}
+                <span className="lift-best">
+                  {s.fits.best === '1rm' ? (s.best1rm > 0 ? formatWeight(s.best1rm, unit) : '') : s.fits.best === 'time' ? fmtSec(s.bestSec) : s.bestReps > 0 ? s.bestReps : ''}
+                  {s.fits.best === 'reps' && s.bestReps > 0 && <small> reps</small>}
+                </span>
                 <Icon name="chevron" size={16} />
               </button>
             </li>

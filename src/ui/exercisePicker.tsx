@@ -90,6 +90,7 @@ export function ExercisePicker({ title = 'Add exercises', onPick, onClose, singl
 
   return (
     <Sheet
+      tall
       title={title}
       onClose={onClose}
       actions={
