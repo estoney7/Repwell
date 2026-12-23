@@ -158,12 +158,12 @@ export function TrendChart({ points, unit, label = 'Best estimated 1RM per sessi
         {od && <path className="chart-overlay" d={od} fill="none" />}
         <defs>
           <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="var(--accent)" stopOpacity={0.32} />
+            <stop offset="0" stopColor="var(--accent)" stopOpacity={0.42} />
             <stop offset="1" stopColor="var(--accent)" stopOpacity={0} />
           </linearGradient>
         </defs>
         <path d={`${d} L${sx(end.t).toFixed(1)},${H} L${sx(points[0].t).toFixed(1)},${H} Z`} fill={`url(#${gid})`} />
-        <path d={d} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        <path key={d} className="chart-path" pathLength={1} d={d} fill="none" stroke="var(--accent)" strokeWidth={2.6} strokeLinejoin="round" strokeLinecap="round" />
         {points.length <= 24 && points.map((p) => <circle key={p.t} cx={sx(p.t)} cy={sy(p.v)} r={2.4} fill="var(--accent)" />)}
         <circle cx={sx(top.t)} cy={sy(top.v)} r={4} className="chart-top" />
         {shown && (

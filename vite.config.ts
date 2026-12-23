@@ -16,8 +16,8 @@ export default defineConfig({
         name: 'Repwell',
         short_name: 'Repwell',
         description: 'Strength workout tracker',
-        theme_color: '#111418',
-        background_color: '#111418',
+        theme_color: '#0b0d10',
+        background_color: '#0b0d10',
         display: 'standalone',
         start_url: './',
         icons: [
@@ -27,7 +27,7 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,json}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,json,woff2}'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         clientsClaim: true,
         // Shows the rest alert pushed by push-server/ when a rest timer ends.

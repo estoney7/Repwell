@@ -53,11 +53,11 @@ export function HomeScreen({ onStart }: { onStart: (w: Workout) => void }) {
       {loaded && (
         <>
           <Hero templates={templates} finished={finished} onStart={start} />
+          <BackupReminder />
+          <ThisWeek finished={finished} templates={templates} onStart={start} />
           <button className="btn block quiet" onClick={() => start()}>
             <Icon name="plus" size={18} /> Start an empty workout
           </button>
-          <BackupReminder />
-          <ThisWeek finished={finished} templates={templates} onStart={start} />
           <BodyCard />
           {finished[0] && <LastWorkout w={finished[0]} />}
           <QuickTemplates templates={templates} finished={finished} onStart={start} />
@@ -69,6 +69,23 @@ export function HomeScreen({ onStart }: { onStart: (w: Workout) => void }) {
 
 /** "Day 3: Back" shows as "Back" next to its number badge. */
 export const shortName = (t: Template) => (t.program && t.programOrder ? t.name.replace(/^day\s*\d+\s*[:.-]\s*/i, '') || t.name : t.name);
+
+/** "Back and Biceps (Strength)": the big title, and the part in brackets as a small tag beside it. */
+export function splitTitle(name: string): { main: string; tag: string | null } {
+  const m = /^(.*\S)\s*\(([^()]{1,24})\)$/.exec(name.trim());
+  return m ? { main: m[1], tag: m[2] } : { main: name, tag: null };
+}
+
+function HeroTitle({ name, lead }: { name: string; lead?: string }) {
+  const { main, tag } = splitTitle(name);
+  return (
+    <div className="hero-title">
+      {lead && <span className="hero-lead">{lead} </span>}
+      {main}
+      {tag && <> <span className="hero-tag">{tag}</span></>}
+    </div>
+  );
+}
 
 function templateMeta(t: Template) {
   const sets = t.items.reduce((n, i) => n + i.sets.length, 0);
@@ -131,7 +148,7 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
         <div className="hero-top">
           <div className="grow">
             <div className="hero-label"><Icon name="check" size={14} /> Done today</div>
-            <div className="hero-title">{todayPlan.template?.name ?? w?.name}</div>
+            <HeroTitle name={todayPlan.template ? shortName(todayPlan.template) : w?.name ?? ''} />
             {w && (
               <div className="hero-meta">
                 {knownMs(w) != null && `${formatDuration(knownMs(w)!)} · `}{plural(workoutSetCount(w), 'set')}
@@ -152,19 +169,18 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
     const t = nextTrain?.template;
     return (
       <div className="hero rest">
-        <div className="hero-label">Rest day · {program}</div>
+        <div className="hero-label"><span>Rest day</span>{round && <RoundLine round={round} />}</div>
         {t ? (
           <>
             <div className="hero-top">
               <div className="grow">
-                <div className="hero-title">Next: {t.name}</div>
+                <HeroTitle lead="Next:" name={shortName(t)} />
                 <div className="hero-meta">{nextTrain!.date.toLocaleDateString('en-CA', { weekday: 'long' })} · {templateMeta(t)}</div>
                 <FinishTime t={t} finished={finished} />
               </div>
               <PlannedMap t={t} />
             </div>
             {easeNote(t)}
-            {round && <RoundLine round={round} />}
             <button className="btn block" onClick={() => onStart(t, easeFor(t))}>Train anyway</button>
           </>
         ) : (
@@ -199,18 +215,16 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
         }}
       >
         <div className="hero-label">
-          {isSuggested ? (todayPlan ? 'Today' : 'Up next') : 'Your pick'} · {picked.program}
-          {position(picked)}
+          <span>{isSuggested ? (todayPlan ? 'Today' : 'Up next') : 'Your pick'}{position(picked)}</span>
+          {round && <RoundLine round={round} />}
         </div>
         <div className="hero-top">
           <div className="grow">
-            <div className="hero-title">{shortName(picked)}</div>
-            <div className="hero-meta">{templateMeta(picked)}</div>
-            {last && <div className="hero-meta">Last done {fmtDate(last.startedAt, { month: 'short', day: 'numeric' })}</div>}
-            <FinishTime t={picked} finished={finished} />
+            <HeroTitle name={shortName(picked)} />
           </div>
           <PlannedMap t={picked} />
         </div>
+        <HeroNumbers t={picked} finished={finished} last={last} />
         <div className="hero-preview">{preview(picked)}</div>
         {canPick && (
           <div className="day-pick" role="radiogroup" aria-label="Choose a day">
@@ -228,12 +242,9 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
             ))}
           </div>
         )}
-        {round && <RoundLine round={round} />}
-        {canPick && (
+        {canPick && !isSuggested && (
           <div className="day-pick-note">
-            {isSuggested ? 'Tap a day or swipe to pick another' : (
-              <button className="link-btn" onClick={() => setPickedId(undefined)}>Back to {todayPlan ? "today's" : 'the suggested'} day {inProgram.findIndex((t) => t.id === suggestion.id) + 1}</button>
-            )}
+            <button className="link-btn" onClick={() => setPickedId(undefined)}>Back to {todayPlan ? "today's" : 'the suggested'} day {inProgram.findIndex((t) => t.id === suggestion.id) + 1}</button>
           </div>
         )}
         {easeNote(picked)}
@@ -258,7 +269,7 @@ function PlannedMap({ t }: { t: Template }) {
   return values.size ? <BodyMap className="mini" values={values} label={`${shortName(t)} trains`} /> : null;
 }
 
-/** "Round 4 · 3 of 8 done", a thin progress bar, and a tap for the list of days. */
+/** "Round 4", with a tap for the list of days and when each was done. The day buttons show the ticks. */
 function RoundLine({ round }: { round: ProgramRound }) {
   const [open, setOpen] = useState(false);
   const done = round.days.filter((d) => d.done).length;
@@ -266,12 +277,7 @@ function RoundLine({ round }: { round: ProgramRound }) {
   return (
     <>
       <button className="round-line" onClick={() => setOpen(true)} aria-label={`Round ${round.number}, ${done} of ${total} days done. Show the round.`}>
-        <span className="round-segs" aria-hidden="true">
-          {round.days.map((d) => (
-            <span key={d.template.id} className={`round-seg ${d.done ? 'on' : ''} ${d.template.id === round.next.id ? 'next' : ''}`} />
-          ))}
-        </span>
-        <span className="round-text">Round {round.number} · {done} of {total} done</span>
+        Round {round.number} <Icon name="chevron" size={13} />
       </button>
       {open && (
         <Sheet title={`Round ${round.number}`} onClose={() => setOpen(false)}>
@@ -679,6 +685,32 @@ function QuickTemplates({ templates, finished, onStart }: { templates: Template[
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Length, sets and exercises as big numbers, then when it would end and when it was last done. */
+function HeroNumbers({ t, finished, last }: { t: Template; finished: Workout[]; last?: Workout }) {
+  const now = useNow(30_000);
+  const est = useMemo(() => estimateTemplate(t, finished), [t, finished]);
+  const min = est ? Math.round(roundEstimate(est.ms) / 60_000) : 0;
+  const sets = t.items.reduce((n, i) => n + i.sets.length, 0);
+  return (
+    <>
+      <div className="hero-nums">
+        {est && (
+          <div aria-label={`About ${fmtLength(roundEstimate(est.ms))}`}>
+            <strong>{min >= 60 ? <>{Math.floor(min / 60)}<small>h</small>{min % 60 ? <> {min % 60}<small>m</small></> : ''}</> : min}</strong>
+            <span>{min >= 60 ? 'about' : 'min, about'}</span>
+          </div>
+        )}
+        <div><strong>{sets}</strong><span>{sets === 1 ? 'set' : 'sets'}</span></div>
+        <div><strong>{t.items.length}</strong><span>{t.items.length === 1 ? 'exercise' : 'exercises'}</span></div>
+      </div>
+      <div className="hero-meta split">
+        {est && <span className="nowrap">Done by {fmtClock(now + est.ms)}{est.basis !== 'history' && `, ${basisText(est)}`}</span>}
+        {last && <span className="nowrap">Last done {fmtDate(last.startedAt, { month: 'short', day: 'numeric' })}</span>}
+      </div>
+    </>
   );
 }
 

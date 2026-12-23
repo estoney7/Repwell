@@ -281,7 +281,40 @@ export function NumberBox({
   );
 }
 
-export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear' | 'chevron' | 'play' | 'calendar' | 'close' | 'grip' | 'refresh' | 'calc' | 'chart';
+/** A small round "i" that opens and closes an explanation under the panel's heading. */
+export function InfoNote({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className={`info-btn ${open ? 'on' : ''}`} aria-label={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="info" size={18} />
+      </button>
+      {open && <p className="info-note small">{children}</p>}
+    </>
+  );
+}
+
+/** A number that runs up to its value once, when it first shows. Shown straight away with Reduce Motion. */
+export function CountUp({ value, format }: { value: number; format: (v: number) => ReactNode }) {
+  const [v, setV] = useState(() => (reduceMotion() ? value : 0));
+  useEffect(() => {
+    if (reduceMotion()) return setV(value);
+    const from = performance.now(), ms = 900;
+    let id = 0;
+    const step = (t: number) => {
+      const p = Math.min(1, Math.max(0, (t - from) / ms));
+      setV(p >= 1 ? value : value * (1 - (1 - p) ** 3));
+      if (p < 1) id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    // Frames stop while the app is in the background; the real number is always shown in the end.
+    const end = setTimeout(() => setV(value), ms + 100);
+    return () => { cancelAnimationFrame(id); clearTimeout(end); };
+  }, [value]);
+  return <>{format(v)}</>;
+}
+
+export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear' | 'chevron' | 'play' | 'calendar' | 'close' | 'grip' | 'refresh' | 'calc' | 'chart' | 'info';
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const p: Record<string, ReactNode> = {
@@ -300,6 +333,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     chevron: <path d="M9 5l7 7-7 7" />,
     close: <path d="M6 6l12 12M18 6L6 18" />,
     chart: <path d="M4 20V10M10 20V4M16 20v-7M21 20H3" />,
+    info: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01" />,
     calc: <path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8v3H8zM8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01" />,
     grip: <path d="M5 9h14M5 15h14" />,
     refresh: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />,

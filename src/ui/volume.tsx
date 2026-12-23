@@ -3,7 +3,7 @@ import { isWorkingSet, muscleSets, SECONDARY_SET_WEIGHT, weekStart } from '../li
 import type { Workout } from '../lib/types';
 import { addDays } from '../lib/weeks';
 import { BodyMap, MAPPED } from './bodyMap';
-import { exerciseName, fmtDate, Icon, plural, titleCase, useExercises } from './common';
+import { exerciseName, fmtDate, Icon, InfoNote, plural, titleCase, useExercises } from './common';
 
 export function MuscleVolume({ workouts }: { workouts: Workout[] }) {
   const { byId } = useExercises();
@@ -77,7 +77,8 @@ export function MuscleVolume({ workouts }: { workouts: Workout[] }) {
         <div className="panel">
           <div className="panel-head">
             <h3>Sets per muscle</h3>
-            <span className="muted small">{fmt(total)} in total</span>
+            <span className="muted small push">{fmt(total)} in total</span>
+            <InfoNote label="How sets are counted">Each working set (ticked off, not a warmup) counts as 1 set for the exercise's main muscles and half a set for the muscles it also works. Muscles come from the exercise library, or from what you chose for custom exercises. The tick on each bar is your usual week: the average of the 4 weeks before.</InfoNote>
           </div>
           <ul className="vol">
             {muscles.map((m) => {
@@ -99,12 +100,8 @@ export function MuscleVolume({ workouts }: { workouts: Workout[] }) {
               );
             })}
           </ul>
-          <p className="muted small">The tick on each bar is your usual week: the average of the 4 weeks before.</p>
         </div>
       )}
-      <p className="muted small">
-        How it is counted: each working set (ticked off, not a warmup) counts as 1 set for the exercise's main muscles and half a set for the muscles it also works. Muscles come from the exercise library, or from what you chose for custom exercises.
-      </p>
     </div>
   );
 }

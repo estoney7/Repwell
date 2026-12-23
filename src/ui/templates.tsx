@@ -1,11 +1,12 @@
 import { SwapSheet } from './swap';
 import { rangeFor, REP_CHOICES } from '../lib/progression';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { newId, nowIso } from '../lib/ids';
 import { fmtSec, guessTimed, secFromTarget } from '../lib/timed';
-import { formatClock, formatWeight, fromDisplay } from '../lib/calc';
+import { formatClock, formatWeight, fromDisplay, plannedMuscles } from '../lib/calc';
+import { BodyMap } from './bodyMap';
 import { moveWithSupersets, supersetTags, toggleSupersetWithNext } from '../lib/workouts';
 import type { Template, TemplateItem } from '../lib/types';
 import { exerciseName, Icon, NumberBox, Sheet, useExercises, useSettings, useUnsaved } from './common';
@@ -76,6 +77,12 @@ export async function saveTemplateOrder(ordered: Template[]) {
   if (changed.length) await db.templates.bulkPut(changed.map((t) => ({ ...t, updatedAt: stamp })));
 }
 
+/** The muscles a template trains, as a small figure at the end of its row. */
+function TemplateMap({ t, byId }: { t: Template; byId: ReturnType<typeof useExercises>['byId'] }) {
+  const values = useMemo(() => plannedMuscles(t.items, (id) => byId.get(id)), [t, byId]);
+  return values.size ? <BodyMap className="row-map" values={values} label={`${shortName(t)} trains`} /> : null;
+}
+
 /** One group of templates; press the grip on the right of a row and drag it up or down. */
 function TemplateGroupList({ list, byId, onOpen }: { list: Template[]; byId: ReturnType<typeof useExercises>['byId']; onOpen: (t: Template) => void }) {
   const ref = useRef<HTMLUListElement>(null);
@@ -98,6 +105,7 @@ function TemplateGroupList({ list, byId, onOpen }: { list: Template[]; byId: Ret
               <span className="clamp trow-name">{shortName(t)}</span>
               <span className="muted small clamp">{t.items.map((x) => exerciseName(byId, x.exerciseId)).join(' · ') || 'No exercises'}</span>
             </span>
+            <TemplateMap t={t} byId={byId} />
           </button>
           {many && <span className="ro-grip" data-own-drag="" aria-label={`Drag to move ${t.name}`}><Icon name="grip" size={22} /></span>}
         </li>

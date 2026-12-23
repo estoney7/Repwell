@@ -3,10 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#111418" />
+    <meta name="theme-color" content="#0b0d10" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Repwell" />
+    <link rel="preload" href="/src/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <title>Repwell</title>
@@ -19,7 +20,7 @@
     </script>
     <style>
       /* Launch animation: the logo's dumbbell gets loaded plate by plate, then the app shows. */
-      #splash { position: fixed; inset: 0; z-index: 9999; background: #111418; display: grid; place-items: center; animation: sp-out 0.35s 1.25s ease-in forwards; -webkit-tap-highlight-color: transparent; }
+      #splash { position: fixed; inset: 0; z-index: 9999; background: #0b0d10; display: grid; place-items: center; animation: sp-out 0.35s 1.25s ease-in forwards; -webkit-tap-highlight-color: transparent; }
       #splash .sp-wrap { position: relative; display: grid; justify-items: center; gap: 18px; transform: translateY(-4vh); }
       #splash svg { width: 230px; height: 140px; overflow: visible; filter: drop-shadow(0 0 14px rgba(var(--accent-rgb, 79, 195, 161), 0.35)); }
       #splash .sp-glow { position: absolute; left: 50%; top: 70px; margin: -150px 0 0 -150px; width: 300px; height: 300px; pointer-events: none; border-radius: 50%; background: radial-gradient(circle, rgba(var(--accent-rgb, 79, 195, 161), 0.35), rgba(var(--accent-rgb, 79, 195, 161), 0) 65%); opacity: 0; animation: sp-glow 0.9s 0.55s ease-out forwards; }
@@ -33,8 +34,8 @@
       #splash .sp-capL { transform-origin: right center; }
       #splash .sp-capR { transform-origin: left center; }
       #splash .sp-db { transform-box: fill-box; transform-origin: center; animation: sp-hit 0.18s 0.58s ease-out, sp-lift 0.45s 0.8s cubic-bezier(0.3, 0, 0.3, 1); }
-      #splash .sp-word { font: 800 26px/1 -apple-system, system-ui, sans-serif; letter-spacing: 0.5em; color: #eef1f4; padding-left: 0.5em; opacity: 0; animation: sp-word 0.5s 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
-      #splash .sp-word b { color: var(--accent, #4fc3a1); font-weight: 800; }
+      #splash .sp-word { font: 700 32px/1 'Barlow Condensed', -apple-system, system-ui, sans-serif; letter-spacing: 0.5em; color: #eef1f4; padding-left: 0.5em; opacity: 0; animation: sp-word 0.5s 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
+      #splash .sp-word b { color: var(--accent, #4fc3a1); font-weight: 700; }
       @keyframes sp-bar { to { transform: scaleX(1); } }
       @keyframes sp-in { 80% { opacity: 1; } to { transform: translateX(0); opacity: 1; } }
       @keyframes sp-cap { to { transform: scaleX(1); } }

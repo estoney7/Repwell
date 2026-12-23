@@ -12,8 +12,8 @@ const SHOW_DONE_MS = 6_000;
 /** How long the small "Rest done" chip stays before going away on its own. */
 const KEEP_CHIP_MS = 5 * 60_000;
 
-/** What comes after this rest: the exercise, which set, and its numbers. Tap it to go there. */
-function NextUp() {
+/** What comes after this rest: the exercise, which set, and its numbers. */
+function useNextUp(restLabel: string) {
   const { byId } = useExercises();
   const { unit } = useSettings();
   const w = useLiveQuery(() => runningWorkout(), []);
@@ -23,15 +23,9 @@ function NextUp() {
   const s = e.sets[pos.setIndex];
   const same = e.sets.filter((x) => (x.type === 'warmup') === (s.type === 'warmup'));
   const numbers = s.reps != null || s.sec != null ? setText(s, unit) : '';
-  return (
-    <button className="rest-next" onClick={askForNextSet}>
-      <span className="rest-next-k">Next</span>
-      <span className="grow clamp">{exerciseName(byId, e.exerciseId)}</span>
-      <span className="muted">{s.type === 'warmup' ? 'warm up' : 'set'} {same.indexOf(s) + 1}/{same.length}</span>
-      {numbers && <strong>{numbers}</strong>}
-      <Icon name="chevron" size={14} />
-    </button>
-  );
+  const name = exerciseName(byId, e.exerciseId);
+  const set = `${s.type === 'warmup' ? 'Warm up' : 'Set'} ${same.indexOf(s) + 1} of ${same.length}`;
+  return { name, set, numbers, same: name === restLabel };
 }
 
 /**
@@ -46,6 +40,7 @@ export function RestTimerBar() {
   const [t, setT] = useState<TimerState | null>(null);
   const [small, setSmall] = useState(false);
   const [, tick] = useState(0);
+  const next = useNextUp(t?.label ?? '');
   useEffect(() => subscribe((s) => { setT(s); setSmall(false); }), []);
   useEffect(() => {
     if (!t) return;
@@ -84,18 +79,34 @@ export function RestTimerBar() {
   }
   const pct = Math.min(100, (1 - left / t.totalSec) * 100);
   return (
-    <div className={`rest-bar ${done ? 'done' : ''}`} role="timer" aria-live="off">
+    <div className={`rest-bar ${done ? 'done' : ''} ${next && !next.same ? 'two' : ''}`} role="timer" aria-live="off">
       <div className="rest-fill" style={{ width: `${pct}%` }} />
       <div className="rest-row">
       <button className="rest-btn" onClick={() => adjustRest(-15)} aria-label="15 seconds less">-15</button>
       <button className="rest-mid" onClick={() => setSmall(true)} aria-label="Shrink the timer">
-        <div className="rest-time">{done ? 'Go' : formatClock(left)}</div>
-        <div className="small muted clamp">{done ? 'Rest is over' : `Rest · ${t.label}`}</div>
+        <span className="rest-time">{done ? 'Go' : formatClock(left)}</span>
+        <span className="rest-say">
+          {next?.same ? (
+            <>
+              <span>{next.set}</span>
+              {next.numbers && <strong>{next.numbers}</strong>}
+            </>
+          ) : (
+            <span>{done ? 'Rest is over' : 'Rest'}</span>
+          )}
+        </span>
       </button>
       <button className="rest-btn" onClick={() => adjustRest(15)} aria-label="15 seconds more">+15</button>
       <button className="rest-btn" onClick={stopRest}>{done ? 'Close' : 'Skip'}</button>
       </div>
-      <NextUp />
+      {next && !next.same && (
+        <button className="rest-next" onClick={askForNextSet}>
+          <span className="rest-next-k">Next</span>
+          <span className="grow clamp">{next.name}</span>
+          {next.numbers && <strong>{next.numbers}</strong>}
+          <Icon name="chevron" size={14} />
+        </button>
+      )}
     </div>
   );
 }

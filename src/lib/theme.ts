@@ -35,7 +35,7 @@ export const THEMES: { id: Theme; label: string }[] = [
   { id: 'black', label: 'True black' },
   { id: 'light', label: 'Light' }
 ];
-const BG: Record<Theme, string> = { dark: '#111418', black: '#000000', light: '#eef1f5' };
+const BG: Record<Theme, string> = { dark: '#0b0d10', black: '#000000', light: '#eef1f5' };
 
 /** On a light screen the accent is deepened (mixed with black) so text in it reads on white, with white ink on buttons. */
 export function deepen(rgb: string, keep = 0.55): { hex: string; rgb: string } {

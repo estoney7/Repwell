@@ -17,6 +17,10 @@ ChatGPT built Repwell code, which could not be recovered.
 - Every record has a permanent UUID. Library exercises use `lib:<Free Exercise DB id>`.
 - Weights are stored in kilograms; the lb or kg setting only changes the display.
 
+- Look (3.0): `src/design.css` sits on top of `src/styles.css` and sets type, colour, depth and motion.
+  Titles and numbers use Barlow Condensed (SIL Open Font License, `src/fonts/OFL.txt`), kept in the
+  app so it works offline. Surfaces are tinted by the accent chosen in Settings.
+
 ## Calculation rules
 
 - Estimated 1RM: Epley, weight x (1 + reps / 30); a single returns the weight.

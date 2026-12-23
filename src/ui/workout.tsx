@@ -40,7 +40,7 @@ import {
   setTemplateTimed,
   withFullWeights
 } from '../lib/workouts';
-import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, titleCase, useExercises, useLoadFactor, useNow, useSettings } from './common';
+import { CountUp, exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, titleCase, useExercises, useLoadFactor, useNow, useSettings } from './common';
 import { keepRowAbovePanel, SetStepper, SwipeRow } from './stepper';
 import { haptic } from '../lib/haptic';
 import { ReorderSheet } from './reorder';
@@ -60,7 +60,7 @@ import { jumpTo, onNextSet } from './jump';
 import { recordHint } from '../lib/recordHint';
 import { noteWithoutSwaps, programSwapNames } from '../lib/movement';
 import { ExerciseDetail } from './exercises';
-import { HomeScreen } from './home';
+import { HomeScreen, splitTitle } from './home';
 import { BackupReminder } from './unlock';
 import { cloudBackup } from '../lib/cloud';
 import { canHandOver, SendToHealthButton, shortcutUrl } from './health';
@@ -279,7 +279,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
         ) : (
           <div className="grow active-title" onClick={() => setEditingName(true)}>
             <div className="eyebrow">{day ? `${day} · ` : ''}Started {fmtTime(w.startedAt)}</div>
-            <h1>{title}</h1>
+            <h1>{splitTitle(title).main}{splitTitle(title).tag && <> <span className="hero-tag">{splitTitle(title).tag}</span></>}</h1>
           </div>
         )}
         <div className="head-actions">
@@ -796,12 +796,12 @@ function EntryCard({
               >
                 {prev ? setText(prev, unit, { noUnit: true }) : '-'}
               </button>
-              <button className={`num ${s.carried && !s.done ? 'carried' : ''}`} aria-label={`Set ${i + 1} weight`} onClick={(ev) => { keepRowAbovePanel(ev.currentTarget); setEditId(s.id); }}>
+              <button className={`num ${s.carried && !s.done ? 'carried' : ''} ${sizeClass(shown(s.weightKg))}`} aria-label={`Set ${i + 1} weight`} onClick={(ev) => { keepRowAbovePanel(ev.currentTarget); setEditId(s.id); }}>
                 {shown(s.weightKg) ?? ''}
                 {usesBar && perSide(shown(s.weightKg)) && <span className="per-side">{perSide(shown(s.weightKg))}</span>}
               </button>
-              <button className={`num ${s.carried && !s.done ? 'carried' : ''} ${range && s.done && s.type !== 'warmup' && s.reps != null ? (s.reps >= range.high ? 'r-top' : s.reps < range.low ? 'r-low' : '') : ''} ${s.done && s.reps == null && s.sec == null ? 'no-reps' : ''}`} aria-label={`Set ${i + 1} ${entry.timed ? 'time' : 'reps'}`} onClick={(ev) => { keepRowAbovePanel(ev.currentTarget); setEditId(s.id); }}>
-                {s.sec != null ? fmtSec(s.sec) : s.reps != null ? (entry.timed ? `${s.reps} reps` : s.reps) : s.done ? (entry.timed ? 'time?' : 'reps?') : ''}
+              <button className={`num ${s.carried && !s.done ? 'carried' : ''} ${range && s.done && s.type !== 'warmup' && s.reps != null ? (s.reps >= range.high ? 'r-top' : s.reps < range.low ? 'r-low' : '') : ''} ${s.done && s.reps == null && s.sec == null ? 'no-reps' : ''} ${sizeClass(repsText(s, entry.timed))}`} aria-label={`Set ${i + 1} ${entry.timed ? 'time' : 'reps'}`} onClick={(ev) => { keepRowAbovePanel(ev.currentTarget); setEditId(s.id); }}>
+                {repsText(s, entry.timed)}
               </button>
               <RirSelect rpe={s.rpe} label={`Set ${i + 1} reps in reserve`} onChange={(v) => onChange((e) => void (e.sets[i].rpe = v))} />
               <button className={`check ${s.done ? 'on' : ''} ${s.done && pop === s.id ? 'pop' : ''}`} aria-label={s.done ? 'Mark set not done' : 'Mark set done'} onClick={() => tick(s)}>
@@ -852,6 +852,19 @@ function EntryCard({
       </div>
     </div>
   );
+}
+
+/** What a set's reps box says: reps, a time, or a question when it was ticked off without either. */
+function repsText(s: LoggedSet, timed?: boolean): string {
+  if (s.sec != null) return fmtSec(s.sec);
+  if (s.reps != null) return timed ? `${s.reps} reps` : String(s.reps);
+  return s.done ? (timed ? 'time?' : 'reps?') : '';
+}
+
+/** Longer entries get smaller figures so nothing is cut off. */
+function sizeClass(v: string | number | null | undefined): string {
+  const n = String(v ?? '').length;
+  return /[a-z?]/i.test(String(v ?? '')) || n > 5 ? 'len6' : n > 3 ? 'len5' : '';
 }
 
 const RECORD_NAME: Record<PRKind, string> = { weight: 'heaviest weight', '1rm': 'estimated 1RM', volume: 'weight x reps in one set', reps: 'most reps at this weight', time: 'longest time' };
@@ -981,34 +994,56 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
   const prList = w.entries.flatMap((e) =>
     e.sets.filter((s) => prs.has(s.id)).map((s) => ({ ex: exerciseName(byId, e.exerciseId), s, kinds: prs.get(s.id)! }))
   );
+  const title = splitTitle(w.name.replace(/^day\s*\d+\s*[:.-]\s*/i, '') || w.name);
   return (
     <section>
       <FinishCelebration prs={prList.length} />
-      <header className="screen-head">
-        <div>
-          <h1>Workout saved</h1>
-          <div className="muted small">{w.name}{cmp.previous ? ` · compared with ${fmtDate(cmp.previous.startedAt, { month: 'short', day: 'numeric' })}` : ''}</div>
+      <header className="fin">
+        <div className="fin-top">
+          <span className="hero-label"><Icon name="check" size={14} /> Workout saved</span>
+          <span className="small">{fmtDate(w.startedAt, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
         </div>
+        <h1>{title.main}{title.tag && <> <span className="hero-tag">{title.tag}</span></>}</h1>
+        <div className="fin-nums">
+          <div>
+            <strong><CountUp value={cmp.durationMs} format={(v) => formatDuration(v)} /></strong>
+            <span>Time</span>
+            {cmp.prevDurationMs != null && <Delta v={Math.round((cmp.durationMs - cmp.prevDurationMs) / 60000)} text={(d) => `${d > 0 ? '+' : ''}${d} min`} neutral />}
+          </div>
+          <div>
+            <strong><CountUp value={cmp.sets} format={(v) => Math.round(v)} /></strong>
+            <span>Sets</span>
+            {cmp.prevSets != null && <Delta v={cmp.sets - cmp.prevSets} text={(d) => `${d > 0 ? '+' : ''}${d}`} />}
+          </div>
+          <div>
+            <strong><CountUp value={cmp.volumeKg} format={(v) => formatTotal(v, unit)} /></strong>
+            <span>{unit} lifted</span>
+            {cmp.prevVolumeKg != null && (
+              <Delta v={Math.round(toDisplay(cmp.volumeKg - cmp.prevVolumeKg, unit) ?? 0)} text={(d) => `${d > 0 ? '+' : d < 0 ? '-' : ''}${formatTotal(Math.abs(cmp.volumeKg - cmp.prevVolumeKg!), unit, true)}`} />
+            )}
+          </div>
+        </div>
+        {cmp.previous && <div className="fin-foot small">Compared with {fmtDate(cmp.previous.startedAt, { month: 'short', day: 'numeric' })}</div>}
       </header>
-      <div className="stats">
-        <div>
-          <span className="muted small">Time</span>
-          <strong>{formatDuration(cmp.durationMs)}</strong>
-          {cmp.prevDurationMs != null && <Delta v={Math.round((cmp.durationMs - cmp.prevDurationMs) / 60000)} text={(d) => `${d > 0 ? '+' : ''}${d} min`} neutral />}
+      {prList.length > 0 && (
+        <div className="card records">
+          <div className="panel-head">
+            <h3><Icon name="trophy" size={18} /> {prList.length === 1 ? 'New record' : `${prList.length} new records`}</h3>
+          </div>
+          <ul className="list">
+            {prList.map(({ ex, s, kinds }) => (
+              <li key={s.id}>
+                <span className="grow">
+                  <span className="clamp trow-name">{ex}</span>
+                  <span className="muted small">{kinds.map((k) => PR_LABEL[k]).join(', ')}</span>
+                </span>
+                <strong className="rec-val">{setText(s, unit)}</strong>
+              </li>
+            ))}
+          </ul>
         </div>
-        <div>
-          <span className="muted small">Sets</span>
-          <strong>{cmp.sets}</strong>
-          {cmp.prevSets != null && <Delta v={cmp.sets - cmp.prevSets} text={(d) => `${d > 0 ? '+' : ''}${d}`} />}
-        </div>
-        <div>
-          <span className="muted small">Volume</span>
-          <strong>{formatTotal(cmp.volumeKg, unit)} {unit}</strong>
-          {cmp.prevVolumeKg != null && (
-            <Delta v={Math.round(toDisplay(cmp.volumeKg - cmp.prevVolumeKg, unit) ?? 0)} text={(d) => `${d > 0 ? '+' : d < 0 ? '-' : ''}${formatTotal(Math.abs(cmp.volumeKg - cmp.prevVolumeKg!), unit, true)}`} />
-          )}
-        </div>
-      </div>
+      )}
+      <MusclesWorked w={w} />
       {cmp.exercises.length > 0 && (
         <div className="card sum-list">
           <div className="sum-row head">
@@ -1032,19 +1067,6 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
             </p>
           )}
         </div>
-      )}
-      <MusclesWorked w={w} />
-      {prList.length > 0 && (
-        <>
-          <h3>Personal records</h3>
-          <ul className="plain">
-            {prList.map(({ ex, s, kinds }) => (
-              <li key={s.id}>
-                {ex}: {setText(s, unit)} ({kinds.map((k) => PR_LABEL[k]).join(', ')})
-              </li>
-            ))}
-          </ul>
-        </>
       )}
       {!w.templateId && !saved && (
         <div className="card">

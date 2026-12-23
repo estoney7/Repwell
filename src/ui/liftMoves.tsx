@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { liftTrends, type Direction, type LiftTrend } from '../lib/liftTrend';
 import type { Workout } from '../lib/types';
-import { exerciseName, plural, useExercises } from './common';
+import { exerciseName, InfoNote, plural, useExercises } from './common';
 
 /** A small line of the last 10 sessions, coloured by where the lift is heading. */
 export function Spark({ t }: { t: LiftTrend }) {
@@ -38,6 +38,10 @@ export function LiftMoves({ workouts, onLift }: { workouts: Workout[]; onLift: (
     <div className="panel moves">
       <div className="panel-head">
         <h3>How your lifts are moving</h3>
+        <InfoNote label="How this is worked out">Best of the last 3 sessions against the 3 before, by estimated 1RM, reps or time. Climbing is 1% or more up, slipping 3% or more down. Lighter weeks after a break or in a deload are left out.</InfoNote>
+      </div>
+      <div className="moves-bar" aria-hidden="true">
+        {GROUPS.map(([d]) => inGroup(d).length > 0 && <i key={d} className={d} style={{ flexGrow: inGroup(d).length }} />)}
       </div>
       <div className="moves-pick" role="group" aria-label="Choose a group">
         {GROUPS.map(([d, label]) => (
@@ -70,7 +74,6 @@ export function LiftMoves({ workouts, onLift }: { workouts: Workout[]; onLift: (
       {rows.length > PREVIEW && (
         <button className="link small" onClick={() => setMore(!more)}>{more ? 'Show less' : `Show all ${rows.length}`}</button>
       )}
-      <p className="muted small moves-note">Best of the last 3 sessions against the 3 before, by estimated 1RM, reps or time. Climbing is 1% or more up, slipping 3% or more down. Lighter weeks after a break or in a deload are left out.</p>
     </div>
   );
 }
