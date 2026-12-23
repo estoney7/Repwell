@@ -83,10 +83,12 @@ export function drawShareCard(d: ShareData): HTMLCanvasElement {
 
   c.fillStyle = '#9aa5b1';
   c.font = font(600, 34);
-  c.fillText(d.date, 80, 236);
+  // "Back and Biceps (Strength)": the bracketed part goes with the date, so the name fits on its line.
+  const m = d.kind === 'workout' ? /^(.*\S)\s*\(([^()]{1,24})\)$/.exec(d.title.trim()) : null;
+  c.fillText(m ? `${d.date} · ${m[2]}` : d.date, 80, 236);
   c.fillStyle = '#eef1f4';
   c.font = font(800, d.kind === 'record' ? 84 : 76);
-  c.fillText(fit(c, d.kind === 'record' ? 'New record' : d.title, W - 160), 80, 330);
+  c.fillText(fit(c, d.kind === 'record' ? 'New record' : m ? m[1] : d.title, W - 160), 80, 330);
 
   let y = 400;
   if (d.kind === 'workout') {
@@ -117,10 +119,19 @@ export function drawShareCard(d: ShareData): HTMLCanvasElement {
   }
 
   // Best sets, records marked.
-  const lines = d.lines.slice(0, d.kind === 'record' ? 4 : 6);
-  for (const l of lines) {
-    const big = d.kind === 'record';
-    const h = big ? 170 : l.pr ? 134 : 104;
+  const big = d.kind === 'record';
+  const gap = 14;
+  const rowH = (l: ShareLine) => (big ? 170 : l.pr ? 126 : 92);
+  // As many as fit above the line at the bottom. Records get their place first; the workout's order is kept.
+  let room = H - 130 - y;
+  const keep = new Set<ShareLine>();
+  for (const l of [...d.lines.filter((x) => x.pr), ...d.lines.filter((x) => !x.pr)]) {
+    if (rowH(l) > room) break;
+    keep.add(l);
+    room -= rowH(l) + gap;
+  }
+  for (const l of d.lines.filter((x) => keep.has(x))) {
+    const h = rowH(l);
     c.fillStyle = l.pr ? `rgba(${d.accentRgb}, 0.16)` : 'rgba(255, 255, 255, 0.05)';
     roundRect(c, 80, y, W - 160, h, 24); c.fill();
     if (l.pr) {
@@ -130,13 +141,13 @@ export function drawShareCard(d: ShareData): HTMLCanvasElement {
     }
     c.fillStyle = '#eef1f4';
     c.font = font(700, big ? 42 : 36);
-    c.fillText(fit(c, l.name, W - 160 - 60 - (big ? 0 : 290)), 110, y + (big ? 64 : 64));
+    c.fillText(fit(c, l.name, W - 160 - 60 - (big ? 0 : 290)), 110, y + (big ? 64 : 58));
     c.font = font(800, big ? 64 : 38);
     c.fillStyle = l.pr ? d.accent : '#c4ccd4';
     if (big) c.fillText(l.best, 110, y + 140);
     else {
       const bw = c.measureText(l.best).width;
-      c.fillText(l.best, W - 110 - bw, y + 66);
+      c.fillText(l.best, W - 110 - bw, y + 60);
     }
     if (l.pr) {
       c.font = font(700, 28);
@@ -144,10 +155,9 @@ export function drawShareCard(d: ShareData): HTMLCanvasElement {
       const t = `★ ${l.pr}`;
       const pw = c.measureText(t).width;
       if (big) c.fillText(t, W - 110 - pw, y + 140);
-      else c.fillText(t, 110, y + 112);
+      else c.fillText(t, 110, y + 104);
     }
-    y += h + 18;
-    if (y > H - 200) break;
+    y += h + gap;
   }
 
   c.fillStyle = '#6b7682';
