@@ -226,6 +226,19 @@ export function muscleSets(workouts: Workout[], info: (exerciseId: string) => Mu
   return out;
 }
 
+/** The same count for sets still to do: what a template trains (2.48). */
+export function plannedMuscles(items: { exerciseId: string; sets: { type: string }[] }[], info: (exerciseId: string) => MuscleInfo | undefined): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const i of items) {
+    const ex = info(i.exerciseId);
+    const n = i.sets.filter((s) => s.type !== 'warmup').length;
+    if (!ex || !n) continue;
+    for (const m of ex.primaryMuscles) out.set(m, (out.get(m) ?? 0) + n * PRIMARY_SET_WEIGHT);
+    for (const m of ex.secondaryMuscles) out.set(m, (out.get(m) ?? 0) + n * SECONDARY_SET_WEIGHT);
+  }
+  return out;
+}
+
 /** Display only: a total like 143719.4 lb as "143,719", or "144k" when compact. */
 export function formatTotal(kg: number, unit: Unit, compact = false): string {
   const v = toDisplay(kg, unit) ?? 0;

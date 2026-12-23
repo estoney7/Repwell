@@ -13,7 +13,7 @@ import { SaveQueue } from '../lib/saveQueue';
 import { findPastWarmups, roundToStep, scaleWarmups } from '../lib/warmups';
 import { db, getSettings } from '../lib/db';
 import { nowIso } from '../lib/ids';
-import { formatClock, formatDuration, formatTotal, formatWeight, fromDisplay, prsInWorkout, toDisplay, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
+import { formatClock, formatDuration, formatTotal, formatWeight, fromDisplay, muscleSets, prsInWorkout, toDisplay, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
 import { startRest, stopRest, unlockAudio } from '../lib/timer';
 import type { LoggedSet, Template, Workout, WorkoutEntry } from '../lib/types';
 import {
@@ -26,6 +26,7 @@ import {
   lastEntryFor,
   makeEntry,
   nextInProgram,
+  nextSetPosition,
   restAfterSet,
   saveWorkout,
   startWorkout,
@@ -39,7 +40,7 @@ import {
   setTemplateTimed,
   withFullWeights
 } from '../lib/workouts';
-import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, useExercises, useLoadFactor, useNow, useSettings } from './common';
+import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, titleCase, useExercises, useLoadFactor, useNow, useSettings } from './common';
 import { keepRowAbovePanel, SetStepper, SwipeRow } from './stepper';
 import { haptic } from '../lib/haptic';
 import { ReorderSheet } from './reorder';
@@ -54,6 +55,10 @@ import { nextType, RirSelect, TYPE_LABEL } from './rir';
 import { dismissUndo, offerUndo } from '../lib/undo';
 import { ExercisePicker } from './exercisePicker';
 import { BigView } from './bigView';
+import { BodyMap } from './bodyMap';
+import { jumpTo, onNextSet } from './jump';
+import { recordHint } from '../lib/recordHint';
+import { noteWithoutSwaps, programSwapNames } from '../lib/movement';
 import { ExerciseDetail } from './exercises';
 import { HomeScreen } from './home';
 import { BackupReminder } from './unlock';
@@ -144,7 +149,8 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
   const now = useNow(15000);
   useWakeLock(settings.keepAwake);
 
-  const history = useLiveQuery(() => finishedWorkouts(), []) ?? [];
+  const loaded = useLiveQuery(() => finishedWorkouts(), []);
+  const history = loaded ?? [];
   // Left open: nothing ticked off for 2 hours or more. The finish estimate means nothing then.
   const idle = idleMs(w, now);
   const leftOpen = idle >= LEFT_OPEN_MS;
@@ -239,6 +245,16 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
     linkedNext: !!e.supersetId && w.entries[i + 1]?.supersetId === e.supersetId
   }));
 
+  const pos = nextSetPosition(w);
+  const nextEntry = pos ? w.entries[pos.entryIndex] : null;
+  const nextSetId = pos ? nextEntry!.sets[pos.setIndex].id : null;
+  const toNext = useRef(() => {});
+  toNext.current = () => nextEntry && nextSetId && jumpTo(nextEntry.id, nextSetId);
+  useEffect(() => onNextSet(() => toNext.current()), []);
+  const work = w.entries.flatMap((e) => e.sets.filter((x) => x.type !== 'warmup'));
+  // "Day 3: Back" reads as a small "Day 3" above "Back".
+  const [, day, title] = /^(day\s*\d+)\s*[:.-]\s*(.+)$/i.exec(w.name) ?? [null, '', w.name];
+
   const [reorder, setReorder] = useState(false);
   const [tools, setTools] = useState(false);
   const [big, setBig] = useState(false);
@@ -261,25 +277,49 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           />
         ) : (
-          <h1 onClick={() => setEditingName(true)}>{w.name}</h1>
+          <div className="grow active-title" onClick={() => setEditingName(true)}>
+            <div className="eyebrow">{day ? `${day} · ` : ''}Started {fmtTime(w.startedAt)}</div>
+            <h1>{title}</h1>
+          </div>
         )}
         <div className="head-actions">
           <button className="btn small" aria-label="Large text view" onClick={() => setBig(true)}>
             Aa
           </button>
           <button className="btn small" aria-label="Plate and one rep max calculators" onClick={() => setTools(true)}>
-            <Icon name="calc" size={16} /> Tools
+            <Icon name="calc" size={18} />
           </button>
           <button className="btn small primary" onClick={() => setEnding(true)}>
             Finish
           </button>
         </div>
       </header>
-      <p className="muted small">
-        Started {new Date(w.startedAt).toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' })} · {formatDuration(now - new Date(w.startedAt).getTime())} ·{' '}
-        {plural(workoutSetCount(w), 'set')} done
-        {remaining != null && <> · <span className="finish-at">done about {fmtClock(now + remaining)}</span></>}
-      </p>
+      <div className="wo-bar">
+        <div className="wo-stats small">
+          <span><strong>{work.filter((x) => x.done).length}</strong> <span className="muted">of {plural(work.length, 'set')}</span></span>
+          <span className="muted">{formatDuration(now - new Date(w.startedAt).getTime())}</span>
+          {remaining != null && <span className="finish-at">done about {fmtClock(now + remaining)}</span>}
+        </div>
+        {w.entries.length > 0 && (
+          <div className={`rail ${w.entries.length > 12 ? 'tight' : ''}`} role="group" aria-label="Go to an exercise">
+            {w.entries.map((e, i) => {
+              const done = e.sets.filter((x) => x.done).length;
+              const all = e.sets.length > 0 && done === e.sets.length;
+              return (
+                <button
+                  key={e.id}
+                  className={`rail-stop ${all ? 'all' : ''} ${nextEntry?.id === e.id ? 'now' : ''} ${groups[i].inGroup ? 'ss' : ''} ${groups[i].linkedNext ? 'joined' : ''}`}
+                  style={{ ['--p' as string]: `${e.sets.length ? (done / e.sets.length) * 100 : 0}%` }}
+                  aria-label={`Exercise ${i + 1}, ${exerciseName(byId, e.exerciseId)}, ${done} of ${plural(e.sets.length, 'set')} done`}
+                  onClick={() => jumpTo(e.id)}
+                >
+                  {all ? <Icon name="check" size={13} /> : i + 1}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
       {saveTrouble && (
         <div className="save-trouble small" role="alert">
           <span className="grow">The phone is not saving right now. Your sets are kept and Repwell keeps trying. If this stays, close the app fully and open it again.</span>
@@ -302,7 +342,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
           )}
         </p>
       )}
-      {w.entries.some((e) => e.sets.some((x) => x.carried && !x.done)) && (
+      {loaded && loaded.length < 5 && w.entries.some((e) => e.sets.some((x) => x.carried && !x.done)) && (
         <p className="carried-hint small">Grey numbers are from last time. Tick to keep them, or tap to change.</p>
       )}
 
@@ -316,6 +356,9 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
           templateId={w.templateId}
           group={groups[i]}
           prs={prs}
+          nextSetId={nextSetId}
+          recordFor={(set) => recordHint(w, entry, set, history)}
+          onSwap={() => setSwapFor(entry.id)}
           onOpen={() => setDetail(entry.exerciseId)}
           onMenu={() => setMenu(entry.id)}
           onComplete={(s) => completeSet(entry, s)}
@@ -495,6 +538,9 @@ function EntryCard({
   templateId,
   group,
   prs,
+  nextSetId,
+  recordFor,
+  onSwap,
   onOpen,
   onMenu,
   onComplete,
@@ -507,6 +553,10 @@ function EntryCard({
   templateId: string | null;
   group: { tag: string | null; size: number; inGroup: boolean; first: boolean; last: boolean; linkedNext: boolean };
   prs: Map<string, PRKind[]>;
+  /** The set to do next, marked in the list. */
+  nextSetId: string | null;
+  recordFor: (set: LoggedSet) => ReturnType<typeof recordHint>;
+  onSwap: () => void;
   onOpen: () => void;
   onMenu: () => void;
   onComplete: (s: LoggedSet) => void;
@@ -586,6 +636,9 @@ function EntryCard({
     ? `Like ${fmtDate(past.date, { month: 'short', day: 'numeric' })}${Math.abs((shown(past.workKg) ?? 0) - today) < 0.01 ? '' : `, scaled from ${shown(past.workKg)} to ${today} ${unit}`}`
     : 'Standard ramp for the bar';
   const cls = ['card', 'entry', group.inGroup ? 'superset' : '', group.first ? 'ss-first' : '', group.last ? 'ss-last' : ''].join(' ');
+  const swaps = useMemo(() => programSwapNames(entry.notes).length, [entry.notes]);
+  const note = useMemo(() => noteWithoutSwaps(entry.notes), [entry.notes]);
+  const record = useMemo(() => (editSet && !editSet.done ? recordFor(editSet) : null), [editSet]);
   let workingIndex = 0;
   // Compared with the same workout last time (not numbers borrowed from another day).
   const vs = last && !last.other ? compareWithLast(entry.sets, lastSets) : null;
@@ -601,7 +654,7 @@ function EntryCard({
   const bestNow = bestSet(entry.sets);
 
   return (
-    <div className={`${cls} ${folded ? 'folded' : ''}`} data-flip={entry.id}>
+    <div className={`${cls} ${folded ? 'folded' : ''}`} data-flip={entry.id} data-entry={entry.id}>
       {group.first && group.tag && (
         <div className="ss-label">
           Superset {group.tag[0]} <span className="ss-sub">{group.size} exercises, rest after the last</span>
@@ -613,7 +666,7 @@ function EntryCard({
           {exerciseName(byId, entry.exerciseId)}
         </button>
         {group.linkedNext ? (
-          <span className="muted small rest-chip">No rest, next exercise</span>
+          <span className="muted small rest-chip">No rest</span>
         ) : entry.restSec > 0 && (
           <button className="muted small rest-chip" aria-label="Start rest timer now" onClick={() => { unlockAudio(); startRest(entry.restSec, exerciseName(byId, entry.exerciseId)); }}>
             <Icon name="timer" size={14} /> {formatClock(entry.restSec)}
@@ -649,7 +702,12 @@ function EntryCard({
           <div className="small">Top of the range on every set. Next time, go up to {formatWeight(nextKg, unit)} {unit} x {range!.low}.</div>
         </div>
       )}
-      {entry.notes && <p className="muted small">{entry.notes}</p>}
+      {note && <p className="muted small">{note}</p>}
+      {swaps > 0 && !finished && (
+        <button className="swap-chip small" onClick={onSwap}>
+          <Icon name="refresh" size={14} /> {plural(swaps, 'swap option')} in the program
+        </button>
+      )}
       {showHint && hint && (
         <div className="coach-tip">
           <Icon name="trophy" size={16} />
@@ -714,7 +772,7 @@ function EntryCard({
         const pr = prs.get(s.id);
         return (
           <SwipeRow key={s.id} rightLabel={s.done ? 'Not done' : 'Done'} leftLabel="Delete" onRight={() => tick(s)} onLeft={() => removeSet(i)}>
-            <div className={`set-grid ${s.done ? 'done' : ''} ${editId === s.id ? 'editing' : ''}`}>
+            <div data-set={s.id} className={`set-grid ${s.done ? 'done' : ''} ${nextSetId === s.id ? 'next' : ''} ${editId === s.id ? 'editing' : ''}`}>
               <button
                 className={`set-type t-${s.type}`}
                 aria-label={`Set ${i + 1} type ${s.type}, tap to change`}
@@ -773,6 +831,7 @@ function EntryCard({
           onClose={() => setEditId(null)}
           timed={entry.timed ? { sec: editSet.sec ?? null, onSec: (v) => onChange((e) => { const x = e.sets.find((y) => y.id === editSet.id); if (x) { x.sec = v; x.reps = null; x.carried = undefined; } }) } : undefined}
           offer={spread.setId === editSet.id && spread.node}
+          record={record && recordText(record, editSet.reps)}
           offerHint={hasSetsLeft(entry.sets, editSet.id) ? 'Change the weight to use it on the sets left too.' : undefined}
           info={stepperInfo(shown(editSet.weightKg), editSet.reps, editSet.sec ?? null)}
           onTools={() => { setToolsFor({ w: shown(editSet.weightKg), r: editSet.reps }); setEditId(null); }}
@@ -793,6 +852,14 @@ function EntryCard({
       </div>
     </div>
   );
+}
+
+const RECORD_NAME: Record<PRKind, string> = { weight: 'heaviest weight', '1rm': 'estimated 1RM', volume: 'weight x reps in one set', reps: 'most reps at this weight', time: 'longest time' };
+
+/** What the set being entered needs for a record, or which one it would set as it stands. */
+function recordText(r: NonNullable<ReturnType<typeof recordHint>>, reps: number | null): string {
+  const what = RECORD_NAME[r.kinds.includes('weight') ? 'weight' : r.kinds.includes('1rm') ? '1rm' : r.kinds[0]];
+  return reps != null && reps >= r.reps ? `Would be a record: ${what}` : `${plural(r.reps, 'rep')} would be a record: ${what}`;
 }
 
 /** "at 6:42 p.m., 3 h 5 min ago", with the day when it was not today. */
@@ -966,6 +1033,7 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
           )}
         </div>
       )}
+      <MusclesWorked w={w} />
       {prList.length > 0 && (
         <>
           <h3>Personal records</h3>
@@ -1015,6 +1083,26 @@ function Summary({ w, planned, onDone }: { w: Workout; planned: Workout; onDone:
         Done
       </button>
     </section>
+  );
+}
+
+/** The muscles this workout trained, on the figure and as a short list. */
+function MusclesWorked({ w }: { w: Workout }) {
+  const { byId } = useExercises();
+  const sets = useMemo(() => muscleSets([w], (id) => byId.get(id), new Date(0), new Date(8e15)), [w, byId]);
+  const top = [...sets].sort((a, b) => b[1] - a[1]);
+  if (!top.length) return null;
+  return (
+    <div className="card worked">
+      <BodyMap values={sets} label="Muscles this workout trained" />
+      <ul className="worked-list small">
+        <li className="worked-head">Muscles worked</li>
+        {top.slice(0, 6).map(([m, n]) => (
+          <li key={m}><span>{titleCase(m)}</span><strong>{plural(n, 'set')}</strong></li>
+        ))}
+        {top.length > 6 && <li className="muted">and {top.length - 6} more</li>}
+      </ul>
+    </div>
   );
 }
 

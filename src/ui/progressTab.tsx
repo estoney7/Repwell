@@ -22,6 +22,8 @@ import { fmtSec } from '../lib/timed';
 import { isWeightMetric, METRIC_LABEL, METRIC_SHORT, metricsFor, sessionValue, workingSetsOf, type Metric } from '../lib/trend';
 import { averageMs, fmtLength, timeByWorkout } from '../lib/duration';
 import { addDays, monthKey } from '../lib/weeks';
+import { LiftMoves, Spark } from './liftMoves';
+import { liftTrends } from '../lib/liftTrend';
 
 type View = 'overview' | 'log' | 'lifts' | 'body' | 'muscles';
 const VIEWS: [View, string][] = [['overview', 'Overview'], ['log', 'Log'], ['lifts', 'Lifts'], ['body', 'Body'], ['muscles', 'Muscles']];
@@ -154,7 +156,7 @@ function Overview({ workouts, templates, onLift, onLog }: { workouts: Workout[];
         </div>
       </div>
 
-      <TimePerWorkout workouts={workouts} templates={templates} />
+      <LiftMoves workouts={workouts} onLift={onLift} />
 
       <HeatMap workouts={workouts} onOpen={setOpen} />
 
@@ -177,6 +179,8 @@ function Overview({ workouts, templates, onLift, onLog }: { workouts: Workout[];
       </div>
 
       <RecentPRs finished={workouts} limit={6} />
+
+      <TimePerWorkout workouts={workouts} templates={templates} />
 
       {top.length > 0 && (
         <div className="panel">
@@ -231,8 +235,9 @@ function TimePerWorkout({ workouts, templates }: { workouts: Workout[]; template
           <li key={r.key} className="tp-row">
             <span className="grow">
               <span className="clamp trow-name">{r.name}</span>
-              <span className="muted small">{r.n === 1 ? 'Done once' : `${r.n} times, ${fmtLength(r.shortestMs)} to ${fmtLength(r.longestMs)}`}</span>
-              <span className="muted small">Last {fmtDate(r.lastAt, { month: 'short', day: 'numeric' })}: {fmtLength(r.lastMs)}</span>
+              <span className="muted small">
+                {r.n === 1 ? 'Done once' : `${fmtLength(r.shortestMs)} to ${fmtLength(r.longestMs)}, last ${fmtLength(r.lastMs)}`}
+              </span>
             </span>
             <strong className="tp-avg">{fmtLength(r.avgMs)}</strong>
           </li>
@@ -409,6 +414,7 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
     return [...m.values()].map((s) => ({ ...s, fits: metricsFor(s.sets) })).sort((a, b) => b.sessions - a.sessions);
   }, [workouts]);
   const selected = selectedId ?? stats[0]?.id ?? null;
+  const moves = useMemo(() => new Map(liftTrends(workouts).map((t) => [t.id, t])), [workouts]);
 
   // Only the charts this lift has numbers for: reps for body weight, seconds for holds.
   const { can, best: fits } = stats.find((s) => s.id === selected)?.fits ?? metricsFor([]);
@@ -511,6 +517,7 @@ function Lifts({ workouts, selectedId, onSelect }: { workouts: Workout[]; select
                   <span className="clamp trow-name">{exerciseName(byId, s.id)}</span>
                   <span className="muted small">{plural(s.sessions, 'session')} · last {fmtDate(s.last, { month: 'short', day: 'numeric' })}</span>
                 </span>
+                {moves.has(s.id) && <Spark t={moves.get(s.id)!} />}
                 {s.fits.best === '1rm' ? s.best1rm > 0 && <span className="lift-best"><span className="muted small">1RM</span> {formatWeight(s.best1rm, unit)}</span>
                   : s.fits.best === 'time' ? <span className="lift-best"><span className="muted small">Longest</span> {fmtSec(s.bestSec)}</span>
                   : s.bestReps > 0 && <span className="lift-best"><span className="muted small">Reps</span> {s.bestReps}</span>}

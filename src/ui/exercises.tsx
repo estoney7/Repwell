@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, saveSettings } from '../lib/db';
 import { guessLoadCount, isDumbbell } from '../lib/load';
@@ -120,13 +120,27 @@ export interface ChartOverlay {
  * dashed line on its own scale over the same dates, so both trends fill the height.
  */
 export function TrendChart({ points, unit, label = 'Best estimated 1RM per session', overlay }: { points: { t: number; v: number }[]; unit: string; label?: string; overlay?: ChartOverlay | null }) {
+  const [at, setAt] = useState<number | null>(null);
+  const gid = useId().replace(/:/g, '');
   if (points.length < 2) return null;
-  const W = 320, H = 120, P = 8;
+  const W = 320, H = 132, P = 8;
   const xs = points.map((p) => p.t), ys = points.map((p) => p.v);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
   const sx = (t: number) => P + ((t - x0) / (x1 - x0 || 1)) * (W - 2 * P);
   const sy = (v: number) => H - P - ((v - y0) / (y1 - y0 || 1)) * (H - 2 * P);
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join(' ');
+  // Slide a finger along the chart to read one session.
+  const near = (e: React.PointerEvent<SVGSVGElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = ((e.clientX - box.left) / box.width) * W;
+    let best = 0;
+    points.forEach((p, i) => { if (Math.abs(sx(p.t) - x) < Math.abs(sx(points[best].t) - x)) best = i; });
+    setAt(best);
+  };
+  const shown = at != null && points[at] ? points[at] : null;
+  const top = points.reduce((b, p) => (p.v > b.v ? p : b), points[0]);
+  const end = points[points.length - 1];
+  const day = (t: number) => fmtDate(new Date(t).toISOString(), x1 - x0 > 300 * 86_400_000 ? { month: 'short', year: 'numeric' } : { month: 'short', day: 'numeric' });
   const ov = overlay ? overlayInRange(overlay.points, x0, x1) : [];
   let od = '', oy0 = 0, oy1 = 0, osy = (v: number) => v;
   if (ov.length >= 2) {
@@ -140,13 +154,30 @@ export function TrendChart({ points, unit, label = 'Best estimated 1RM per sessi
   }
   return (
     <figure className="chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}, ${points.length} sessions${od ? `, with ${overlay!.label.toLowerCase()}` : ''}`}>
+      <svg className="chart-touch" onPointerDown={near} onPointerMove={(e) => (e.buttons || e.pointerType === 'mouse') && near(e)} onPointerLeave={() => setAt(null)} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${label}, ${points.length} sessions${od ? `, with ${overlay!.label.toLowerCase()}` : ''}`}>
         {od && <path className="chart-overlay" d={od} fill="none" />}
-        <path d={d} fill="none" stroke="var(--accent)" strokeWidth={2} />
-        {points.map((p) => (
-          <circle key={p.t} cx={sx(p.t)} cy={sy(p.v)} r={3} fill="var(--accent)" />
-        ))}
+        <defs>
+          <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="var(--accent)" stopOpacity={0.32} />
+            <stop offset="1" stopColor="var(--accent)" stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <path d={`${d} L${sx(end.t).toFixed(1)},${H} L${sx(points[0].t).toFixed(1)},${H} Z`} fill={`url(#${gid})`} />
+        <path d={d} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        {points.length <= 24 && points.map((p) => <circle key={p.t} cx={sx(p.t)} cy={sy(p.v)} r={2.4} fill="var(--accent)" />)}
+        <circle cx={sx(top.t)} cy={sy(top.v)} r={4} className="chart-top" />
+        {shown && (
+          <>
+            <line x1={sx(shown.t)} x2={sx(shown.t)} y1={0} y2={H} className="chart-line" />
+            <circle cx={sx(shown.t)} cy={sy(shown.v)} r={4.5} className="chart-dot" />
+          </>
+        )}
       </svg>
+      <div className="chart-axis small muted" aria-hidden="true">
+        <span>{day(x0)}</span>
+        {shown ? <strong>{fmtDate(new Date(shown.t).toISOString(), { month: 'short', day: 'numeric', year: 'numeric' })}: {fmtOv(shown.v)} {unit}</strong> : <span className="chart-best"><i /> Best {fmtOv(top.v)}, {day(top.t)}</span>}
+        <span>{day(x1)}</span>
+      </div>
       <figcaption className="muted small">
         {od ? <span className="chart-key accent" aria-hidden="true" /> : null}
         {label}, {Math.round(y0)} to {Math.round(y1)} {unit}

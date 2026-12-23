@@ -22,6 +22,11 @@ ChatGPT built Repwell code, which could not be recovered.
 - Estimated 1RM: Epley, weight x (1 + reps / 30); a single returns the weight.
 - Working sets: ticked off, not warmups, reps (or seconds) above 0. Only working sets count
   toward records and volume.
+- Lift trends (2.48, `src/lib/liftTrend.ts`): best of the last 3 sessions against the 3 before, by
+  estimated 1RM, reps or time. Climbing is 1% or more up, slipping 3% or more down. Workouts started
+  lighter on purpose are left out. Only reads history; 1RM, records and volume are unchanged.
+- Body map (2.48, `src/ui/bodyMap.tsx`): shaded against the most trained muscle shown, using the same
+  set counts as Sets per muscle.
 - Timed sets (2.47): an exercise is counted in reps or in seconds. The choice comes from the
   template, else how it was logged last time, else a time in the target (`3 x 45 s`) or the kind
   of exercise (planks, holds, carries, cardio). Seconds never count as reps, volume or 1RM.

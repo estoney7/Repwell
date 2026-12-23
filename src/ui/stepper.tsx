@@ -113,7 +113,8 @@ export function SetStepper({
   focus,
   timed,
   offer,
-  offerHint
+  offerHint,
+  record
 }: {
   title: string;
   unit: string;
@@ -135,6 +136,8 @@ export function SetStepper({
   offer?: ReactNode;
   /** Shown in the offer's place until there is one, so the buttons above never move under a thumb. */
   offerHint?: string;
+  /** What this set needs for a record. */
+  record?: string | null;
 }) {
   // The stopwatch counts from a clock time, so it stays right if the screen sleeps.
   // However the panel is left, a running stopwatch is stopped and its time kept.
@@ -206,6 +209,7 @@ export function SetStepper({
             {since == null ? 'Start stopwatch' : <><strong className="hold-clock">{formatClock(elapsed)}</strong> Stop</>}
           </button>
         )}
+        {record && <div className="stp-record small"><Icon name="trophy" size={14} /> {record}</div>}
         {(info || onTools) && (
           <div className="stp-info">
             <span className="grow">{info}</span>

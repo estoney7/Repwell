@@ -64,6 +64,9 @@ export async function activeWorkout(): Promise<Workout | undefined> {
   return open[0];
 }
 
+/** The open workout, read only: newest first, so it is found at once. For live queries, which must not write. */
+export const runningWorkout = (): Promise<Workout | undefined> => db.workouts.orderBy('startedAt').reverse().filter((w) => w.endedAt == null).first();
+
 /*
  * Finished workouts, newest first, kept in memory. Every exercise card asks for "last
  * time", and each set ticked saves the active workout, so reading the whole table each
@@ -594,31 +597,34 @@ export function nextInProgram(templates: Template[], workouts: Workout[], progra
 }
 
 /**
- * The set to do next: the first set not ticked off, going down the list. In a
- * superset, the exercise in the group with the fewest sets done goes next, so the
- * group alternates round by round.
+ * The set to do next: the first one not ticked, taking turns inside a superset. It carries
+ * on from the exercise ticked last (2.48), so jumping ahead when a machine is busy does not
+ * send you back to the skipped one until the ones after it are done.
  */
 export function nextSetPosition(w: Workout): { entryIndex: number; setIndex: number } | null {
-  for (let i = 0; i < w.entries.length; i++) {
-    const e = w.entries[i];
-    if (!e.sets.some((s) => !s.done)) continue;
-    let pick = i;
-    if (e.supersetId) {
-      let best = Infinity;
-      for (let j = 0; j < w.entries.length; j++) {
-        const g = w.entries[j];
-        if (g.supersetId !== e.supersetId || !g.sets.some((s) => !s.done)) continue;
-        const doneCount = g.sets.filter((s) => s.done).length;
-        if (doneCount < best) {
-          best = doneCount;
-          pick = j;
-        }
-      }
-    }
-    const setIndex = w.entries[pick].sets.findIndex((s) => !s.done);
-    return { entryIndex: pick, setIndex };
+  const open = (e: WorkoutEntry) => e.sets.some((s) => !s.done);
+  let at = 0;
+  let latest = '';
+  w.entries.forEach((e, i) => {
+    for (const s of e.sets) if (s.done && s.completedAt && s.completedAt > latest) [latest, at] = [s.completedAt, i];
+  });
+  // Start of the superset the last ticked set belongs to, since it goes round.
+  const ss = w.entries[at]?.supersetId;
+  while (ss && w.entries[at - 1]?.supersetId === ss) at--;
+  const order = [...w.entries.keys()].map((_, k, all) => (at + k) % all.length);
+  const i = order.find((k) => open(w.entries[k]));
+  if (i == null) return null;
+  const e = w.entries[i];
+  let pick = i;
+  if (e.supersetId) {
+    let best = Infinity;
+    w.entries.forEach((g, j) => {
+      if (g.supersetId !== e.supersetId || !open(g)) return;
+      const doneCount = g.sets.filter((s) => s.done).length;
+      if (doneCount < best) [best, pick] = [doneCount, j];
+    });
   }
-  return null;
+  return { entryIndex: pick, setIndex: w.entries[pick].sets.findIndex((s) => !s.done) };
 }
 
 /**

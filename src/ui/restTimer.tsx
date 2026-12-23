@@ -1,12 +1,38 @@
 import { useEffect, useState } from 'react';
 import { formatClock } from '../lib/calc';
 import { adjustRest, checkDone, remainingSec, stopRest, subscribe, type TimerState } from '../lib/timer';
-import { useSettings } from './common';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { nextSetPosition, runningWorkout } from '../lib/workouts';
+import { setText } from '../lib/timed';
+import { exerciseName, Icon, useExercises, useSettings } from './common';
+import { askForNextSet } from './jump';
 
 /** How long the big "Go" bar stays before shrinking to the small chip. */
 const SHOW_DONE_MS = 6_000;
 /** How long the small "Rest done" chip stays before going away on its own. */
 const KEEP_CHIP_MS = 5 * 60_000;
+
+/** What comes after this rest: the exercise, which set, and its numbers. Tap it to go there. */
+function NextUp() {
+  const { byId } = useExercises();
+  const { unit } = useSettings();
+  const w = useLiveQuery(() => runningWorkout(), []);
+  const pos = w ? nextSetPosition(w) : null;
+  if (!w || !pos) return null;
+  const e = w.entries[pos.entryIndex];
+  const s = e.sets[pos.setIndex];
+  const same = e.sets.filter((x) => (x.type === 'warmup') === (s.type === 'warmup'));
+  const numbers = s.reps != null || s.sec != null ? setText(s, unit) : '';
+  return (
+    <button className="rest-next" onClick={askForNextSet}>
+      <span className="rest-next-k">Next</span>
+      <span className="grow clamp">{exerciseName(byId, e.exerciseId)}</span>
+      <span className="muted">{s.type === 'warmup' ? 'warm up' : 'set'} {same.indexOf(s) + 1}/{same.length}</span>
+      {numbers && <strong>{numbers}</strong>}
+      <Icon name="chevron" size={14} />
+    </button>
+  );
+}
 
 /**
  * Rest timer pinned above the tab bar. Tap the time to shrink it to a small chip in
@@ -60,6 +86,7 @@ export function RestTimerBar() {
   return (
     <div className={`rest-bar ${done ? 'done' : ''}`} role="timer" aria-live="off">
       <div className="rest-fill" style={{ width: `${pct}%` }} />
+      <div className="rest-row">
       <button className="rest-btn" onClick={() => adjustRest(-15)} aria-label="15 seconds less">-15</button>
       <button className="rest-mid" onClick={() => setSmall(true)} aria-label="Shrink the timer">
         <div className="rest-time">{done ? 'Go' : formatClock(left)}</div>
@@ -67,6 +94,8 @@ export function RestTimerBar() {
       </button>
       <button className="rest-btn" onClick={() => adjustRest(15)} aria-label="15 seconds more">+15</button>
       <button className="rest-btn" onClick={stopRest}>{done ? 'Close' : 'Skip'}</button>
+      </div>
+      <NextUp />
     </div>
   );
 }

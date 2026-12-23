@@ -3,7 +3,7 @@ import { finishedWorkouts } from '../lib/workouts';
 import { useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
-import { formatDuration, formatTotal, prsInWorkout, weekStart, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
+import { formatDuration, formatTotal, muscleSets, plannedMuscles, prsInWorkout, weekStart, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
 import { parseBackup, restoreBackup } from '../lib/backup';
 import { nextInProgram, programRound, startWorkout, type Ease, type ProgramRound } from '../lib/workouts';
 import { deloadOn } from '../lib/progression';
@@ -20,6 +20,7 @@ import { GymSelect } from './gyms';
 import { usePlan, useSchedule } from './schedule';
 import { oldestWeekOffset, weekFrom, weekLabel } from '../lib/weeks';
 import { useSwipePages } from './weekSwipe';
+import { BodyMap } from './bodyMap';
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
@@ -127,16 +128,21 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
     const w = todayPlan.workout;
     return (
       <div className="hero done">
-        <div className="hero-label"><Icon name="check" size={14} /> Done today</div>
-        <div className="hero-title">{todayPlan.template?.name ?? w?.name}</div>
-        {w && (
-          <div className="hero-meta">
-            {knownMs(w) != null && `${formatDuration(knownMs(w)!)} · `}{plural(workoutSetCount(w), 'set')}
+        <div className="hero-top">
+          <div className="grow">
+            <div className="hero-label"><Icon name="check" size={14} /> Done today</div>
+            <div className="hero-title">{todayPlan.template?.name ?? w?.name}</div>
+            {w && (
+              <div className="hero-meta">
+                {knownMs(w) != null && `${formatDuration(knownMs(w)!)} · `}{plural(workoutSetCount(w), 'set')}
+              </div>
+            )}
+            {nextTrain?.template && (
+              <div className="hero-meta">Next: {nextTrain.template.name}, {nextTrain.date.toLocaleDateString('en-CA', { weekday: 'long' })}</div>
+            )}
           </div>
-        )}
-        {nextTrain?.template && (
-          <div className="hero-meta">Next: {nextTrain.template.name}, {nextTrain.date.toLocaleDateString('en-CA', { weekday: 'long' })}</div>
-        )}
+          {w && <BodyMap className="mini" values={muscleSets([w], (id) => byId.get(id), new Date(0), new Date(8e15))} />}
+        </div>
         {round && <RoundLine round={round} />}
       </div>
     );
@@ -149,9 +155,14 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
         <div className="hero-label">Rest day · {program}</div>
         {t ? (
           <>
-            <div className="hero-title">Next: {t.name}</div>
-            <div className="hero-meta">{nextTrain!.date.toLocaleDateString('en-CA', { weekday: 'long' })} · {templateMeta(t)}</div>
-            <FinishTime t={t} finished={finished} />
+            <div className="hero-top">
+              <div className="grow">
+                <div className="hero-title">Next: {t.name}</div>
+                <div className="hero-meta">{nextTrain!.date.toLocaleDateString('en-CA', { weekday: 'long' })} · {templateMeta(t)}</div>
+                <FinishTime t={t} finished={finished} />
+              </div>
+              <PlannedMap t={t} />
+            </div>
             {easeNote(t)}
             {round && <RoundLine round={round} />}
             <button className="btn block" onClick={() => onStart(t, easeFor(t))}>Train anyway</button>
@@ -191,12 +202,15 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
           {isSuggested ? (todayPlan ? 'Today' : 'Up next') : 'Your pick'} · {picked.program}
           {position(picked)}
         </div>
-        <div className="hero-title">{shortName(picked)}</div>
-        <div className="hero-meta">
-          {templateMeta(picked)}
-          {last ? ` · last done ${fmtDate(last.startedAt, { month: 'short', day: 'numeric' })}` : ''}
+        <div className="hero-top">
+          <div className="grow">
+            <div className="hero-title">{shortName(picked)}</div>
+            <div className="hero-meta">{templateMeta(picked)}</div>
+            {last && <div className="hero-meta">Last done {fmtDate(last.startedAt, { month: 'short', day: 'numeric' })}</div>}
+            <FinishTime t={picked} finished={finished} />
+          </div>
+          <PlannedMap t={picked} />
         </div>
-        <FinishTime t={picked} finished={finished} />
         <div className="hero-preview">{preview(picked)}</div>
         {canPick && (
           <div className="day-pick" role="radiogroup" aria-label="Choose a day">
@@ -235,6 +249,13 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
       <div className="hero-meta">Or put your templates in a program and set a schedule on the Templates tab, and the next workout will show here.</div>
     </div>
   );
+}
+
+/** The muscles a day trains, on a small figure. */
+function PlannedMap({ t }: { t: Template }) {
+  const { byId } = useExercises();
+  const values = useMemo(() => plannedMuscles(t.items, (id) => byId.get(id)), [t, byId]);
+  return values.size ? <BodyMap className="mini" values={values} label={`${shortName(t)} trains`} /> : null;
 }
 
 /** "Round 4 · 3 of 8 done", a thin progress bar, and a tap for the list of days. */
@@ -646,10 +667,10 @@ function QuickTemplates({ templates, finished, onStart }: { templates: Template[
               {t.program && t.programOrder ? <span className="order">{t.programOrder}</span> : <span className="order blank"><Icon name="list" size={15} /></span>}
               <span className="grow">
                 <span className="clamp trow-name">{shortName(t)}</span>
-                <span className="muted small">
-                  {templateMeta(t)}
-                  {lastDone.get(t.id) ? ` · ${fmtDate(lastDone.get(t.id)!, { month: 'short', day: 'numeric' })}` : ''}
-                  {lengths.get(t.id) ? ` · about ${lengths.get(t.id)}` : ''}
+                <span className="muted small clamp">
+                  {plural(t.items.reduce((n, i) => n + i.sets.length, 0), 'set')}
+                  {lengths.get(t.id) ? ` · ${lengths.get(t.id)}` : ''}
+                  {lastDone.get(t.id) ? ` · last ${fmtDate(lastDone.get(t.id)!, { month: 'short', day: 'numeric' })}` : ''}
                 </span>
               </span>
               <span className="play" aria-label={`Start ${t.name}`}><Icon name="play" size={14} /></span>
@@ -671,8 +692,8 @@ function FinishTime({ t, finished }: { t: Template; finished: Workout[] }) {
     <div className="hero-finish">
       <Icon name="timer" size={15} />
       <span>
-        <strong>Takes about {fmtLength(ms)}</strong> · done by {fmtClock(now + est.ms)}
-        <span className="hero-finish-basis"> · {basisText(est)}</span>
+        <strong>About {fmtLength(ms)}</strong> <span className="nowrap">done by {fmtClock(now + est.ms)}</span>
+        <span className="hero-finish-basis">{basisText(est)}</span>
       </span>
     </div>
   );

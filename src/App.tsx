@@ -15,6 +15,7 @@ import { bgValue, SettingsScreen } from './ui/settings';
 import { applyAccent } from './lib/theme';
 import { RestTimerBar } from './ui/restTimer';
 import { UndoBar } from './ui/undoBar';
+import { runningWorkout } from './lib/workouts';
 
 const TABS = [
   { id: 'workout', label: 'Workout', icon: 'dumbbell' },
@@ -50,6 +51,7 @@ export function App() {
   const settings = useLiveQuery(() => getSettings(), []) ?? DEFAULT_SETTINGS;
   useEffect(() => applyAccent(settings.accent, settings.theme), [settings.accent, settings.theme]);
   const custom = useLiveQuery(() => db.customExercises.toArray(), []);
+  const running = useLiveQuery(async () => !!(await runningWorkout()), []);
   const [library, setLibrary] = useState<Exercise[]>([]);
 
   useEffect(() => {
@@ -138,7 +140,10 @@ export function App() {
         <nav className="tabs">
           {TABS.map((t) => (
             <button key={t.id} className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
-              <Icon name={t.icon} size={22} />
+              <i className="tab-ico">
+                <Icon name={t.icon} size={22} />
+                {t.id === 'workout' && running && tab !== 'workout' && <b className="tab-live" aria-label="Workout running" />}
+              </i>
               <span>{t.label}</span>
             </button>
           ))}

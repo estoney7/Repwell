@@ -202,6 +202,15 @@ export function programSwapNames(notes: string | undefined): string[] {
   return line.split(/,|\bor\b/i).map((x) => x.trim()).filter(Boolean);
 }
 
+/** A program note without its swap options, which the workout shows as a button instead (2.48). */
+export function noteWithoutSwaps(notes: string | undefined): string {
+  return (notes ?? '')
+    .replace(/swap options?\s*:\s*[^\n]*?(?=\.\s|\.?$|\.?\n)\.?/im, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/^ +/gm, '')
+    .trim();
+}
+
 /** Gear for a new custom exercise, read from its name. */
 export function gearFromName(name: string, fallback: string): string {
   const k = moveKey(name).split(' ');
