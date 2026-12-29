@@ -167,7 +167,9 @@ export function SetStepper({
     b.left = '0';
     b.right = '0';
     b.width = '100%';
+    document.body.classList.add('stp-open');
     return () => {
+      document.body.classList.remove('stp-open');
       Object.assign(b, prev);
       window.scrollTo(0, y);
     };
@@ -183,7 +185,7 @@ export function SetStepper({
       <div className="stp-panel" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="stp-head">
           <span className="stp-title"><span className="clamp">{title.replace(/ · [^·]*$/, '')}</span><span>{title.match(/ · [^·]*$/)?.[0]}</span></span>
-          <button className="link" onClick={() => { settle(); onClose(); }}>Done</button>
+          <button className="link" onClick={() => { settle(); onClose(); }}>Close</button>
         </div>
         <div className="stp-grid">
           <Stepper label={`Weight (${unit})`} value={weight} step={weightStep} big={weightStep * 4} fine={weightStep / 2} onChange={onWeight} startTyping={focus === 'weight'} />
@@ -212,24 +214,30 @@ export function SetStepper({
         )}
         {(offer || offerHint) && <div className="stp-offer">{offer || <span className="muted small">{offerHint}</span>}</div>}
         <button
-          className={`btn block big ${done ? '' : 'primary'}`}
+          className="btn block big primary"
           onClick={() => {
             settle();
-            onTick();
+            if (!done) onTick();
             onClose();
           }}
         >
-          <Icon name="check" size={20} /> {done ? 'Mark not done' : 'Tick off this set'}
+          <Icon name="check" size={20} /> {done ? 'Save' : 'Tick off this set'}
         </button>
+        {/* Small and apart: the big button never takes a tick away (3.3.1). */}
+        {done && <button className="link stp-undo" onClick={() => { settle(); onTick(); onClose(); }}>Mark not done</button>}
       </div>
     </div>,
     document.body
   );
 }
 
+/** A thumb that slid less than this while pressing a button still meant to tap it. */
+const SLIPPED_TAP_PX = 32;
+
 /**
  * Row that follows a sideways swipe: right to tick it off, left to delete.
- * Taps on the buttons inside keep working; only a clear sideways drag moves the row.
+ * Taps on the buttons inside keep working, also when the thumb slips sideways a little;
+ * only a clear sideways drag moves the row.
  */
 export function SwipeRow({ children, onRight, onLeft, rightLabel, leftLabel }: { children: ReactNode; onRight: () => void; onLeft: () => void; rightLabel: string; leftLabel: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -241,6 +249,8 @@ export function SwipeRow({ children, onRight, onLeft, rightLabel, leftLabel }: {
     const box = wrap.current!;
     let x0 = 0, y0 = 0, dx = 0;
     let state: 'idle' | 'maybe' | 'drag' = 'idle';
+    let furthest = 0;
+    let pressed: HTMLElement | null = null;
     const TH = 80;
     const set = (x: number, anim = false) => {
       el.style.transition = anim ? 'transform 0.2s ease-out' : 'none';
@@ -253,6 +263,8 @@ export function SwipeRow({ children, onRight, onLeft, rightLabel, leftLabel }: {
       x0 = e.touches[0].clientX;
       y0 = e.touches[0].clientY;
       dx = 0;
+      furthest = 0;
+      pressed = (e.target as Element).closest<HTMLElement>('button:not(:disabled)');
       state = 'maybe';
     };
     const move = (e: TouchEvent) => {
@@ -271,15 +283,19 @@ export function SwipeRow({ children, onRight, onLeft, rightLabel, leftLabel }: {
       }
       e.preventDefault();
       dx = Math.max(-140, Math.min(140, x));
+      furthest = Math.max(furthest, Math.abs(dx));
       set(dx);
     };
-    const end = () => {
+    const end = (e: TouchEvent) => {
       if (state !== 'drag') {
         state = 'idle';
         return;
       }
       state = 'idle';
-      if (dx >= TH) cbs.current.onRight();
+      // This touch is dealt with here, so the browser must not add a tap of its own.
+      if (e.cancelable) e.preventDefault();
+      if (e.type === 'touchend' && furthest < SLIPPED_TAP_PX) pressed?.click();
+      else if (dx >= TH) cbs.current.onRight();
       else if (dx <= -TH) cbs.current.onLeft();
       set(0, true);
     };

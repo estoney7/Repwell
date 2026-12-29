@@ -554,6 +554,8 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
   );
 }
 
+const DOUBLE_TAP_MS = 700;
+
 function EntryCard({
   entry,
   occurrence,
@@ -593,7 +595,11 @@ function EntryCard({
   const [pop, setPop] = useState<string | null>(null);
   // After the weight of one set changes: offer it to the sets still to do.
   const spread = useSpread([entry], (_, to) => onChange((e) => { for (const x of e.sets) if (to.has(x.id) && !x.done) { x.weightKg = to.get(x.id)!; x.carried = undefined; } }));
+  // A second tap straight after ticking is a double tap, not a change of mind (3.3.1).
+  const justTicked = useRef({ id: '', at: 0 });
   const tick = (s: LoggedSet) => {
+    if (s.done && justTicked.current.id === s.id && Date.now() - justTicked.current.at < DOUBLE_TAP_MS) return;
+    if (!s.done) justTicked.current = { id: s.id, at: Date.now() };
     if (!s.done) haptic();
     if (!s.done) spread.ticked(s.id);
     setPop(s.done ? null : s.id);

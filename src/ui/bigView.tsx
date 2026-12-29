@@ -84,8 +84,11 @@ export function BigView({
       onChangeSet(e.id, x.id, { ...(fill ? nums(fill) : {}), weightKg: to.get(x.id)!, carried: undefined });
     });
   });
+  // A double tap must not tick off the set after this one too (3.3.1).
+  const tickedAt = useRef(0);
   const done = () => {
-    if (!entry || !set || !pos) return;
+    if (!entry || !set || !pos || Date.now() - tickedAt.current < 700) return;
+    tickedAt.current = Date.now();
     spread.ticked(set.id);
     if (sug && typed.current !== set.id) onChangeSet(entry.id, set.id, nums(sug));
     onTick(entry, set, last);

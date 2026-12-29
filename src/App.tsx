@@ -4,6 +4,7 @@ import { db, getSettings, requestPersistentStorage } from './lib/db';
 import { loadLibrary } from './lib/library';
 import { cloudDaily } from './lib/cloud';
 import { savePhotosSoon } from './lib/photos';
+import { watchTyping } from './lib/typing';
 import type { Exercise } from './lib/types';
 import { DEFAULT_SETTINGS } from './lib/types';
 import { ExercisesContext, Icon, SettingsContext, type IconName } from './ui/common';
@@ -67,25 +68,11 @@ export function App() {
       else if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
     };
     document.addEventListener('visibilitychange', onVis);
-    // Hide the tab bar while typing so it does not sit on top of the iPhone keyboard.
-    const isField = (e: Event) => e.target instanceof HTMLElement && e.target.matches('input:not([type=checkbox]):not([type=file]), textarea');
-    const onIn = (e: Event) => isField(e) && document.body.classList.add('typing');
-    // Bring the tab bar back a moment after typing ends, so a tap on a button just above it
-    // is not caught by the bar appearing under the finger.
-    let outTimer = 0;
-    const onOut = (e: Event) => {
-      if (!isField(e)) return;
-      clearTimeout(outTimer);
-      outTimer = window.setTimeout(() => {
-        if (!(document.activeElement instanceof HTMLElement && document.activeElement.matches('input:not([type=checkbox]):not([type=file]), textarea'))) document.body.classList.remove('typing');
-      }, 350);
-    };
+    const stopTyping = watchTyping();
     // Something is scrolled under the clock: only then does the page need a band behind it.
     const onScroll = () => document.documentElement.classList.toggle('scrolled', scrollY > 2);
     onScroll();
     addEventListener('scroll', onScroll, { passive: true });
-    addEventListener('focusin', onIn);
-    addEventListener('focusout', onOut);
     const onHash = () => {
       setTab(tabFromHash());
       const v = libViewFromHash();
@@ -100,8 +87,7 @@ export function App() {
       removeEventListener('hashchange', onHash);
       document.removeEventListener('visibilitychange', onVis);
       removeEventListener('scroll', onScroll);
-      removeEventListener('focusin', onIn);
-      removeEventListener('focusout', onOut);
+      stopTyping();
     };
   }, []);
 

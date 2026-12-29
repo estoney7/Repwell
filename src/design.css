@@ -530,3 +530,7 @@ img.thumb { filter: grayscale(1) contrast(1.05) brightness(0.92); }
 .bag-add .btn { flex: none; margin: 0; }
 .bag-day { padding: 12px 0 4px; border-top: 1px solid var(--line); }
 .bag-day-name { display: flex; align-items: center; gap: 10px; }
+
+/* ---------- Set panel (3.3.1) ---------- */
+body.stp-open .tabs { visibility: hidden; }
+.stp-undo { display: block; margin: 4px auto 0; padding: 12px 16px; font-size: var(--t-small); color: var(--muted); }
