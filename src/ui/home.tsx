@@ -21,6 +21,7 @@ import { usePlan, useSchedule } from './schedule';
 import { oldestWeekOffset, weekFrom, weekLabel } from '../lib/weeks';
 import { useSwipePages } from './weekSwipe';
 import { BodyMap } from './bodyMap';
+import { BagLine } from './bag';
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
@@ -180,6 +181,7 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
               <PlannedMap t={t} />
             </div>
             {easeNote(t)}
+            <BagLine t={t} />
             <button className="btn block" onClick={() => onStart(t, easeFor(t))}>Train anyway</button>
           </>
         ) : (
@@ -247,6 +249,7 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
           </div>
         )}
         {easeNote(picked)}
+        <BagLine t={picked} />
         <button className="btn primary block big" onClick={() => onStart(picked, easeFor(picked))}>Start {isSuggested ? 'workout' : `day ${idx + 1}`}</button>
       </div>
     );

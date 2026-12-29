@@ -340,7 +340,7 @@ export function CountUp({ value, format }: { value: number; format: (v: number) 
   return <>{format(v)}</>;
 }
 
-export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear' | 'chevron' | 'play' | 'calendar' | 'close' | 'grip' | 'refresh' | 'calc' | 'chart' | 'info' | 'swap' | 'share';
+export type IconName = 'check' | 'plus' | 'link' | 'more' | 'trash' | 'up' | 'down' | 'timer' | 'trophy' | 'search' | 'back' | 'dumbbell' | 'history' | 'list' | 'book' | 'gear' | 'chevron' | 'play' | 'calendar' | 'close' | 'grip' | 'refresh' | 'calc' | 'chart' | 'info' | 'swap' | 'share' | 'bag';
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   const p: Record<string, ReactNode> = {
@@ -361,6 +361,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
     chart: <path d="M4 20V10M10 20V4M16 20v-7M21 20H3" />,
     info: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01" />,
     calc: <path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 7h8v3H8zM8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01" />,
+    bag: <path d="M4 9.5h16a1 1 0 0 1 1 1V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7.5a1 1 0 0 1 1-1zM8 9.5V7a3 3 0 0 1 3-3h2a3 3 0 0 1 3 3v2.5M8 9.5V20M16 9.5V20" />,
     grip: <path d="M5 9h14M5 15h14" />,
     swap: <path d="M7 4L3.5 7.5 7 11M3.5 7.5H19M17 13l3.5 3.5L17 20M20.5 16.5H5" />,
     share: <path d="M12 15V3.5M8 7l4-4 4 4M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16" />,

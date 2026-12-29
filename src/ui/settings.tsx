@@ -14,6 +14,7 @@ import { ACCENTS, THEMES, accentOf } from '../lib/theme';
 import { ImportWizard } from './importer';
 import { HealthSection } from './health';
 import { GymsSection } from './gyms';
+import { BagSection } from './bag';
 import { OneRmCalc, PlateCalc } from './tools';
 import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, Sheet, shareOrDownload, useExercises, useSettings } from './common';
 
@@ -158,6 +159,8 @@ export function SettingsScreen() {
         </label>
         <p className="muted small">Changing units only changes what you see. Everything is stored in kilograms, so nothing is lost by switching.</p>
       </div>
+
+      <BagSection />
 
       <GymsSection />
 

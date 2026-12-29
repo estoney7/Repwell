@@ -512,3 +512,21 @@ img.thumb { filter: grayscale(1) contrast(1.05) brightness(0.92); }
   .set-grid.head i { display: none; }
   .lift-list .spark { width: 46px; }
 }
+
+/* ---------- Gym bag (3.3) ---------- */
+.bag-line, .bag-strip { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; border-radius: 12px; padding: 10px 12px; font-size: var(--t-small); line-height: 1.35; color: var(--soft); }
+.bag-line { margin: 12px 0 0; min-height: 44px; background: rgba(var(--tint), 0.055); cursor: pointer; }
+.bag-strip { margin: 0 0 10px; background: var(--card-a2); box-shadow: var(--lift); }
+.bag-line .icon, .bag-line svg, .bag-strip svg { flex: none; color: var(--muted); }
+.bag-line strong, .bag-strip strong { font-weight: 600; color: var(--text); }
+.bag-strip .btn { flex: none; margin: 0; }
+.bag-for { font-size: var(--t-body); color: var(--soft); }
+.bag-list { margin: 6px 0 14px; }
+.bag-list label.inline { padding: 8px 0; }
+.bag-list label.inline > .bag-item { display: grid; gap: 2px; white-space: normal; }
+.bag-h { margin-top: 4px; }
+.bag-add { display: flex; gap: 8px; align-items: center; }
+.bag-add input { flex: 1; min-width: 0; margin: 0; }
+.bag-add .btn { flex: none; margin: 0; }
+.bag-day { padding: 12px 0 4px; border-top: 1px solid var(--line); }
+.bag-day-name { display: flex; align-items: center; gap: 10px; }

@@ -63,6 +63,7 @@ import { noteWithoutSwaps, programSwapNames } from '../lib/movement';
 import { ExerciseDetail } from './exercises';
 import { HomeScreen, splitTitle } from './home';
 import { BackupReminder } from './unlock';
+import { BagStrip } from './bag';
 import { cloudBackup } from '../lib/cloud';
 import { canHandOver, SendToHealthButton, shortcutUrl } from './health';
 
@@ -339,6 +340,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
           <button className="btn small" onClick={() => setEnding(true)}>{lastTickAt(w) ? 'End it there' : 'Finish'}</button>
         </div>
       )}
+      <BagStrip w={w} />
       {w.eased && (
         <p className="carried-hint small">
           {w.eased === 'deload' ? 'Deload week: weights are 10% under last time and one set is dropped where there were 3 or more. Next time goes back to your full weights.' : 'Easing back in after a break: weights are 10% under last time. Next time goes back to your full weights.'}

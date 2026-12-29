@@ -169,7 +169,19 @@ export interface Settings {
   deloadUntil?: string | null;
   /** Per exercise: how many times its weight counts in total lifted (2 = a pair of dumbbells). Unset uses the guess in lib/load.ts. */
   loadCount?: Record<string, 1 | 2>;
+  /** Gym bag (3.3): what you carry and which workouts need it. Unset until you set it up. */
+  bag?: Bag;
   updatedAt: string;
+}
+export interface BagItem {
+  /** An id from KNOWN_GEAR in lib/bag.ts, or a new id for something you typed in. */
+  id: string;
+  name: string;
+}
+export interface Bag {
+  items: BagItem[];
+  /** By template id, then item id: your own choice where it differs from what was worked out. */
+  picks: Record<string, Record<string, boolean>>;
 }
 export type Background = 'glow' | 'grid' | 'knurl' | 'tread' | 'rubber' | 'chalk' | 'aurora' | 'carbon' | 'brushed' | 'neon' | 'lights' | 'dust' | 'smoke' | 'concrete' | 'brick' | 'hex' | 'cage' | 'retro' | 'spot' | 'embers' | 'pulse' | 'lava' | 'rain' | 'radar' | 'waves' | 'beat' | 'plain';
 export interface Profile {
