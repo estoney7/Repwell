@@ -14,6 +14,7 @@ const byId = new Map(
     ex('sq', 'Barbell Squat', 'barbell'),
     ex('split', 'Split Squat with Dumbbells', 'dumbbell'),
     ex('bench', 'Barbell Bench Press - Medium Grip', 'barbell'),
+    ex('kick', 'One-Legged Cable Kickback', 'cable'),
     ex('curl', 'Hammer Curls', 'dumbbell'),
     ex('bdip', 'Bench Dips', 'body only')
   ].map((e) => [e.id, e])
@@ -29,6 +30,7 @@ describe('what a workout needs from the bag (3.3)', () => {
     expect(on(full, use('sq'))).toEqual(['belt', 'knee-sleeves', 'lifting-shoes']);
     expect(on(full, use('split'))).toEqual(['knee-sleeves']);
     expect(on(full, use('bench'))).toEqual(['wrist-wraps']);
+    expect(on(full, use('kick'))).toEqual(['ankle-strap']);
     expect(on(full, use('curl', 'up', 'bdip'))).toEqual([]);
   });
   it('wants the dip belt only where the target says weighted', () => {
@@ -40,7 +42,7 @@ describe('what a workout needs from the bag (3.3)', () => {
     expect(straps.forIds).toEqual(['dl', 'row']);
   });
   it('keeps your own choice for that workout only', () => {
-    const bag: Bag = { items: [{ id: 'straps', name: 'Lifting straps' }, { id: 'x', name: 'Towel' }], picks: { t: { straps: false, x: true } } };
+    const bag: Bag = { items: [{ id: 'straps', name: 'Wrist straps' }, { id: 'x', name: 'Towel' }], picks: { t: { straps: false, x: true } } };
     expect(on(bag, use('dl'))).toEqual(['x']);
     expect(on(bag, use('dl'), 'other')).toEqual(['straps']);
     expect(on(bag, use('dl'), null)).toEqual(['straps']);
@@ -56,7 +58,7 @@ describe('changing the bag', () => {
     await addOwnItem('towel');
     await addOwnItem('chalk');
     await addOwnItem('   ');
-    expect((await getSettings()).bag!.items.map((x) => x.name)).toEqual(['Lifting straps', 'Lifting belt', 'Towel', 'Chalk']);
+    expect((await getSettings()).bag!.items.map((x) => x.name)).toEqual(['Wrist straps', 'Lifting belt', 'Towel', 'Chalk']);
     await toggleKnown('belt');
     await toggleKnown('belt');
     expect((await getSettings()).bag!.picks).toEqual({ t: { belt: true } });
@@ -67,6 +69,6 @@ describe('changing the bag', () => {
     const file = parseBackup(JSON.stringify(await buildBackup()));
     await db.settings.clear();
     await restoreBackup(file, 'replace');
-    expect((await getSettings()).bag).toEqual({ items: [{ id: 'straps', name: 'Lifting straps' }], picks: { t: { straps: false } } });
+    expect((await getSettings()).bag).toEqual({ items: [{ id: 'straps', name: 'Wrist straps' }], picks: { t: { straps: false } } });
   });
 });

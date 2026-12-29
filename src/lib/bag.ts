@@ -30,18 +30,19 @@ const freeWeight = (e: string) => e === 'barbell' || e === 'dumbbell';
 
 /** Items offered to tick, in the order shown. */
 export const KNOWN_GEAR: Known[] = [
-  { id: 'straps', name: 'Lifting straps', fits: (n) => isDeadlift(n) || isRow(n) || /shrug/.test(n) },
+  { id: 'straps', name: 'Wrist straps', fits: (n) => isDeadlift(n) || isRow(n) || /shrug/.test(n) },
+  { id: 'ankle-strap', name: 'Ankle straps', fits: (n, e) => (e === 'cable' || /cable/.test(n)) && /kickback|adduct|abduct|hip/.test(n) && !/tricep/.test(n) },
+  // The belt that hangs plates for dips and pull-ups; the lifting belt braces the back.
+  { id: 'dip-belt', name: 'Weight belt', fits: (n, _e, t) => (isPullUp(n) || isDip(n)) && /weighted/.test(`${n} ${t}`) },
   { id: 'belt', name: 'Lifting belt', fits: (n, e) => e === 'barbell' && (isDeadlift(n) || (/squat/.test(n) && !/split/.test(n))) },
   {
     id: 'wrist-wraps',
     name: 'Wrist wraps',
     fits: (n, e) => freeWeight(e) && /bench press|incline.*(press|bench)|military|shoulder press|overhead press|\bohp\b|bradford|press behind neck/.test(n)
   },
-  { id: 'dip-belt', name: 'Dip belt', fits: (n, _e, t) => (isPullUp(n) || isDip(n)) && /weighted/.test(`${n} ${t}`) },
   { id: 'knee-sleeves', name: 'Knee sleeves', fits: (n) => /squat|leg press|lunge/.test(n) },
   { id: 'elbow-sleeves', name: 'Elbow sleeves', fits: (n) => isDip(n) || /skull|tricep.*extension|close-?\s?grip.*bench press/.test(n) },
   { id: 'lifting-shoes', name: 'Lifting shoes', fits: (n) => /squat/.test(n) && !/split/.test(n) },
-  { id: 'ankle-strap', name: 'Ankle strap', fits: (n, e) => (e === 'cable' || /cable/.test(n)) && /kickback|adduct|abduct|hip/.test(n) && !/tricep/.test(n) },
   { id: 'hip-pad', name: 'Barbell pad', fits: (n, e) => e === 'barbell' && /hip thrust|glute bridge/.test(n) },
   { id: 'bands', name: 'Resistance bands', fits: (n, e) => e === 'bands' || /\bband(s|ed)?\b/.test(n) },
   { id: 'chalk', name: 'Chalk', fits: (n) => isDeadlift(n) || isPullUp(n) },
