@@ -161,7 +161,9 @@ export async function mergeImportedCustoms(): Promise<{ workouts: number; templa
  * split, and the id its warm ups get (the same one the pack now uses).
  */
 export const PACK1_WARMUPS: Record<string, string> = {
-  '1ff52036-1362-50ec-b4a1-cdf72e218ba5': '239348c4-c57f-5ddc-b38b-0a54a381fb78'
+  '1ff52036-1362-50ec-b4a1-cdf72e218ba5': '239348c4-c57f-5ddc-b38b-0a54a381fb78',
+  '8cbce726-45a9-5bcb-ae11-75d78bb77495': '971356c4-145f-5425-981c-ec44b07d1339',
+  '244347ab-db39-58cb-8a17-14452e36503e': '85d0bf51-f95f-5662-bb33-cd5a158f1dd2'
 };
 const COMBINED = /^warm ?up (\d+ x [\d-]+) \((rest [^)]+)\), then (\d+ x [\d-]+) working \((rest [^)]+)\)$/i;
 const WARMUP_REST_SEC = 90;
