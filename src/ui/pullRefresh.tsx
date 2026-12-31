@@ -1,3 +1,4 @@
+import { updateReady } from '../lib/update';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './common';
 
@@ -83,8 +84,10 @@ export function PullRefresh({ onRefresh }: { onRefresh: () => Promise<string | v
 export async function refreshApp(): Promise<string> {
   const reg = await navigator.serviceWorker?.getRegistration?.().catch(() => undefined);
   await reg?.update().catch(() => {});
+  // A new version is used the next time the app opens (lib/update.ts).
+  const app = reg?.installing || updateReady() ? 'New version ready next time you open the app' : 'Up to date';
   const { cloudBackup, getCloud } = await import('../lib/cloud');
-  if (!getCloud()) return 'Up to date';
+  if (!getCloud()) return app;
   const r = await cloudBackup();
-  return r === 'saved' ? 'Up to date, backup saved' : r === 'error' ? 'Up to date, backup failed (see Settings)' : 'Up to date, backup current';
+  return r === 'saved' ? `${app}, backup saved` : r === 'error' ? `${app}, backup failed (see Settings)` : `${app}, backup current`;
 }

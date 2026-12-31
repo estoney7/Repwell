@@ -220,7 +220,7 @@ export function ExerciseDetail({ id, onClose, liveTemplateId, liveWorkoutId }: {
   const factor = useLoadFactor();
   const ex = byId.get(id);
   const [editing, setEditing] = useState(false);
-  const workouts = useLiveQuery(() => db.workouts.orderBy('startedAt').reverse().toArray(), []) ?? [];
+  const workouts = useLiveQuery(async () => (await db.workouts.orderBy('startedAt').toArray()).reverse(), []) ?? [];
   const finished = workouts.filter((w) => w.endedAt && w.id !== liveWorkoutId);
   const live = liveTemplateId !== undefined;
   const tName = useLiveQuery(async () => (liveTemplateId ? (await db.templates.get(liveTemplateId))?.name ?? '' : ''), [liveTemplateId]) ?? '';

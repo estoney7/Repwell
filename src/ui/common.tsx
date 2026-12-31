@@ -114,13 +114,13 @@ export function Sheet({ title, onClose, children, actions, beforeClose, notice, 
     closing.current = true;
     const el = sheetRef.current;
     if (!el || reduceMotion()) return closeRef.current();
-    el.style.transition = 'transform 0.22s cubic-bezier(0.3, 0, 0.8, 0.15)';
+    el.style.transition = 'transform 0.16s cubic-bezier(0.3, 0.2, 0.7, 0.8)';
     el.style.transform = 'translateY(100%)';
     if (backRef.current) {
-      backRef.current.style.transition = 'opacity 0.22s';
+      backRef.current.style.transition = 'opacity 0.16s';
       backRef.current.style.opacity = '0';
     }
-    setTimeout(() => closeRef.current(), 210);
+    setTimeout(() => closeRef.current(), 160);
   };
 
   useEffect(() => {

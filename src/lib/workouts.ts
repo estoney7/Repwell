@@ -57,15 +57,27 @@ async function takeRescueCopy() {
   dropRescueCopy();
 }
 
+/**
+ * Whether every workout is finished, from 2 counts. Only finished ones are in the endedAt
+ * index, so equal counts mean none is open. Looking at each workout instead read the whole
+ * history one row at a time, several times over, each time the app opened (3.3.3).
+ */
+async function noneOpen(): Promise<boolean> {
+  const [all, ended] = await Promise.all([db.workouts.count(), db.workouts.orderBy('endedAt').count()]);
+  return all === ended;
+}
+
 export async function activeWorkout(): Promise<Workout | undefined> {
   await takeRescueCopy();
+  if (await noneOpen()) return undefined;
   const open = await db.workouts.filter((w) => w.endedAt == null).toArray();
   open.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   return open[0];
 }
 
 /** The open workout, read only: newest first, so it is found at once. For live queries, which must not write. */
-export const runningWorkout = (): Promise<Workout | undefined> => db.workouts.orderBy('startedAt').reverse().filter((w) => w.endedAt == null).first();
+export const runningWorkout = async (): Promise<Workout | undefined> =>
+  (await noneOpen()) ? undefined : db.workouts.orderBy('startedAt').reverse().filter((w) => w.endedAt == null).first();
 
 /*
  * Finished workouts, newest first, kept in memory. Every exercise card asks for "last
@@ -90,10 +102,10 @@ export async function finishedWorkouts(): Promise<Workout[]> {
   const r = rev;
   const p = db.workouts
     .orderBy('startedAt')
-    .reverse()
     .toArray()
     .then((all) => {
-      const list = all.filter((w) => w.endedAt != null);
+      // Turned around here: asking the database for newest first makes it hand over one row at a time.
+      const list = all.reverse().filter((w) => w.endedAt != null);
       finishedCache = { rev: r, count, list };
       return list;
     })

@@ -1,3 +1,4 @@
+import { useUpdateReady } from '../lib/update';
 import { photoStatus, savePhotos, type PhotoStatus } from '../lib/photos';
 import { ProfileForm } from './strength';
 import { saveBackupNow, UnlockProgram } from './unlock';
@@ -83,6 +84,7 @@ function BackgroundPicker({ value }: { value: Background }) {
 }
 
 export function SettingsScreen() {
+  const updateReady = useUpdateReady();
   const s = useSettings();
   const [tool, setTool] = useState<null | 'plates' | '1rm'>(null);
   return (
@@ -181,6 +183,9 @@ export function SettingsScreen() {
       <h3>About</h3>
       <div className="card">
         <ScreenCheck />
+        {updateReady && (
+          <button className="btn block" onClick={() => location.reload()}>New version ready: switch to it now</button>
+        )}
         <p className="small">Repwell version {__APP_VERSION__}, built {new Date(__BUILD_TIME__).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(/\.$/, '')}. Your data is stored only on this device, in this browser. Save backup files regularly.</p>
         <p className="small muted">
           Exercise descriptions and photos come from the Free Exercise DB (github.com/yuhonas/free-exercise-db), released into the public domain. Estimated 1RM uses the Epley formula.
@@ -243,7 +248,7 @@ function BackupSection() {
   };
 
   const csv = async () => {
-    const ws = await db.workouts.filter((w) => w.endedAt != null).toArray();
+    const ws = (await db.workouts.toArray()).filter((w) => w.endedAt != null);
     await shareOrDownload(`repwell-sets-${localDay()}.csv`, workoutsToCsv(ws, (id) => exerciseName(byId, id)), 'text/csv');
   };
 

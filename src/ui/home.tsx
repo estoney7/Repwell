@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../lib/db';
 import { formatDuration, formatTotal, muscleSets, plannedMuscles, prsInWorkout, weekStart, workoutSetCount, workoutVolumeKg, type PRKind } from '../lib/calc';
 import { parseBackup, restoreBackup } from '../lib/backup';
-import { nextInProgram, programRound, startWorkout, type Ease, type ProgramRound } from '../lib/workouts';
+import { nextInProgram, programRound, runningWorkout, startWorkout, type Ease, type ProgramRound } from '../lib/workouts';
 import { deloadOn } from '../lib/progression';
 import { comebackFor } from '../lib/comeback';
 import { setText } from '../lib/timed';
@@ -386,7 +386,7 @@ export function DayDot({ d, finished, plan, templates, selected, onPick, compact
 /** What happened, or is planned, on one day: logged workouts open for viewing and editing. */
 export function DayDetail({ d, finished, plan, templates, onStart }: { d: Date; finished: Workout[]; plan: PlanList; templates: Template[]; onStart: (t?: Template) => void }) {
   // Only one workout runs at a time, so from the Progress calendar this goes to the running one.
-  const running = useLiveQuery(() => db.workouts.filter((w) => w.endedAt == null).count(), []);
+  const running = useLiveQuery(async () => ((await runningWorkout()) ? 1 : 0), []);
   const { byId } = useExercises();
   const { unit } = useSettings();
   const [open, setOpen] = useState<string | null>(null);

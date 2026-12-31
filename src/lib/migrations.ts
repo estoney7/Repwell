@@ -47,7 +47,7 @@ export async function relinkPackExercises(): Promise<{ workouts: number; templat
   const customs = await db.customExercises.toArray();
   const names = new Map(customs.filter((c) => PACK1_SWAP[c.id]).map((c) => [c.id, c.name]));
   const present = new Map(customs.filter((c) => PACK1_SWAP[c.id] && !c.aliasOf).map((c) => [c.id, c.name]));
-  const stale = async () => (await db.workouts.filter((w) => w.entries.some((e) => !!PACK1_SWAP[e.exerciseId])).count()) + (await db.templates.filter((t) => t.items.some((i) => !!PACK1_SWAP[i.exerciseId])).count());
+  const stale = async () => (await db.workouts.toArray()).filter((w) => w.entries.some((e) => !!PACK1_SWAP[e.exerciseId])).length + (await db.templates.filter((t) => t.items.some((i) => !!PACK1_SWAP[i.exerciseId])).count());
   const toLink = customs.filter((c) => PACK1_LINK[c.id] && !c.baseId);
   const out = { workouts: 0, templates: 0, removed: 0, linked: 0 };
   if (!present.size && !toLink.length && !(await stale())) return out;
@@ -117,7 +117,7 @@ export async function mergeImportedCustoms(): Promise<{ workouts: number; templa
   }
   const out = { workouts: 0, templates: 0, merged: toHide.map((x) => x.name) };
   if (!move.size) return out;
-  const stale = toHide.length || (await db.workouts.filter((w) => w.entries.some((e) => move.has(e.exerciseId))).count()) || (await db.templates.filter((t) => t.items.some((i) => move.has(i.exerciseId))).count());
+  const stale = toHide.length || (await db.workouts.toArray()).some((w) => w.entries.some((e) => move.has(e.exerciseId))) || (await db.templates.filter((t) => t.items.some((i) => move.has(i.exerciseId))).count());
   if (!stale) return out;
   await takeSnapshot('Before merging imported one off exercises into the library');
   await db.transaction('rw', [db.workouts, db.templates, db.customExercises], async () => {

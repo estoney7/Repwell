@@ -7,6 +7,8 @@ ChatGPT built Repwell code, which could not be recovered.
 ## How it works
 
 - Web app that installs to the home screen (Share, Add to Home Screen) and works with no signal.
+- A new version downloads in the background and is used the next time the app opens, or from
+  Settings, About (3.3.3, `src/lib/update.ts`).
 - All data is stored on the device in IndexedDB. The only thing that leaves it is the automatic
   backup, and only if you connect it to a private GitHub repository of your own in Settings.
 - Backups are versioned JSON files (`format: "repwell-backup"`, `version: 1`) saved with the
