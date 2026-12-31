@@ -5,7 +5,7 @@ import { suggestForSet } from '../lib/bigSuggest';
 import { formatClock, formatWeight, fromDisplay, toDisplay } from '../lib/calc';
 import { adjustRest, remainingSec, stopRest, subscribe, type TimerState } from '../lib/timer';
 import type { LoggedSet, Workout, WorkoutEntry } from '../lib/types';
-import { lastEntryFor, nextSetPosition } from '../lib/workouts';
+import { lastEntryFor, nextSetPosition, occurrenceOf, roleOf } from '../lib/workouts';
 import { exerciseName, fmtDate, Icon, useExercises, useSettings } from './common';
 import { SetStepper } from './stepper';
 import { usesBarbell } from '../lib/load';
@@ -52,10 +52,11 @@ export function BigView({
 
   // A blank set gets last time's numbers (or the set just done, or the target reps),
   // shown grey until Done saves them, so most sets take one tap.
-  const occurrence = pos ? w.entries.slice(0, pos.entryIndex).filter((x) => x.exerciseId === entry!.exerciseId).length : 0;
+  const occurrence = pos ? occurrenceOf(w.entries, pos.entryIndex) : 0;
+  const role = entry ? roleOf(entry.sets) : 'work';
   const last = useLiveQuery(
-    () => (entry ? lastEntryFor(entry.exerciseId, w.id, w.templateId, occurrence) : Promise.resolve(null)),
-    [entry?.exerciseId, w.id, w.templateId, occurrence]
+    () => (entry ? lastEntryFor(entry.exerciseId, w.id, w.templateId, occurrence, role) : Promise.resolve(null)),
+    [entry?.exerciseId, w.id, w.templateId, occurrence, role]
   );
   const sug = entry && pos ? suggestForSet(entry, pos.setIndex, last?.entry.sets ?? []) : null;
   const weightKg = set ? (sug ? sug.weightKg : set.weightKg) : null;

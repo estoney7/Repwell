@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useEffect, useLayoutEffect, useRef,
 import type { Exercise, Settings } from '../lib/types';
 import { DEFAULT_SETTINGS } from '../lib/types';
 import { makeLoadFactor, type LoadFactor } from '../lib/load';
+import { roleOf } from '../lib/workouts';
 
 export const SettingsContext = createContext<Settings>(DEFAULT_SETTINGS);
 export const useSettings = () => useContext(SettingsContext);
@@ -18,6 +19,16 @@ export function useLoadFactor(): LoadFactor {
 
 export function exerciseName(byId: Map<string, Exercise>, id: string) {
   return byId.get(id)?.name ?? 'Unknown exercise';
+}
+
+/** The name for a card or list row: says so when it is only the warm ups for the exercise. */
+export function entryName(byId: Map<string, Exercise>, x: { exerciseId: string; sets: { type: string }[] }) {
+  return `${exerciseName(byId, x.exerciseId)}${roleOf(x.sets) === 'warmup' ? ' (warm up)' : ''}`;
+}
+
+/** Exercise names for a one line preview, each exercise once. */
+export function exerciseNames(byId: Map<string, Exercise>, list: { exerciseId: string }[]) {
+  return [...new Set(list.map((x) => x.exerciseId))].map((id) => exerciseName(byId, id));
 }
 
 let sheetDepth = 0;

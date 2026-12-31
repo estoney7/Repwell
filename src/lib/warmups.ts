@@ -28,17 +28,17 @@ export function findPastWarmups(history: Workout[], exerciseId: string): PastWar
     if (w.endedAt == null) continue;
     const entries = w.entries.filter((e) => e.exerciseId === exerciseId && e.sets.some((s) => s.done));
     if (!entries.length) continue;
-    for (const e of entries) {
-      const warm = e.sets.filter((s) => s.done && s.type === 'warmup' && (s.reps ?? 0) > 0);
-      const work = e.sets.filter(isWork);
-      if (!warm.length || !work.length) continue;
+    // Warm ups may be logged as an exercise of their own ahead of the working sets (3.3.2).
+    const sets = entries.flatMap((e) => e.sets);
+    const warm = sets.filter((s) => s.done && s.type === 'warmup' && (s.reps ?? 0) > 0);
+    const work = sets.filter(isWork);
+    if (warm.length && work.length)
       return {
         sets: warm.map((s) => ({ weightKg: s.weightKg, reps: s.reps! })),
         workKg: Math.max(...work.map((s) => s.weightKg!)),
         date: w.startedAt,
         name: w.name
       };
-    }
     if (++seen >= WARMUP_LOOKBACK) break;
   }
   return null;

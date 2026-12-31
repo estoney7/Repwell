@@ -12,7 +12,7 @@ import { setText } from '../lib/timed';
 import { flameScale, weekStreak } from '../lib/streak';
 import { saveSettings } from '../lib/db';
 import type { Template, Workout } from '../lib/types';
-import { exerciseName, fmtDate, Icon, plural, Sheet, useExercises, useLoadFactor, useNow, useSettings } from './common';
+import { exerciseName, exerciseNames, fmtDate, Icon, plural, Sheet, useExercises, useLoadFactor, useNow, useSettings } from './common';
 import { basisText, estimateTemplate, fmtClock, fmtLength, knownMs, roundEstimate } from '../lib/duration';
 import { WorkoutDetail } from './history';
 import { BackupReminder, UnlockProgram } from './unlock';
@@ -137,7 +137,7 @@ function Hero({ templates, finished, onStart }: { templates: Template[]; finishe
   const suggestion = todayPlan?.kind === 'train' ? todayPlan.template : !plan.length && program ? nextInProgram(templates, finished, program) : undefined;
 
   const lastDone = (t: Template) => finished.find((w) => w.templateId === t.id);
-  const preview = (t: Template) => t.items.map((i) => exerciseName(byId, i.exerciseId)).join(' · ');
+  const preview = (t: Template) => exerciseNames(byId, t.items).join(' · ');
   const round = program ? programRound(templates, finished, program) : null;
   const doneIds = new Set(round?.days.filter((d) => d.done).map((d) => d.template.id) ?? []);
   const position = (t: Template) => (t.program && t.programOrder ? ` · Day ${inProgram.findIndex((x) => x.id === t.id) + 1} of ${inProgram.length}` : '');
@@ -645,7 +645,7 @@ export function WorkoutRow({ w, byId, unit, onClick }: { w: Workout; byId: Retur
           <span>{plural(workoutSetCount(w), 'set')}</span>
           <span>{formatTotal(workoutVolumeKg(w, factor), unit)} {unit}</span>
         </span>
-        <span className="wrow-ex clamp">{[splitTitle(w.name).tag, ...w.entries.map((e) => exerciseName(byId, e.exerciseId))].filter(Boolean).join(' · ')}</span>
+        <span className="wrow-ex clamp">{[splitTitle(w.name).tag, ...exerciseNames(byId, w.entries)].filter(Boolean).join(' · ')}</span>
       </span>
       <Icon name="chevron" size={18} />
     </button>

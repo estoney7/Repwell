@@ -105,6 +105,16 @@ export async function finishedWorkouts(): Promise<Workout[]> {
 }
 let pending: { key: string; p: Promise<Workout[]> } | null = null;
 
+/** What an exercise in a workout or template is there for: only warm ups, or working sets (with or without warm ups). */
+export type SetRole = 'warmup' | 'work';
+export const roleOf = (sets: { type: string }[]): SetRole => (sets.length > 0 && sets.every((s) => s.type === 'warmup') ? 'warmup' : 'work');
+
+/** How many times the exercise at `index` comes earlier in the list in the same role (0 = first). */
+export function occurrenceOf(list: { exerciseId: string; sets: { type: string }[] }[], index: number): number {
+  const x = list[index];
+  return list.slice(0, index).filter((y) => y.exerciseId === x.exerciseId && roleOf(y.sets) === roleOf(x.sets)).length;
+}
+
 /** Names compared loosely, so an imported "Day 3: Strength" counts as that program day. */
 const sameName = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g, ' ') === b.trim().toLowerCase().replace(/\s+/g, ' ');
 
@@ -121,12 +131,17 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g
  * heavy, or there is nothing else to go by (2.46).
  *
  * otherDay marks numbers from a different day of the same program (3.0.1).
+ *
+ * Warm ups can be an exercise of their own, ahead of the working sets (3.3.2). `role` says
+ * which of the two is asked for, and `occurrence` counts within it, so working sets never
+ * line up with warm ups. Older workouts with both in one exercise answer for either.
  */
 export async function lastEntryFor(
   exerciseId: string,
   excludeWorkoutId?: string,
   templateId?: string | null,
-  occurrence = 0
+  occurrence = 0,
+  role: SetRole = 'work'
 ): Promise<{ workout: Workout; entry: WorkoutEntry; other?: boolean; otherDay?: boolean } | null> {
   const all = await finishedWorkouts();
   const template = templateId ? await db.templates.get(templateId) : undefined;
@@ -134,12 +149,12 @@ export async function lastEntryFor(
   const isSame = (w: Workout) => !!templateId && (w.templateId === templateId || (w.templateId == null && tName != null && sameName(w.name, tName)));
   let sameFallback: { workout: Workout; entry: WorkoutEntry } | null = null;
   let light: { workout: Workout; entry: WorkoutEntry } | null = null;
-  const top = (e: WorkoutEntry) => Math.max(0, ...e.sets.filter((s) => s.done && s.type !== 'warmup').map((s) => s.weightKg ?? 0));
+  const top = (e: WorkoutEntry) => Math.max(0, ...e.sets.filter((s) => s.done && (s.type === 'warmup') === (role === 'warmup')).map((s) => s.weightKg ?? 0));
   const orLight = (hit: { workout: Workout; entry: WorkoutEntry }) => (light && top(light.entry) >= top(hit.entry) ? light : hit);
   let other: { workout: Workout; entry: WorkoutEntry; other: true } | null = null;
   for (const w of all) {
     if (w.id === excludeWorkoutId || w.endedAt == null) continue;
-    const done = w.entries.filter((e) => e.exerciseId === exerciseId && e.sets.some((s) => s.done));
+    const done = w.entries.filter((e) => e.exerciseId === exerciseId && e.sets.some((s) => s.done && (s.type === 'warmup') === (role === 'warmup')));
     if (!done.length) continue;
     if (!templateId) {
       if (!w.eased) return orLight({ workout: w, entry: done[0] });
@@ -177,7 +192,7 @@ export async function lastEntryFor(
  * or the kind of exercise (planks, holds, carries, cardio).
  */
 async function autofill(exerciseId: string, item?: TemplateItem, templateId?: string | null, occurrence = 0): Promise<{ sets: LoggedSet[]; timed?: true }> {
-  const last = await lastEntryFor(exerciseId, undefined, templateId, occurrence);
+  const last = await lastEntryFor(exerciseId, undefined, templateId, occurrence, roleOf(item?.sets ?? []));
   // Numbers from a different program day are not carried into this one.
   const lastDone = last && !last.other ? last.entry.sets.filter((s) => s.done) : [];
   const timed =
@@ -236,17 +251,13 @@ export async function startWorkout(template?: Template, easeAsked?: Ease | 'none
   const entries: WorkoutEntry[] = [];
   // Superset ids are re-issued so a workout never shares group ids with its template.
   const groupMap = new Map<string, string>();
-  const seen = new Map<string, number>();
-  for (const item of template?.items ?? []) {
-    // Which time this exercise appears in the template (0 = first).
-    const occ = seen.get(item.exerciseId) ?? 0;
-    seen.set(item.exerciseId, occ + 1);
+  for (const [i, item] of (template?.items ?? []).entries()) {
     let supersetId: string | null = null;
     if (item.supersetId) {
       if (!groupMap.has(item.supersetId)) groupMap.set(item.supersetId, newId());
       supersetId = groupMap.get(item.supersetId)!;
     }
-    const filled = await autofill(item.exerciseId, item, template?.id, occ);
+    const filled = await autofill(item.exerciseId, item, template?.id, occurrenceOf(template!.items, i));
     entries.push({
       id: newId(),
       exerciseId: item.exerciseId,
@@ -289,7 +300,7 @@ export async function withFullWeights(w: Workout): Promise<Workout> {
     seen.set(e.exerciseId, occ + 1);
     const item = template?.items.filter((i) => i.exerciseId === e.exerciseId)[occ];
     if (!item) continue;
-    const full = (await autofill(e.exerciseId, item, w.templateId, occ)).sets;
+    const full = (await autofill(e.exerciseId, item, w.templateId, occurrenceOf(template!.items, template!.items.indexOf(item)))).sets;
     e.sets.forEach((s, i) => {
       const same = full.filter((x) => x.type === s.type)[e.sets.slice(0, i).filter((x) => x.type === s.type).length];
       if (!s.done && s.carried && same) s.weightKg = same.weightKg;
@@ -314,9 +325,9 @@ export function defaultWorkoutName(d = new Date()): string {
 export async function swapEntry(old: WorkoutEntry, exerciseId: string): Promise<WorkoutEntry[]> {
   const done = old.sets.filter((s) => s.done);
   const todo = old.sets.filter((s) => !s.done);
-  const last = await lastEntryFor(exerciseId);
-  const lastDone = last?.entry.sets.filter((s) => s.done) ?? [];
   const plan = todo.length ? todo : [blankSet(old.sets[old.sets.length - 1])];
+  const last = await lastEntryFor(exerciseId, undefined, null, 0, roleOf(plan));
+  const lastDone = last?.entry.sets.filter((s) => s.done) ?? [];
   const timed = loggedAsTimed(last?.entry) ?? guessTimed(await exerciseInfo(exerciseId));
   const sets: LoggedSet[] = plan.map((t, i) => {
     const sameType = lastDone.filter((s) => s.type === t.type);

@@ -60,8 +60,9 @@ export function compareWorkout(w: Workout, history: Workout[], factor?: (exercis
     const now = bestSet(e.sets);
     if (!now) continue;
     // An exercise done twice in a day is compared copy by copy: first with first, second with second.
-    const copy = w.entries.slice(0, i).filter((x) => x.exerciseId === e.exerciseId).length;
-    const same = prev?.entries.filter((x) => x.exerciseId === e.exerciseId) ?? [];
+    // Entries with only warm ups are left out of the count.
+    const copy = w.entries.slice(0, i).filter((x) => x.exerciseId === e.exerciseId && bestSet(x.sets)).length;
+    const same = prev?.entries.filter((x) => x.exerciseId === e.exerciseId && bestSet(x.sets)) ?? [];
     const pe = same[copy] ?? same[same.length - 1];
     const was = pe ? bestSet(pe.sets) : undefined;
     // Seconds are not compared with reps, if the exercise was switched since.

@@ -10,7 +10,7 @@ import { blankSet, templateFromWorkout } from '../lib/workouts';
 import type { LoggedSet, Workout, WorkoutEntry } from '../lib/types';
 import { SendToHealthButton } from './health';
 import { offerUndo } from '../lib/undo';
-import { exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, useExercises, useSettings, useUnsaved } from './common';
+import { entryName, exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, useExercises, useSettings, useUnsaved } from './common';
 import { ExercisePicker } from './exercisePicker';
 import { nextType, RirSelect, TYPE_LABEL } from './rir';
 import { TimesEditor } from './times';
@@ -94,7 +94,7 @@ export function WorkoutDetail({ w, all, onClose }: { w: Workout; all: Workout[];
             <EntryEditor
               key={e.id}
               entry={e}
-              name={exerciseName(byId, e.exerciseId)}
+              name={entryName(byId, e)}
               onChange={(fn) => edit((d) => fn(d.entries[ei]))}
               onRemove={() => {
                 edit((d) => void d.entries.splice(ei, 1));
@@ -119,7 +119,7 @@ export function WorkoutDetail({ w, all, onClose }: { w: Workout; all: Workout[];
           </p>
           {w.entries.map((e) => (
             <div key={e.id} className={`card ${e.supersetId ? 'superset' : ''}`}>
-              <strong>{exerciseName(byId, e.exerciseId)}</strong>
+              <strong>{entryName(byId, e)}</strong>
               {e.notes && <p className="muted small">{e.notes}</p>}
               {e.sets.map((s, si) => (
                 <div key={s.id} className="set-line">

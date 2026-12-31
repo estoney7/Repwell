@@ -27,7 +27,9 @@ import {
   makeEntry,
   nextInProgram,
   nextSetPosition,
+  occurrenceOf,
   restAfterSet,
+  roleOf,
   saveWorkout,
   startWorkout,
   templateFromWorkout,
@@ -40,7 +42,7 @@ import {
   setTemplateTimed,
   withFullWeights
 } from '../lib/workouts';
-import { CountUp, exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, titleCase, useExercises, useLoadFactor, useNow, useSettings } from './common';
+import { CountUp, entryName, exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, titleCase, useExercises, useLoadFactor, useNow, useSettings } from './common';
 import { keepRowAbovePanel, SetStepper, SwipeRow } from './stepper';
 import { haptic } from '../lib/haptic';
 import { ReorderSheet } from './reorder';
@@ -316,7 +318,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
                   key={e.id}
                   className={`rail-stop ${all ? 'all' : ''} ${nextEntry?.id === e.id ? 'now' : ''} ${groups[i].inGroup ? 'ss' : ''} ${groups[i].linkedNext ? 'joined' : ''}`}
                   style={{ ['--p' as string]: `${e.sets.length ? (done / e.sets.length) * 100 : 0}%` }}
-                  aria-label={`Exercise ${i + 1}, ${exerciseName(byId, e.exerciseId)}, ${done} of ${plural(e.sets.length, 'set')} done`}
+                  aria-label={`Exercise ${i + 1}, ${entryName(byId, e)}, ${done} of ${plural(e.sets.length, 'set')} done`}
                   onClick={() => jumpTo(e.id)}
                 >
                   {all ? <Icon name="check" size={13} /> : i + 1}
@@ -358,7 +360,8 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
         <EntryCard
           key={entry.id}
           entry={entry}
-          occurrence={w.entries.slice(0, i).filter((x) => x.exerciseId === entry.exerciseId).length}
+          occurrence={occurrenceOf(w.entries, i)}
+          warmedUp={w.entries.slice(0, i).some((x) => x.exerciseId === entry.exerciseId && x.sets.some((s) => s.type === 'warmup'))}
           workoutId={w.id}
           templateId={w.templateId}
           group={groups[i]}
@@ -400,7 +403,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       {reorder && (
         <ReorderSheet
           title="Reorder exercises"
-          items={w.entries.map((e) => ({ id: e.id, label: exerciseName(byId, e.exerciseId), supersetId: e.supersetId }))}
+          items={w.entries.map((e) => ({ id: e.id, label: entryName(byId, e), supersetId: e.supersetId }))}
           onSave={(ids, ss) =>
             update((d) => {
               d.entries.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
@@ -425,7 +428,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       {detail && <ExerciseDetail id={detail} onClose={() => setDetail(null)} liveTemplateId={w.templateId} liveWorkoutId={w.id} />}
 
       {menuEntry && (
-        <Sheet title={exerciseName(byId, menuEntry.exerciseId)} onClose={() => setMenu(null)}>
+        <Sheet title={entryName(byId, menuEntry)} onClose={() => setMenu(null)}>
           <label>
             Rest after each set
             <select
@@ -559,6 +562,7 @@ const DOUBLE_TAP_MS = 700;
 function EntryCard({
   entry,
   occurrence,
+  warmedUp,
   workoutId,
   templateId,
   group,
@@ -572,8 +576,10 @@ function EntryCard({
   onChange
 }: {
   entry: WorkoutEntry;
-  /** Which time this exercise appears in the workout (0 = first). */
+  /** Which time this exercise appears in the workout in the same role (0 = first). */
   occurrence: number;
+  /** An earlier card already holds the warm ups for this exercise. */
+  warmedUp: boolean;
   workoutId: string;
   templateId: string | null;
   group: { tag: string | null; size: number; inGroup: boolean; first: boolean; last: boolean; linkedNext: boolean };
@@ -589,7 +595,8 @@ function EntryCard({
 }) {
   const { byId } = useExercises();
   const { unit, weightStep, collapseDone } = useSettings();
-  const last = useLiveQuery(() => lastEntryFor(entry.exerciseId, workoutId, templateId, occurrence), [entry.exerciseId, workoutId, templateId, occurrence]);
+  const role = roleOf(entry.sets);
+  const last = useLiveQuery(() => lastEntryFor(entry.exerciseId, workoutId, templateId, occurrence, role), [entry.exerciseId, workoutId, templateId, occurrence, role]);
   const [editId, setEditId] = useState<string | null>(null);
   // Only a set ticked off just now gets the check animation, not ones already done.
   const [pop, setPop] = useState<string | null>(null);
@@ -648,7 +655,7 @@ function EntryCard({
   // to today's top working weight, or the standard ramp for barbell lifts.
   const history = useLiveQuery(() => finishedWorkouts(), []);
   const workKg = Math.max(0, ...entry.sets.filter((x) => x.type !== 'warmup' && x.type !== 'drop').map((x) => x.weightKg ?? 0));
-  const offerWarm = workKg > 0 && !entry.sets.some((x) => x.type === 'warmup' || x.done);
+  const offerWarm = !warmedUp && workKg > 0 && !entry.sets.some((x) => x.type === 'warmup' || x.done);
   const past = useMemo(() => (offerWarm && history ? findPastWarmups(history, entry.exerciseId) : null), [offerWarm, history, entry.exerciseId]);
   const today = shown(workKg) ?? 0;
   const fromPast = past
@@ -679,7 +686,7 @@ function EntryCard({
   const [unfolded, setUnfolded] = useState(false);
   useEffect(() => { if (!finished) setUnfolded(false); }, [finished]);
   const folded = collapseDone !== false && finished && !unfolded;
-  const doneSets = entry.sets.filter((x) => x.done && x.type !== 'warmup');
+  const doneSets = entry.sets.filter((x) => x.done && (role === 'warmup' || x.type !== 'warmup'));
   const bestNow = bestSet(entry.sets);
 
   return (
@@ -692,7 +699,7 @@ function EntryCard({
       <div className="entry-head">
         {group.tag && <span className="ro-tag">{group.tag}</span>}
         <button className="link grow left" onClick={onOpen}>
-          {exerciseName(byId, entry.exerciseId)}
+          {entryName(byId, entry)}
         </button>
         {group.linkedNext ? (
           <span className="muted small rest-chip">No rest</span>
@@ -708,7 +715,7 @@ function EntryCard({
       {folded && (
         <div className="entry-sum">
           <button className="entry-sum-main" onClick={() => setUnfolded(true)} aria-label="Show sets">
-            <Icon name="check" size={16} /> {plural(doneSets.length, 'set')}
+            <Icon name="check" size={16} /> {plural(doneSets.length, role === 'warmup' ? 'warm up set' : 'set')}
             {bestNow && <span className="muted"> · best {setText(bestNow, unit)}</span>}
           </button>
           {vsText && <span className={`vs-pill ${vsDir}`}>{vsText} vs last time</span>}
@@ -847,7 +854,7 @@ function EntryCard({
       })}
       {editSet && (
         <SetStepper
-          title={`${exerciseName(byId, entry.exerciseId)} · set ${editIndex + 1}`}
+          title={`${entryName(byId, entry)} · set ${editIndex + 1}`}
           unit={unit}
           weight={shown(editSet.weightKg)}
           reps={editSet.reps}
@@ -867,7 +874,7 @@ function EntryCard({
       )}
       {toolsFor && <ToolsSheet weight={toolsFor.w} reps={toolsFor.r} onClose={() => setToolsFor(null)} />}
       <div className="entry-foot">
-        <button className="link" onClick={() => onChange((e) => void e.sets.push(blankSet(e.sets[e.sets.length - 1])))}>
+        <button className="link" onClick={() => onChange((e) => void e.sets.push({ ...blankSet(e.sets[e.sets.length - 1]), ...(role === 'warmup' ? { type: 'warmup' as const } : {}) }))}>
           <Icon name="plus" size={16} /> Add set
         </button>
         {vsText && !folded && <span className={`vs-pill ${vsDir}`}>{vsText} vs last time</span>}

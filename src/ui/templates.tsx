@@ -7,9 +7,9 @@ import { newId, nowIso } from '../lib/ids';
 import { fmtSec, guessTimed, secFromTarget } from '../lib/timed';
 import { formatClock, formatWeight, fromDisplay, plannedMuscles } from '../lib/calc';
 import { BodyMap } from './bodyMap';
-import { moveWithSupersets, supersetTags, toggleSupersetWithNext } from '../lib/workouts';
+import { moveWithSupersets, roleOf, supersetTags, toggleSupersetWithNext } from '../lib/workouts';
 import type { Template, TemplateItem } from '../lib/types';
-import { exerciseName, Icon, NumberBox, Sheet, useExercises, useSettings, useUnsaved } from './common';
+import { entryName, exerciseName, exerciseNames, Icon, NumberBox, Sheet, useExercises, useSettings, useUnsaved } from './common';
 import { ExercisePicker } from './exercisePicker';
 import { DemoButton, ExerciseDemo } from './exercises';
 import { shortName, splitTitle } from './home';
@@ -103,7 +103,7 @@ function TemplateGroupList({ list, byId, onOpen }: { list: Template[]; byId: Ret
             {t.program ? <span className="order">{many ? i + 1 : t.programOrder ?? 1}</span> : <span className="order blank"><Icon name="list" size={15} /></span>}
             <span className="grow">
               <span className="clamp trow-name">{splitTitle(shortName(t)).main}</span>
-              <span className="muted small clamp">{[splitTitle(shortName(t)).tag, ...t.items.map((x) => exerciseName(byId, x.exerciseId))].filter(Boolean).join(' · ') || 'No exercises'}</span>
+              <span className="muted small clamp">{[splitTitle(shortName(t)).tag, ...exerciseNames(byId, t.items)].filter(Boolean).join(' · ') || 'No exercises'}</span>
             </span>
             <TemplateMap t={t} byId={byId} />
           </button>
@@ -200,7 +200,7 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
                   {tag ? <span className="ro-tag">{tag}</span> : <span className="tpl-num">{i + 1}</span>}
                   <span className="grow">
                     {first && inGroup && <span className="ss-label">Superset {tag?.[0]}</span>}
-                    <span key={item.exerciseId} className="clamp tpl-name swap-in">{exerciseName(byId, item.exerciseId)}</span>
+                    <span key={item.exerciseId} className="clamp tpl-name swap-in">{entryName(byId, item)}</span>
                     <span className="muted small clamp">{summary}</span>
                     {item.target && <span className="target small clamp">{item.target}</span>}
                     {item.repRange && !timed && <span className="target small clamp">Aim for {item.repRange.low} to {item.repRange.high} reps</span>}
@@ -294,7 +294,7 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
                     </div>
                   ))}
                   <div className="entry-foot">
-                    <button className="link" onClick={() => edit((d) => void d.items[i].sets.push({ ...(d.items[i].sets[d.items[i].sets.length - 1] ?? { reps: 8, weightKg: null, rpe: null }), type: 'normal' }))}>
+                    <button className="link" onClick={() => edit((d) => void d.items[i].sets.push({ ...(d.items[i].sets[d.items[i].sets.length - 1] ?? { reps: 8, weightKg: null, rpe: null }), type: roleOf(d.items[i].sets) === 'warmup' ? 'warmup' : 'normal' }))}>
                       <Icon name="plus" size={16} /> Add set
                     </button>
                     {item.sets.length > 1 && (
@@ -331,7 +331,7 @@ function TemplateEditor({ initial, defaultRest, onClose }: { initial: Template; 
         {t.archived ? 'Show template again' : 'Hide template'}
       </button>
       {menuItem && (
-        <Sheet title={exerciseName(byId, menuItem.exerciseId)} onClose={() => setMenu(null)}>
+        <Sheet title={entryName(byId, menuItem)} onClose={() => setMenu(null)}>
           <div className="menu-buttons">
             <button className="btn block" onClick={() => { setDemo(menuItem.exerciseId); setMenu(null); }}>
               How to do it (demo and video)

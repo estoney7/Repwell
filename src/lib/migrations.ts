@@ -4,6 +4,7 @@ import { db } from './db';
 import { nowIso } from './ids';
 import { takeSnapshot } from './backup';
 import { importMergeTarget } from './importMerge';
+import type { Template, TemplateItem } from './types';
 
 /**
  * 2026-12-13: exercises of the locked program pack that are the same movement as a
@@ -155,6 +156,49 @@ export async function mergeImportedCustoms(): Promise<{ workouts: number; templa
 }
 
 /**
+ * 2026-12-31: the program lists warm ups and working sets as two exercises, but the pack had
+ * them as one, with one rest time and the working rep range over both. Template item to
+ * split, and the id its warm ups get (the same one the pack now uses).
+ */
+export const PACK1_WARMUPS: Record<string, string> = {
+  '1ff52036-1362-50ec-b4a1-cdf72e218ba5': '239348c4-c57f-5ddc-b38b-0a54a381fb78'
+};
+const COMBINED = /^warm ?up (\d+ x [\d-]+) \((rest [^)]+)\), then (\d+ x [\d-]+) working \((rest [^)]+)\)$/i;
+const WARMUP_REST_SEC = 90;
+
+/**
+ * Splits a combined template item into its warm ups and its working sets, in place. Set
+ * counts, weights, notes and the exercise stay as they are, including your own edits; one
+ * whose target was reworded, or that is in a superset, is left alone. Logged workouts are
+ * not touched (lastEntryFor reads both forms).
+ */
+export async function splitPackWarmups(): Promise<number> {
+  const combined = (t: Template, i: TemplateItem) =>
+    !!PACK1_WARMUPS[i.id] && !i.supersetId && COMBINED.test(i.target ?? '') && i.sets.some((s) => s.type === 'warmup') && i.sets.some((s) => s.type !== 'warmup') && !t.items.some((x) => x.id === PACK1_WARMUPS[i.id]);
+  if (!(await db.templates.filter((t) => t.items.some((i) => combined(t, i))).count())) return 0;
+  // Not in the middle of a workout: finishing it would ask about the exercise that was split.
+  if (await db.workouts.filter((w) => w.endedAt == null).count()) return 0;
+  await takeSnapshot('Before listing program warm ups on their own');
+  let n = 0;
+  await db.templates.toCollection().modify((t) => {
+    const items = t.items.flatMap((i) => {
+      if (!combined(t, i)) return [i];
+      const [, warm, warmRest, work, workRest] = i.target!.match(COMBINED)!;
+      n++;
+      const { repRange: _, ...base } = i;
+      return [
+        { ...base, id: PACK1_WARMUPS[i.id], restSec: WARMUP_REST_SEC, target: `Warm up: ${warm}, ${warmRest}`, sets: i.sets.filter((s) => s.type === 'warmup') },
+        { ...i, target: `Working sets: ${work}, ${workRest}`, sets: i.sets.filter((s) => s.type !== 'warmup') }
+      ];
+    });
+    if (items.length === t.items.length) return;
+    t.items = items;
+    t.updatedAt = nowIso();
+  });
+  return n;
+}
+
+/**
  * Runs on every start. Each step only acts on data that still needs it, so a backup
  * restored from before a change gets fixed too.
  */
@@ -166,6 +210,11 @@ export async function runMigrations() {
   }
   try {
     await mergeImportedCustoms();
+  } catch (e) {
+    console.error('Migration failed', e);
+  }
+  try {
+    await splitPackWarmups();
   } catch (e) {
     console.error('Migration failed', e);
   }

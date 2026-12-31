@@ -9,6 +9,7 @@ import { fmtSec, isTimedSet, setText } from '../lib/timed';
 import { isWeightMetric, METRIC_LABEL, metricsFor, sessionValue, workingSetsOf } from '../lib/trend';
 import type { Exercise, Workout } from '../lib/types';
 import { fmtDate, Icon, Sheet, titleCase, useExercises, useLoadFactor, useSettings } from './common';
+import { roleOf } from '../lib/workouts';
 import { EQUIPMENT, MUSCLES, searchExercises } from './exercisePicker';
 
 export function CustomExerciseForm({ initial, initialName = '', onSaved }: { initial?: Exercise; initialName?: string; onSaved: (e: Exercise) => void }) {
@@ -419,7 +420,7 @@ function HistoryList({ sessions, unit }: { sessions: { w: Workout; entries: Work
             let n = 0;
             return (
               <div key={e.id}>
-                {entries.length > 1 && <div className="muted small hist-part">{ei === 0 ? 'First time in the workout' : `Time ${ei + 1} in the workout`}</div>}
+                {entries.length > 1 && <div className="muted small hist-part">{entries.some((x) => roleOf(x.sets) === 'warmup') ? (roleOf(e.sets) === 'warmup' ? 'Warm up' : 'Working sets') : ei === 0 ? 'First time in the workout' : `Time ${ei + 1} in the workout`}</div>}
                 {e.sets.filter((s) => s.done).map((s) => (
                   <div key={s.id} className="set-line">
                     <span className="muted">{s.type === 'warmup' ? 'W' : ++n}</span>
