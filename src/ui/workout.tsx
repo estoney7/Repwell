@@ -229,7 +229,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
   current.current = w;
   const following = useRef(0);
   const cancelOpen = useRef(() => {});
-  const [openSet, setOpenSet] = useState<{ id: string } | null>(null);
+  const [openSet, setOpenSet] = useState<{ id: string; at: number } | null>(null);
   const shrinkNow = useRef(() => {});
   useEffect(() => () => { clearTimeout(following.current); cancelOpen.current(); }, []);
   const moveOn = (entryId: string) => {
@@ -246,7 +246,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       shrinkNow.current();
       // To the top of the card, also where the panel then covers a later set: the panel names it.
       jumpTo(to.entryId, to.setId);
-      cancelOpen.current = whenStill(() => !busy() && setOpenSet({ id: to.setId }));
+      cancelOpen.current = whenStill(() => !busy() && setOpenSet({ id: to.setId, at: Date.now() }));
     }, FOLLOW_MS);
   };
 
@@ -702,7 +702,7 @@ function EntryCard({
   /** The set to do next, marked in the list. */
   nextSetId: string | null;
   /** The set to open the panel for, when it changes. */
-  openSet: { id: string } | null;
+  openSet: { id: string; at: number } | null;
   /** Shows its sets right away, although finished. */
   startOpen: boolean;
   /** Opened from its one line: folds the whole exercise or superset back to it. */
@@ -720,16 +720,22 @@ function EntryCard({
   const last = useLiveQuery(() => lastEntryFor(entry.exerciseId, workoutId, templateId, occurrence, role), [entry.exerciseId, workoutId, templateId, occurrence, role]);
   const [editId, setEditId] = useState<string | null>(null);
   useEffect(() => {
-    const i = openSet ? entry.sets.findIndex((s) => s.id === openSet.id && !s.done) : -1;
-    if (i < 0) return;
-    // Still blank: last time's numbers, or the reps in the plan.
-    const sug = suggestForSet(entry, i, last?.entry.sets ?? []);
-    if (sug) {
-      const { from, ...nums } = sug;
-      onChange((e) => void Object.assign(e.sets[i], nums, { carried: from === 'last-time' || undefined }));
-    }
-    setEditId(openSet!.id);
+    // Only for a move just made: a card drawn again later (reordered, regrouped) leaves it.
+    if (openSet && Date.now() - openSet.at < 1000 && entry.sets.some((s) => s.id === openSet.id && !s.done)) setEditId(openSet.id);
   }, [openSet]);
+  // The set to do next is never left blank when there is something to go by (3.6.1), also in a
+  // workout begun on an older version. Runs once per set, so numbers cleared by hand stay cleared.
+  const nextHere = entry.sets.findIndex((s) => s.id === nextSetId);
+  const historyIn = last !== undefined;
+  useEffect(() => {
+    const sug = historyIn && nextHere >= 0 ? suggestForSet(entry, nextHere, last?.entry.sets ?? [], last?.other) : null;
+    if (!sug) return;
+    const { from, ...nums } = sug;
+    onChange((e) => {
+      const s = e.sets.find((x) => x.id === nextSetId);
+      if (s && !s.done && s.weightKg == null && s.reps == null && s.sec == null) Object.assign(s, nums, { carried: from === 'earlier-set' ? undefined : true });
+    });
+  }, [nextHere >= 0 ? nextSetId : null, historyIn]);
   // Only a set ticked off just now gets the check animation, not ones already done.
   const [pop, setPop] = useState<string | null>(null);
   // After the weight of one set changes: offer it to the sets still to do.

@@ -17,6 +17,7 @@ import { applyAccent } from './lib/theme';
 import { RestTimerBar } from './ui/restTimer';
 import { UndoBar } from './ui/undoBar';
 import { runningWorkout } from './lib/workouts';
+import { useUpdateReady } from './lib/update';
 
 const TABS = [
   { id: 'workout', label: 'Workout', icon: 'dumbbell' },
@@ -52,6 +53,7 @@ export function App() {
   const settings = useLiveQuery(() => getSettings(), []) ?? DEFAULT_SETTINGS;
   useEffect(() => applyAccent(settings.accent, settings.theme), [settings.accent, settings.theme]);
   const custom = useLiveQuery(() => db.customExercises.toArray(), []);
+  const updateReady = useUpdateReady();
   const running = useLiveQuery(async () => !!(await runningWorkout()), []);
   const [library, setLibrary] = useState<Exercise[]>([]);
 
@@ -120,6 +122,10 @@ export function App() {
             <div className="safari-note small">
               You are in Safari. Workouts saved here are kept apart from the Repwell home screen app. To use the app, open it from your home screen, or tap Share, then Add to Home Screen.
             </div>
+          )}
+          {/* Nothing is lost: every change is already saved, and a running workout carries on. */}
+          {updateReady && tab !== 'settings' && (
+            <button className="btn block update-ready" onClick={() => location.reload()}>New version ready. Tap to use it now</button>
           )}
           {tab === 'workout' && <WorkoutScreen />}
           {tab === 'progress' && <ProgressScreen />}

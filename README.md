@@ -8,7 +8,7 @@ ChatGPT built Repwell code, which could not be recovered.
 
 - Web app that installs to the home screen (Share, Add to Home Screen) and works with no signal.
 - A new version downloads in the background and is used the next time the app opens, or from
-  Settings, About (3.3.3, `src/lib/update.ts`).
+  the button at the top of the screen or in Settings, About (3.3.3, 3.6.1, `src/lib/update.ts`).
 - All data is stored on the device in IndexedDB. The only thing that leaves it is the automatic
   backup, and only if you connect it to a private GitHub repository of your own in Settings.
 - Backups are versioned JSON files (`format: "repwell-backup"`, `version: 1`) saved with the
@@ -52,7 +52,8 @@ ChatGPT built Repwell code, which could not be recovered.
   for that set opens. Supersets go round, from the last exercise back to the first. Warm ups and drop
   sets are finished first and do not count as rounds.
 - Prefill (3.6): sets hold the numbers from the last time on the same day, else from any other workout.
-  Borrowed numbers give way to the first ones typed that day.
+  Borrowed numbers give way to the ones done that day. The set to do next is never left blank when
+  there is something to go by (3.6.1).
 - Deload weeks start 10% lighter, and so does every program day the first time it is done after
   10 or more days off (within 4 weeks of coming back). Choosing full weights on the first day
   back turns it off for the other days. Eased sessions are skipped when filling in last time's

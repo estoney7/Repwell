@@ -39,9 +39,11 @@ export function repsFromTarget(target: string | undefined | null, workingIndex: 
  * 1. the same set last time (same position among sets of its type),
  * 2. the nearest set already done in this workout for this exercise,
  * 3. reps from the target text (weight left empty).
+ * With `borrowed` (last time was another day), what was done today goes first (3.6.1): dips
+ * done at bodyweight today do not get the weight of the strength day.
  * A set that already has a weight or reps gets no suggestion.
  */
-export function suggestForSet(entry: WorkoutEntry, setIndex: number, lastSets: LoggedSet[]): SetSuggestion | null {
+export function suggestForSet(entry: WorkoutEntry, setIndex: number, lastSets: LoggedSet[], borrowed = false): SetSuggestion | null {
   const set = entry.sets[setIndex];
   if (!set || set.done || set.weightKg != null || set.reps != null || set.sec != null) return null;
   const has = (s: LoggedSet | undefined) => !!s && (s.weightKg != null || s.reps != null || s.sec != null);
@@ -51,14 +53,16 @@ export function suggestForSet(entry: WorkoutEntry, setIndex: number, lastSets: L
   const lastSame = lastSets.filter((s) => s.done && s.type === set.type && has(s));
   const pos = entry.sets.slice(0, setIndex).filter((s) => s.type === set.type).length;
   const prev = lastSame[pos] ?? lastSame[lastSame.length - 1];
-  if (prev) return { weightKg: prev.weightKg, ...amount(prev), from: 'last-time' };
+  const lastTime: SetSuggestion | null = prev ? { weightKg: prev.weightKg, ...amount(prev), from: 'last-time' } : null;
+  if (lastTime && !borrowed) return lastTime;
 
   const earlier = entry.sets
     .slice(0, setIndex)
     .reverse()
     .filter((s) => s.done && has(s));
-  const near = earlier.find((s) => s.type === set.type) ?? earlier[0];
+  const near = earlier.find((s) => s.type === set.type) ?? (lastTime ? undefined : earlier[0]);
   if (near) return { weightKg: near.weightKg, ...amount(near), from: 'earlier-set' };
+  if (lastTime) return lastTime;
 
   if (set.type === 'warmup') return null;
   if (entry.timed) {
@@ -79,14 +83,14 @@ export function suggestForSet(entry: WorkoutEntry, setIndex: number, lastSets: L
 export function fillAfterTick(
   entry: WorkoutEntry,
   setId: string,
-  last: { entry: WorkoutEntry } | null | undefined
+  last: { entry: WorkoutEntry; other?: boolean } | null | undefined
 ): { id: string; weightKg: number | null; reps: number | null; sec?: number; carried?: boolean } | null {
   const i = entry.sets.findIndex((s) => s.id === setId);
   const set = entry.sets[i];
   const next = entry.sets[i + 1];
   if (!set || !next || next.done || next.weightKg != null || next.reps != null || next.sec != null) return null;
   if (last === undefined) return null;
-  const sug = suggestForSet(entry, i + 1, last?.entry.sets ?? []);
+  const sug = suggestForSet(entry, i + 1, last?.entry.sets ?? [], last?.other);
   if (sug?.from === 'last-time') {
     const { from: _, ...nums } = sug;
     if (nums.weightKg != null || nums.reps != null || nums.sec != null) return { id: next.id, ...nums, carried: true };

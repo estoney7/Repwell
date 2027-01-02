@@ -58,7 +58,7 @@ export function BigView({
     () => (entry ? lastEntryFor(entry.exerciseId, w.id, w.templateId, occurrence, role) : Promise.resolve(null)),
     [entry?.exerciseId, w.id, w.templateId, occurrence, role]
   );
-  const sug = entry && pos ? suggestForSet(entry, pos.setIndex, last?.entry.sets ?? []) : null;
+  const sug = entry && pos ? suggestForSet(entry, pos.setIndex, last?.entry.sets ?? [], last?.other) : null;
   const weightKg = set ? (sug ? sug.weightKg : set.weightKg) : null;
   const reps = set ? (sug ? sug.reps : set.reps) : null;
   const sec = set ? (sug ? sug.sec : set.sec) ?? null : null;
@@ -81,7 +81,7 @@ export function BigView({
   const spread = useSpread(w.entries, (e, to) => {
     e.sets.forEach((x, i) => {
       if (!to.has(x.id) || x.done) return;
-      const fill = suggestForSet(e, i, e.id === entry?.id ? last?.entry.sets ?? [] : []);
+      const fill = suggestForSet(e, i, e.id === entry?.id ? last?.entry.sets ?? [] : [], last?.other);
       onChangeSet(e.id, x.id, { ...(fill ? nums(fill) : {}), weightKg: to.get(x.id)!, carried: undefined });
     });
   });

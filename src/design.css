@@ -313,6 +313,11 @@ button.rest-mid { min-height: 44px; display: flex; align-items: center; justify-
 /* Changing a set */
 .stp-panel { border: 0; border-radius: 22px 22px 0 0; padding-top: 12px; }
 .stp-head { font-size: var(--t-body); }
+/* iPhone can leave the page a little short of the bottom of the screen after the keyboard has
+   been up; the panel's colour carries on below it, so no black strip shows (3.6.1). */
+.stp-panel { position: relative; }
+.stp-panel::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 120px; background: inherit; }
+.update-ready { margin: 0 0 12px; border-color: var(--accent); color: var(--accent); }
 /* Rest countdown on top of the panel, which covers the usual one (3.6). */
 .stp-rest { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 4px 4px 4px 12px; border-radius: 13px; background: var(--raised); font-size: var(--t-body); font-variant-numeric: tabular-nums; }
 .stp-rest.done { min-height: 48px; background: color-mix(in srgb, var(--accent) 16%, var(--raised)); }

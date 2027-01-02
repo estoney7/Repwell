@@ -37,6 +37,13 @@ describe('suggestForSet', () => {
     const e = entry([set(50, null, false)]);
     expect(suggestForSet(e, 0, [set(60, 10)])).toBeNull();
   });
+  it('puts what was done today before numbers borrowed from another day', () => {
+    const e = entry([set(null, 10), set(null, null, false)]);
+    expect(suggestForSet(e, 1, [set(45, 8), set(35, 8)], true)).toEqual({ weightKg: null, reps: 10, from: 'earlier-set' });
+    expect(suggestForSet(entry([set(null, null, false)]), 0, [set(45, 8)], true)).toMatchObject({ weightKg: 45, reps: 8, from: 'last-time' });
+    // A warm up done today is no guide for the first working set.
+    expect(suggestForSet(entry([set(20, 10, true, 'warmup'), set(null, null, false)]), 1, [set(45, 8)], true)).toMatchObject({ weightKg: 45, from: 'last-time' });
+  });
   it('ignores warm ups from last time for working sets', () => {
     const e = entry([set(null, null, false)]);
     expect(suggestForSet(e, 0, [set(20, 10, true, 'warmup'), set(80, 5)])).toEqual({ weightKg: 80, reps: 5, from: 'last-time' });
