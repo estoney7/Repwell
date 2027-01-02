@@ -313,6 +313,10 @@ button.rest-mid { min-height: 44px; display: flex; align-items: center; justify-
 /* Changing a set */
 .stp-panel { border: 0; border-radius: 22px 22px 0 0; padding-top: 12px; }
 .stp-head { font-size: var(--t-body); }
+/* Rest countdown on top of the panel, which covers the usual one (3.6). */
+.stp-rest { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 4px 4px 4px 12px; border-radius: 13px; background: var(--raised); font-size: var(--t-body); font-variant-numeric: tabular-nums; }
+.stp-rest.done { min-height: 48px; background: color-mix(in srgb, var(--accent) 16%, var(--raised)); }
+.stp-rest button { min-width: 50px; height: 40px; border: 0; border-radius: 11px; background: rgba(var(--tint), 0.07); font-weight: 500; }
 .stp-grid { gap: 10px; }
 .stp { border: 0; border-radius: 16px; }
 .stp-label { text-transform: none; letter-spacing: 0; font-size: var(--t-small); }

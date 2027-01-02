@@ -48,8 +48,11 @@ ChatGPT built Repwell code, which could not be recovered.
   the previous 4 weeks.
 - Supersets: exercises sharing a `supersetId` run back to back; the rest timer starts only
   after the last exercise in the group that still has sets to do.
-- Moving on in a superset (3.4): ticking a set scrolls to the exercise whose turn it is, and back to the
-  first one after the last. Warm ups and drop sets are finished first and do not count as rounds.
+- Moving on (3.4, 3.6): when a tick makes it another exercise's turn, the page scrolls there and the panel
+  for that set opens. Supersets go round, from the last exercise back to the first. Warm ups and drop
+  sets are finished first and do not count as rounds.
+- Prefill (3.6): sets hold the numbers from the last time on the same day, else from any other workout.
+  Borrowed numbers give way to the first ones typed that day.
 - Deload weeks start 10% lighter, and so does every program day the first time it is done after
   10 or more days off (within 4 weeks of coming back). Choosing full weights on the first day
   back turns it off for the other days. Eased sessions are skipped when filling in last time's

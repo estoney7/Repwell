@@ -198,7 +198,7 @@ describe('same exercise twice in a workout', () => {
 });
 
 describe('same exercise in two program days', () => {
-  it('a day only carries its own numbers, and names where others came from', async () => {
+  it('a day keeps its own numbers, and borrows those of another day only when it has none (3.6)', async () => {
     const { lastEntryFor } = await import('../src/lib/workouts');
     const item = (reps: number) => ({ id: 'i1', exerciseId: 'lib:a', restSec: 60, supersetId: null, notes: '', sets: [{ reps, weightKg: null, rpe: null, type: 'normal' as const }] });
     const strength = tpl({ id: 'ts', name: 'Day 1: Strength', items: [item(5)] });
@@ -207,15 +207,10 @@ describe('same exercise in two program days', () => {
     const s1 = await startWorkout(strength);
     s1.entries[0].sets[0] = { ...s1.entries[0].sets[0], weightKg: 140, reps: 5, done: true };
     await finishWorkout(s1, true);
-    // Hypertrophy never done: template numbers, not the strength weight.
+    // Hypertrophy never done: starts from the strength numbers, marked as carried.
     const h1 = await startWorkout(hyper);
-    expect(h1.entries[0].sets[0].weightKg).toBeNull();
-    expect(h1.entries[0].sets[0].reps).toBe(12);
+    expect(h1.entries[0].sets[0]).toMatchObject({ weightKg: 140, reps: 5, carried: true });
     expect((await lastEntryFor('lib:a', h1.id, hyper.id))?.other).toBe(true);
-    // Marked as another day only when both are in the same program.
-    expect((await lastEntryFor('lib:a', h1.id, hyper.id))?.otherDay).toBeUndefined();
-    await db.templates.bulkPut([{ ...strength, program: 'P' }, { ...hyper, program: 'P' }]);
-    expect((await lastEntryFor('lib:a', h1.id, hyper.id))?.otherDay).toBe(true);
     h1.entries[0].sets[0] = { ...h1.entries[0].sets[0], weightKg: 90, reps: 12, done: true };
     await finishWorkout(h1, true);
     // Strength done again later: hypertrophy still carries its own 90.

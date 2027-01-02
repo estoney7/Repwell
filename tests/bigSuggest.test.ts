@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillAfterTick, repsFromTarget, suggestForSet } from '../src/lib/bigSuggest';
+import { fillAfterTick, followToday, repsFromTarget, suggestForSet } from '../src/lib/bigSuggest';
 import type { LoggedSet, WorkoutEntry } from '../src/lib/types';
 
 const set = (weightKg: number | null, reps: number | null, done = true, type: LoggedSet['type'] = 'normal'): LoggedSet => ({ id: Math.random().toString(), type, weightKg, reps, rpe: null, done, completedAt: null });
@@ -54,9 +54,15 @@ describe('fillAfterTick', () => {
     const e = entry([set(75, 9), set(65, null, false)]);
     expect(fillAfterTick(e, e.sets[0].id, { entry: entry([set(70, 10), set(60, 8)]) })).toBeNull();
   });
-  it('stays blank for another day of the program, or while history is being read', () => {
+  it('numbers typed today replace the ones borrowed from another day, not ones already changed', () => {
+    const borrowed = () => ({ ...set(100, 5, false), carried: true });
+    const e = entry([set(60, 12), borrowed(), set(55, 12, false), borrowed()]);
+    followToday(e, e.sets[0].id);
+    expect(e.sets.map((s) => [s.weightKg, s.reps])).toEqual([[60, 12], [60, 12], [55, 12], [60, 12]]);
+    expect(e.sets[1].carried).toBe(true);
+  });
+  it('stays blank while history is being read', () => {
     const e = entry([set(50, 12), blank()]);
-    expect(fillAfterTick(e, e.sets[0].id, { entry: entry([set(100, 5), set(100, 5)]), otherDay: true })).toBeNull();
     expect(fillAfterTick(e, e.sets[0].id, undefined)).toBeNull();
   });
   it('copies the set just done only when there is no history', () => {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, NumberBox, useKeyboardLift } from './common';
 import { formatClock } from '../lib/calc';
+import { adjustRest, remainingSec, stopRest, subscribe, type TimerState } from '../lib/timer';
 
 /** Rounds away float noise such as 102.49999. */
 const clean = (n: number) => Math.round(n * 100) / 100;
@@ -183,6 +184,7 @@ export function SetStepper({
   return createPortal(
     <div className="stp-backdrop" onClick={() => { settle(); onClose(); }} style={lift ? { paddingBottom: lift } : undefined}>
       <div className="stp-panel" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <RestLine />
         <div className="stp-head">
           <span className="stp-title"><span className="clamp">{title.replace(/ · [^·]*$/, '')}</span><span>{title.match(/ · [^·]*$/)?.[0]}</span></span>
           <button className="link" onClick={() => { settle(); onClose(); }}>Close</button>
@@ -228,6 +230,28 @@ export function SetStepper({
       </div>
     </div>,
     document.body
+  );
+}
+
+/** The rest timer, since this panel covers it. On top, so nothing under a thumb moves when it goes. */
+function RestLine() {
+  const [t, setT] = useState<TimerState | null>(null);
+  const [, redraw] = useState(0);
+  useEffect(() => subscribe(setT), []);
+  useEffect(() => {
+    if (!t) return;
+    const id = setInterval(() => redraw((n) => n + 1), 250);
+    return () => clearInterval(id);
+  }, [t]);
+  if (!t || t.endAt < Date.now() - 6_000) return null;
+  const left = remainingSec(t);
+  return (
+    <div className={`stp-rest ${left <= 0 ? 'done' : ''}`} role="timer" aria-live="off">
+      <span className="grow">{left > 0 ? <>Rest <strong>{formatClock(left)}</strong></> : <strong>Rest is over, go</strong>}</span>
+      {left > 0 && <button onClick={() => adjustRest(-15)} aria-label="15 seconds less">−15</button>}
+      {left > 0 && <button onClick={() => adjustRest(15)} aria-label="15 seconds more">+15</button>}
+      {left > 0 && <button onClick={stopRest}>Skip</button>}
+    </div>
   );
 }
 

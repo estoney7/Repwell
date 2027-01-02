@@ -17,6 +17,21 @@ export function jumpTo(entryId: string, setId?: string) {
   window.scrollBy({ top: y, behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 
+/** Calls back once the page has stopped scrolling. Returns a way to call it off. */
+export function whenStill(then: () => void): () => void {
+  let y = window.scrollY;
+  let still = 0;
+  const started = Date.now();
+  const id = setInterval(() => {
+    still = Math.abs(window.scrollY - y) < 1 ? still + 1 : 0;
+    y = window.scrollY;
+    if (still < 4 && Date.now() - started < 1500) return;
+    clearInterval(id);
+    then();
+  }, 30);
+  return () => clearInterval(id);
+}
+
 // "Next" on the rest timer can be tapped from any tab: the workout screen picks it up when it opens.
 const EVENT = 'repwell:next-set';
 let waiting = false;

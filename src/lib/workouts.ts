@@ -135,14 +135,12 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase().replace(/\s+/g
  * "last time": a workout started from it, or an imported workout with the same name.
  * If the exercise was only ever done in other workouts, the most recent of those is
  * returned with other set, so the screen can name where the numbers came from and
- * prefill and progression hints can leave them alone. When an exercise is in a day more
+ * progression hints can leave them alone. When an exercise is in a day more
  * than once, `occurrence` says which copy (0 first, 1 second), so each lines up with itself.
  *
  * Sessions done light on purpose (a deload or the first one after a break) do not become
  * the new normal: the last full session is used instead, unless the light one ended up as
  * heavy, or there is nothing else to go by (2.46).
- *
- * otherDay marks numbers from a different day of the same program (3.0.1).
  *
  * Warm ups can be an exercise of their own, ahead of the working sets (3.3.2). `role` says
  * which of the two is asked for, and `occurrence` counts within it, so working sets never
@@ -154,7 +152,7 @@ export async function lastEntryFor(
   templateId?: string | null,
   occurrence = 0,
   role: SetRole = 'work'
-): Promise<{ workout: Workout; entry: WorkoutEntry; other?: boolean; otherDay?: boolean } | null> {
+): Promise<{ workout: Workout; entry: WorkoutEntry; other?: boolean } | null> {
   const all = await finishedWorkouts();
   const template = templateId ? await db.templates.get(templateId) : undefined;
   const tName = template?.name ?? null;
@@ -187,10 +185,7 @@ export async function lastEntryFor(
     }
     other ??= { workout: w, entry: done[0], other: true };
   }
-  const own = light ?? sameFallback;
-  if (own || !other) return own;
-  const from = template?.program && other.workout.templateId ? await db.templates.get(other.workout.templateId) : undefined;
-  return from && from.program === template?.program ? { ...other, otherDay: true } : other;
+  return light ?? sameFallback ?? other;
 }
 
 /**
@@ -205,8 +200,8 @@ export async function lastEntryFor(
  */
 async function autofill(exerciseId: string, item?: TemplateItem, templateId?: string | null, occurrence = 0): Promise<{ sets: LoggedSet[]; timed?: true }> {
   const last = await lastEntryFor(exerciseId, undefined, templateId, occurrence, roleOf(item?.sets ?? []));
-  // Numbers from a different program day are not carried into this one.
-  const lastDone = last && !last.other ? last.entry.sets.filter((s) => s.done) : [];
+  // This day's own last numbers, or another day's when it has none yet (3.6).
+  const lastDone = last?.entry.sets.filter((s) => s.done) ?? [];
   const timed =
     item?.timed ??
     (last && (!item || !last.other) ? loggedAsTimed(last.entry) : undefined) ??
@@ -639,14 +634,13 @@ function roundOf(e: WorkoutEntry): number {
 }
 
 /**
- * Where to go after ticking a set of a superset: the exercise whose turn it is, or null when
- * it is still the same one, the superset is finished, or the exercise is not in a superset.
+ * Where to go after ticking a set: the exercise whose turn it is, in a superset or after a
+ * finished exercise (3.6). Null while it is still the same one, or when nothing is left.
  */
-export function supersetJump(w: Workout, tickedEntryId: string): { entryId: string; setId: string } | null {
-  const from = w.entries.find((e) => e.id === tickedEntryId);
-  const pos = from?.supersetId ? nextSetPosition(w) : null;
+export function moveAfterTick(w: Workout, tickedEntryId: string): { entryId: string; setId: string } | null {
+  const pos = nextSetPosition(w);
   const to = pos && w.entries[pos.entryIndex];
-  if (!to || to.id === tickedEntryId || to.supersetId !== from!.supersetId) return null;
+  if (!to || to.id === tickedEntryId) return null;
   return { entryId: to.id, setId: to.sets[pos.setIndex].id };
 }
 

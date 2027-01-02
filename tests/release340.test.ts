@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextSetPosition, supersetJump } from '../src/lib/workouts';
+import { moveAfterTick, nextSetPosition } from '../src/lib/workouts';
 import type { LoggedSet, SetType, Workout, WorkoutEntry } from '../src/lib/types';
 
 let clock = 0;
@@ -13,18 +13,17 @@ const N: SetType = 'normal';
 const tick = (w: Workout, setId: string) => {
   const e = w.entries.find((x) => x.sets.some((s) => s.id === setId))!;
   Object.assign(e.sets.find((s) => s.id === setId)!, { done: true, completedAt: new Date(++clock * 60_000).toISOString() });
-  return supersetJump(w, e.id)?.setId ?? null;
+  return moveAfterTick(w, e.id)?.setId ?? null;
 };
 
 describe('moving on inside a superset (3.4)', () => {
-  it('goes round three exercises and stops when the superset is done', () => {
+  it('goes round three exercises, then on to the exercise after the superset', () => {
     const w = workout(entry('a', 'g', [N, N]), entry('b', 'g', [N, N]), entry('c', 'g', [N, N]), entry('d', null, [N]));
-    expect(['a1', 'b1', 'c1', 'a2', 'b2', 'c2'].map((s) => tick(w, s))).toEqual(['b1', 'c1', 'a2', 'b2', 'c2', null]);
+    expect(['a1', 'b1', 'c1', 'a2', 'b2', 'c2'].map((s) => tick(w, s))).toEqual(['b1', 'c1', 'a2', 'b2', 'c2', 'd1']);
   });
-  it('stays put outside a superset', () => {
+  it('outside a superset, moves on once the exercise is finished (3.6)', () => {
     const w = workout(entry('a', null, [N, N]), entry('b', null, [N]));
-    expect(tick(w, 'a1')).toBeNull();
-    expect(tick(w, 'a2')).toBeNull();
+    expect(['a1', 'a2', 'b1'].map((s) => tick(w, s))).toEqual([null, 'b1', null]);
   });
   it('passes over an exercise with no sets left', () => {
     const w = workout(entry('a', 'g', [N]), entry('b', 'g', [N, N, N]));

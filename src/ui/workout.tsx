@@ -35,7 +35,7 @@ import {
   saveWorkout,
   startWorkout,
   templateFromWorkout,
-  supersetJump,
+  moveAfterTick,
   supersetTags,
   toggleSupersetWithNext,
   diffFromTemplate,
@@ -56,14 +56,14 @@ import { bestSet, compareWithLast, compareWorkout } from '../lib/summary';
 import { fmtSec, setText, setTimed } from '../lib/timed';
 import { FORGOTTEN_MS, idleMs, lastTickAt, LEFT_OPEN_MS } from '../lib/times';
 import { hasSetsLeft, useSpread } from './spread';
-import { fillAfterTick } from '../lib/bigSuggest';
+import { fillAfterTick, followToday, suggestForSet } from '../lib/bigSuggest';
 import { TimesEditor } from './times';
 import { nextType, RirSelect, TYPE_LABEL } from './rir';
 import { dismissUndo, offerUndo } from '../lib/undo';
 import { ExercisePicker } from './exercisePicker';
 import { BigView } from './bigView';
 import { BodyMap } from './bodyMap';
-import { jumpTo, onNextSet } from './jump';
+import { jumpTo, onNextSet, whenStill } from './jump';
 import { recordHint } from '../lib/recordHint';
 import { noteWithoutSwaps, programSwapNames } from '../lib/movement';
 import { ExerciseDetail } from './exercises';
@@ -222,21 +222,31 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
   const listRef = useRef<HTMLDivElement>(null);
   useFlip(listRef, w.entries.map((e) => e.id).join());
 
-  // In a superset, a tick moves the page to the exercise whose turn it is (3.4). It waits for the
-  // check animation and for a finished card to fold, so a double tap can't land on another row.
+  // When a tick makes it another exercise's turn, in a superset (3.4) or after a finished
+  // exercise (3.6), the page moves there and the panel for that set opens. It waits for the check
+  // animation and for a finished card to fold, so a double tap can't land on another row.
   const current = useRef(w);
   current.current = w;
   const following = useRef(0);
-  useEffect(() => () => clearTimeout(following.current), []);
-  const followSuperset = (entryId: string) => {
+  const cancelOpen = useRef(() => {});
+  const [openSet, setOpenSet] = useState<{ id: string } | null>(null);
+  const shrinkNow = useRef(() => {});
+  useEffect(() => () => { clearTimeout(following.current); cancelOpen.current(); }, []);
+  const moveOn = (entryId: string) => {
     clearTimeout(following.current);
+    cancelOpen.current();
     // An iPhone leaves the last used picker focused, so let go of it to see if one opens after the tick.
     if (document.activeElement instanceof HTMLSelectElement) document.activeElement.blur();
     following.current = window.setTimeout(() => {
       // Busy with something else by now: a panel is open, or reps in reserve are being picked.
-      if (document.querySelector('.stp-backdrop, .sheet-backdrop') || document.activeElement?.tagName === 'SELECT') return;
-      const to = supersetJump(current.current, entryId);
-      if (to) jumpTo(to.entryId, to.setId);
+      if (busy() || document.querySelector('.big-view')) return;
+      const to = moveAfterTick(current.current, entryId);
+      if (!to) return;
+      // Exercises left behind shrink first, so nothing changes size under the move.
+      shrinkNow.current();
+      // To the top of the card, also where the panel then covers a later set: the panel names it.
+      jumpTo(to.entryId, to.setId);
+      cancelOpen.current = whenStill(() => !busy() && setOpenSet({ id: to.setId }));
     }, FOLLOW_MS);
   };
 
@@ -247,8 +257,11 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       const e = d.entries.find((x) => x.id === entry.id)!;
       const s = e.sets.find((x) => x.id === set.id)!;
       s.done = willBeDone;
+      const changed = !s.carried;
       s.carried = undefined;
       s.completedAt = willBeDone ? nowIso() : null;
+      // Numbers borrowed from another day make way for the ones typed today.
+      if (willBeDone && last?.other && changed) followToday(e, s.id);
       // A next set that is still blank takes its numbers from last time.
       const fill = willBeDone ? fillAfterTick(e, s.id, last) : null;
       if (fill) {
@@ -261,7 +274,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
     if (willBeDone) {
       const rest = restAfterSet(w, entry.id, set.id);
       if (rest > 0) startRest(rest, exerciseName(byId, entry.exerciseId));
-      followSuperset(entry.id);
+      moveOn(entry.id);
     }
   };
 
@@ -296,12 +309,15 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
     // After the check animation and the fold, so a double tap can't land on another row, and
     // not behind an open panel.
     const go = () => {
-      if (document.querySelector('.stp-backdrop, .sheet-backdrop') || document.activeElement?.tagName === 'SELECT') timer = window.setTimeout(go, SHRINK_MS);
+      if (busy()) timer = window.setTimeout(go, SHRINK_MS);
       else keepInPlace(listRef.current, () => setShrunk(shrinkKey ? shrinkKey.split(',') : []));
     };
     let timer = window.setTimeout(go, SHRINK_MS);
     return () => clearTimeout(timer);
   }, [shrinkKey, shrunk]);
+  shrinkNow.current = () => {
+    if (shrinkKey !== shrunk.join()) keepInPlace(listRef.current, () => setShrunk(shrinkKey ? shrinkKey.split(',') : []), { glide: false });
+  };
   const isShrunk = (id: string) => shrunk.includes(id) && shrink.includes(id);
   const openBlock = (id: string, glide = true) => keepInPlace(listRef.current, () => setOpenIds([...openIds, id]), { hold: id, glide });
   const closeBlock = (id: string) =>
@@ -436,6 +452,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
                 group={groups[i]}
                 prs={prs}
                 nextSetId={nextSetId}
+                openSet={openSet}
                 startOpen={byHand && block.entries.length === 1}
                 onShrink={byHand ? () => closeBlock(block.id) : undefined}
                 recordFor={(set) => recordHint(w, entry, set, history)}
@@ -632,8 +649,10 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
 }
 
 const DOUBLE_TAP_MS = 700;
-/** From ticking a superset set to moving on to the next exercise. */
+/** From ticking a set to moving on to the next exercise. */
 const FOLLOW_MS = 450;
+/** A panel is open, or reps in reserve are being picked. */
+const busy = () => !!document.querySelector('.stp-backdrop, .sheet-backdrop') || document.activeElement?.tagName === 'SELECT';
 /** From finishing an exercise to shrinking the one finished before it. */
 const SHRINK_MS = 750;
 
@@ -661,6 +680,7 @@ function EntryCard({
   group,
   prs,
   nextSetId,
+  openSet,
   startOpen,
   onShrink,
   recordFor,
@@ -681,6 +701,8 @@ function EntryCard({
   prs: Map<string, PRKind[]>;
   /** The set to do next, marked in the list. */
   nextSetId: string | null;
+  /** The set to open the panel for, when it changes. */
+  openSet: { id: string } | null;
   /** Shows its sets right away, although finished. */
   startOpen: boolean;
   /** Opened from its one line: folds the whole exercise or superset back to it. */
@@ -697,6 +719,17 @@ function EntryCard({
   const role = roleOf(entry.sets);
   const last = useLiveQuery(() => lastEntryFor(entry.exerciseId, workoutId, templateId, occurrence, role), [entry.exerciseId, workoutId, templateId, occurrence, role]);
   const [editId, setEditId] = useState<string | null>(null);
+  useEffect(() => {
+    const i = openSet ? entry.sets.findIndex((s) => s.id === openSet.id && !s.done) : -1;
+    if (i < 0) return;
+    // Still blank: last time's numbers, or the reps in the plan.
+    const sug = suggestForSet(entry, i, last?.entry.sets ?? []);
+    if (sug) {
+      const { from, ...nums } = sug;
+      onChange((e) => void Object.assign(e.sets[i], nums, { carried: from === 'last-time' || undefined }));
+    }
+    setEditId(openSet!.id);
+  }, [openSet]);
   // Only a set ticked off just now gets the check animation, not ones already done.
   const [pop, setPop] = useState<string | null>(null);
   // After the weight of one set changes: offer it to the sets still to do.
@@ -889,7 +922,7 @@ function EntryCard({
       )}
       {last?.other && (
         <p className="other-src small">
-          New to this workout. Last shows {last.workout.name || 'another workout'}, {fmtDate(last.workout.startedAt, { month: 'short', day: 'numeric' })}.
+          New to this workout. Numbers are from {last.workout.name || 'another workout'}, {fmtDate(last.workout.startedAt, { month: 'short', day: 'numeric' })}.
         </p>
       )}
       <div className="set-grid head">
