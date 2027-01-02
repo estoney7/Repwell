@@ -234,6 +234,15 @@ label.inline > input[type='checkbox']:disabled { opacity: 0.5; }
 .entry.folded .entry-head .link { color: var(--soft); font-weight: 500; }
 .entry.folded .entry-sum { margin: -2px 0 0; }
 .entry-sum-main { font-weight: 500; }
+/* Left behind: one line for a finished exercise or a whole superset (3.5). keepInPlace does the
+   scrolling, so the browser's own version of it stays out of the way. */
+.entry-list, .entry-list ~ * { overflow-anchor: none; }
+.app .card.done-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 14px; margin: 6px 0; border-radius: 13px; background: color-mix(in srgb, var(--card) 55%, transparent); color: var(--soft); font: inherit; font-size: var(--t-small); text-align: left; }
+.done-row > svg { color: var(--accent); flex: none; }
+.done-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.done-row .muted { flex: none; }
+.ss-label:has(.ss-shrink) { display: flex; align-items: center; }
+.ss-shrink { margin: -8px 0 -8px auto; padding: 10px 0 10px 10px; text-transform: none; letter-spacing: 0; }
 button.rest-chip { border: 0; background: none; color: var(--muted); }
 button.rest-chip { padding: 4px 6px; min-height: 40px; }
 .entry .target, .tpl-item .target { color: var(--soft); font-weight: 400; margin: -2px 0 4px; line-height: 1.4; }

@@ -681,6 +681,36 @@ export function nextSetPosition(w: Workout): { entryIndex: number; setIndex: num
   return { entryIndex: pick, setIndex: w.entries[pick].sets.findIndex((s) => !s.done) };
 }
 
+/** One step of a workout: an exercise on its own, or the exercises of one superset. */
+export interface Block {
+  /** The id of its first exercise. */
+  id: string;
+  entries: WorkoutEntry[];
+}
+
+export function blocksOf(entries: WorkoutEntry[]): Block[] {
+  const out: Block[] = [];
+  entries.forEach((e, i) => {
+    if (e.supersetId && entries[i - 1]?.supersetId === e.supersetId) out[out.length - 1].entries.push(e);
+    else out.push({ id: e.id, entries: [e] });
+  });
+  return out;
+}
+
+/**
+ * Finished blocks in the order they were finished. The last one is still fresh; the ones
+ * before it have been left behind and shrink to one line (3.5). Goes by when the sets were
+ * ticked, so exercises done out of order work too.
+ */
+export function finishedBlocks(entries: WorkoutEntry[]): string[] {
+  const at = (b: Block) => b.entries.flatMap((e) => e.sets).reduce((m, s) => (s.completedAt && s.completedAt > m ? s.completedAt : m), '');
+  return blocksOf(entries)
+    .filter((b) => b.entries.every((e) => e.sets.length > 0 && e.sets.every((s) => s.done)))
+    .map((b) => ({ id: b.id, at: at(b) }))
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+    .map((b) => b.id);
+}
+
 /**
  * Letters for superset groups in list order: the first group is A, the next B, and so
  * on, with each member numbered (A1, A2). Exercises not in a superset get null.

@@ -1,7 +1,7 @@
 import { finishedWorkouts } from '../lib/workouts';
 import { estimateRemaining, fmtClock } from '../lib/duration';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFlip } from './motion';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { keepInPlace, useFlip } from './motion';
 import { SwapSheet } from './swap';
 import { FinishCelebration } from './celebrate';
 import { shareCard } from './shareCard';
@@ -19,9 +19,11 @@ import type { LoggedSet, Template, Workout, WorkoutEntry } from '../lib/types';
 import {
   activeWorkout,
   blankSet,
+  blocksOf,
   discardWorkout,
   dropRescueCopy,
   keepRescueCopy,
+  finishedBlocks,
   finishWorkout,
   lastEntryFor,
   makeEntry,
@@ -41,7 +43,8 @@ import {
   swapEntry,
   setTemplateRepRange,
   setTemplateTimed,
-  withFullWeights
+  withFullWeights,
+  type Block
 } from '../lib/workouts';
 import { CountUp, entryName, exerciseName, fmtDate, fmtTime, Icon, NumberBox, plural, Sheet, titleCase, useExercises, useLoadFactor, useNow, useSettings } from './common';
 import { keepRowAbovePanel, SetStepper, SwipeRow } from './stepper';
@@ -273,6 +276,45 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
     linkedNext: !!e.supersetId && w.entries[i + 1]?.supersetId === e.supersetId
   }));
 
+  // Finished earlier than the last finished one: shrunk to one line (3.5), unless tapped open.
+  // Finishing another exercise shrinks the ones opened by hand again.
+  const blocks = blocksOf(w.entries);
+  const ended = finishedBlocks(w.entries);
+  const [openIds, setOpenIds] = useState<string[]>([]);
+  const [shrunk, setShrunk] = useState<string[]>(() => ended.slice(0, -1));
+  // Once shrunk it stays so while finished, also when a set of a later exercise is unticked.
+  const left = settings.collapseDone === false ? [] : ended.filter((id, i) => i < ended.length - 1 || shrunk.includes(id) || openIds.includes(id));
+  const shrink = left.filter((id) => !openIds.includes(id));
+  const shrinkKey = shrink.join();
+  const endedBefore = useRef(ended.length);
+  useEffect(() => {
+    if (ended.length > endedBefore.current) setOpenIds([]);
+    endedBefore.current = ended.length;
+  }, [ended.length]);
+  useEffect(() => {
+    if (shrinkKey === shrunk.join()) return;
+    // After the check animation and the fold, so a double tap can't land on another row, and
+    // not behind an open panel.
+    const go = () => {
+      if (document.querySelector('.stp-backdrop, .sheet-backdrop') || document.activeElement?.tagName === 'SELECT') timer = window.setTimeout(go, SHRINK_MS);
+      else keepInPlace(listRef.current, () => setShrunk(shrinkKey ? shrinkKey.split(',') : []));
+    };
+    let timer = window.setTimeout(go, SHRINK_MS);
+    return () => clearTimeout(timer);
+  }, [shrinkKey, shrunk]);
+  const isShrunk = (id: string) => shrunk.includes(id) && shrink.includes(id);
+  const openBlock = (id: string, glide = true) => keepInPlace(listRef.current, () => setOpenIds([...openIds, id]), { hold: id, glide });
+  const closeBlock = (id: string) =>
+    keepInPlace(listRef.current, () => {
+      setOpenIds(openIds.filter((x) => x !== id));
+      setShrunk([...shrunk.filter((x) => x !== id), id]);
+    }, { hold: id });
+  const goTo = (entryId: string) => {
+    const block = blocks.find((b) => b.entries.some((e) => e.id === entryId));
+    if (block && isShrunk(block.id)) openBlock(block.id, false);
+    jumpTo(entryId);
+  };
+
   const pos = nextSetPosition(w);
   const nextEntry = pos ? w.entries[pos.entryIndex] : null;
   const nextSetId = pos ? nextEntry!.sets[pos.setIndex].id : null;
@@ -339,7 +381,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
                   className={`rail-stop ${all ? 'all' : ''} ${nextEntry?.id === e.id ? 'now' : ''} ${groups[i].inGroup ? 'ss' : ''} ${groups[i].linkedNext ? 'joined' : ''}`}
                   style={{ ['--p' as string]: `${e.sets.length ? (done / e.sets.length) * 100 : 0}%` }}
                   aria-label={`Exercise ${i + 1}, ${entryName(byId, e)}, ${done} of ${plural(e.sets.length, 'set')} done`}
-                  onClick={() => jumpTo(e.id)}
+                  onClick={() => goTo(e.id)}
                 >
                   {all ? <Icon name="check" size={13} /> : i + 1}
                 </button>
@@ -376,28 +418,40 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
       )}
 
       <div className="entry-list" ref={listRef}>
-      {w.entries.map((entry, i) => (
-        <EntryCard
-          key={entry.id}
-          entry={entry}
-          occurrence={occurrenceOf(w.entries, i)}
-          warmedUp={w.entries.slice(0, i).some((x) => x.exerciseId === entry.exerciseId && x.sets.some((s) => s.type === 'warmup'))}
-          workoutId={w.id}
-          templateId={w.templateId}
-          group={groups[i]}
-          prs={prs}
-          nextSetId={nextSetId}
-          recordFor={(set) => recordHint(w, entry, set, history)}
-          onSwap={() => setSwapFor(entry.id)}
-          onOpen={() => setDetail(entry.exerciseId)}
-          onMenu={() => setMenu(entry.id)}
-          onComplete={(s, last) => completeSet(entry, s, last)}
-          onChange={(fn) =>
-            update((d) => {
-              fn(d.entries.find((e) => e.id === entry.id)!);
-            })
-          }
-        />
+      {blocks.map((block) => isShrunk(block.id) ? (
+        <DoneRow key={`done-${block.id}`} block={block} tag={tags[w.entries.indexOf(block.entries[0])]} onOpen={() => openBlock(block.id)} />
+      ) : (
+        <Fragment key={block.id}>
+          {block.entries.map((entry) => {
+            const i = w.entries.indexOf(entry);
+            const byHand = left.includes(block.id) && openIds.includes(block.id);
+            return (
+              <EntryCard
+                key={entry.id}
+                entry={entry}
+                occurrence={occurrenceOf(w.entries, i)}
+                warmedUp={w.entries.slice(0, i).some((x) => x.exerciseId === entry.exerciseId && x.sets.some((s) => s.type === 'warmup'))}
+                workoutId={w.id}
+                templateId={w.templateId}
+                group={groups[i]}
+                prs={prs}
+                nextSetId={nextSetId}
+                startOpen={byHand && block.entries.length === 1}
+                onShrink={byHand ? () => closeBlock(block.id) : undefined}
+                recordFor={(set) => recordHint(w, entry, set, history)}
+                onSwap={() => setSwapFor(entry.id)}
+                onOpen={() => setDetail(entry.exerciseId)}
+                onMenu={() => setMenu(entry.id)}
+                onComplete={(s, last) => completeSet(entry, s, last)}
+                onChange={(fn) =>
+                  update((d) => {
+                    fn(d.entries.find((e) => e.id === entry.id)!);
+                  })
+                }
+              />
+            );
+          })}
+        </Fragment>
       ))}
       </div>
 
@@ -580,6 +634,23 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
 const DOUBLE_TAP_MS = 700;
 /** From ticking a superset set to moving on to the next exercise. */
 const FOLLOW_MS = 450;
+/** From finishing an exercise to shrinking the one finished before it. */
+const SHRINK_MS = 750;
+
+/** An exercise or superset left behind: one line, opened again by a tap. */
+function DoneRow({ block, tag, onOpen }: { block: Block; tag: string | null; onOpen: () => void }) {
+  const { byId } = useExercises();
+  const sets = block.entries.reduce((n, e) => n + e.sets.filter((s) => roleOf(e.sets) === 'warmup' || s.type !== 'warmup').length, 0);
+  const names = block.entries.map((e) => entryName(byId, e)).join(', ');
+  return (
+    <button className={`card done-row ${tag ? 'superset' : ''}`} data-flip={block.id} data-entry={block.id} onClick={onOpen} aria-label={`${tag ? `Superset ${tag[0]}, ` : ''}${names}, ${plural(sets, 'set')} done. Show`}>
+      <Icon name="check" size={16} />
+      {tag && <span className="ro-tag">{tag[0]}</span>}
+      <span className="done-row-name">{names}</span>
+      <span className="muted">{plural(sets, 'set')}</span>
+    </button>
+  );
+}
 
 function EntryCard({
   entry,
@@ -590,6 +661,8 @@ function EntryCard({
   group,
   prs,
   nextSetId,
+  startOpen,
+  onShrink,
   recordFor,
   onSwap,
   onOpen,
@@ -608,6 +681,10 @@ function EntryCard({
   prs: Map<string, PRKind[]>;
   /** The set to do next, marked in the list. */
   nextSetId: string | null;
+  /** Shows its sets right away, although finished. */
+  startOpen: boolean;
+  /** Opened from its one line: folds the whole exercise or superset back to it. */
+  onShrink?: () => void;
   recordFor: (set: LoggedSet) => ReturnType<typeof recordHint>;
   onSwap: () => void;
   onOpen: () => void;
@@ -705,7 +782,7 @@ function EntryCard({
   const vsDir = !vs ? '' : vs.weightKg > 0 || (vs.weightKg === 0 && vs.reps > 0) ? 'up' : vs.weightKg < 0 || vs.reps < 0 ? 'down' : 'same';
   // Fold up once every set is ticked off, unless opened again by a tap.
   const finished = entry.sets.length > 0 && entry.sets.every((x) => x.done);
-  const [unfolded, setUnfolded] = useState(false);
+  const [unfolded, setUnfolded] = useState(startOpen);
   useEffect(() => { if (!finished) setUnfolded(false); }, [finished]);
   const folded = collapseDone !== false && finished && !unfolded;
   const doneSets = entry.sets.filter((x) => x.done && (role === 'warmup' || x.type !== 'warmup'));
@@ -716,6 +793,7 @@ function EntryCard({
       {group.first && group.tag && (
         <div className="ss-label">
           Superset {group.tag[0]} <span className="ss-sub">{group.size} exercises, rest after the last</span>
+          {onShrink && <button className="link small ss-shrink" onClick={onShrink}>Fold up</button>}
         </div>
       )}
       <div className="entry-head">
@@ -746,7 +824,7 @@ function EntryCard({
       <div className="entry-body" aria-hidden={folded}>
       <div className="entry-body-in">
       {finished && unfolded && collapseDone !== false && (
-        <button className="link small fold-again" onClick={() => setUnfolded(false)}>Fold up</button>
+        <button className="link small fold-again" onClick={onShrink && !group.inGroup ? onShrink : () => setUnfolded(false)}>Fold up</button>
       )}
       {(entry.target || range || (swaps > 0 && !finished)) && (
         <div className="goal-line">
