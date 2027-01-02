@@ -626,6 +626,31 @@ export function nextInProgram(templates: Template[], workouts: Workout[], progra
 }
 
 /**
+ * Rounds of a superset an exercise has behind it. Warm ups and drop sets are not rounds: an
+ * exercise stays up (-1) while its next set is one of those, unless it was skipped.
+ */
+function roundOf(e: WorkoutEntry): number {
+  const extra = (s: LoggedSet) => s.type === 'warmup' || s.type === 'drop';
+  const at = e.sets.findIndex((s) => !s.done);
+  const due = e.sets[at];
+  if (due?.type === 'warmup' && !e.sets.slice(at + 1).some((s) => s.done)) return -1;
+  if (due?.type === 'drop' && at > 0 && !e.sets.slice(at + 1).some((s) => s.done)) return -1;
+  return e.sets.filter((s) => s.done && !extra(s)).length;
+}
+
+/**
+ * Where to go after ticking a set of a superset: the exercise whose turn it is, or null when
+ * it is still the same one, the superset is finished, or the exercise is not in a superset.
+ */
+export function supersetJump(w: Workout, tickedEntryId: string): { entryId: string; setId: string } | null {
+  const from = w.entries.find((e) => e.id === tickedEntryId);
+  const pos = from?.supersetId ? nextSetPosition(w) : null;
+  const to = pos && w.entries[pos.entryIndex];
+  if (!to || to.id === tickedEntryId || to.supersetId !== from!.supersetId) return null;
+  return { entryId: to.id, setId: to.sets[pos.setIndex].id };
+}
+
+/**
  * The set to do next: the first one not ticked, taking turns inside a superset. It carries
  * on from the exercise ticked last (2.48), so jumping ahead when a machine is busy does not
  * send you back to the skipped one until the ones after it are done.
@@ -649,8 +674,8 @@ export function nextSetPosition(w: Workout): { entryIndex: number; setIndex: num
     let best = Infinity;
     w.entries.forEach((g, j) => {
       if (g.supersetId !== e.supersetId || !open(g)) return;
-      const doneCount = g.sets.filter((s) => s.done).length;
-      if (doneCount < best) [best, pick] = [doneCount, j];
+      const round = roundOf(g);
+      if (round < best) [best, pick] = [round, j];
     });
   }
   return { entryIndex: pick, setIndex: w.entries[pick].sets.findIndex((s) => !s.done) };

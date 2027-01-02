@@ -33,6 +33,7 @@ import {
   saveWorkout,
   startWorkout,
   templateFromWorkout,
+  supersetJump,
   supersetTags,
   toggleSupersetWithNext,
   diffFromTemplate,
@@ -218,6 +219,24 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
   const listRef = useRef<HTMLDivElement>(null);
   useFlip(listRef, w.entries.map((e) => e.id).join());
 
+  // In a superset, a tick moves the page to the exercise whose turn it is (3.4). It waits for the
+  // check animation and for a finished card to fold, so a double tap can't land on another row.
+  const current = useRef(w);
+  current.current = w;
+  const following = useRef(0);
+  useEffect(() => () => clearTimeout(following.current), []);
+  const followSuperset = (entryId: string) => {
+    clearTimeout(following.current);
+    // An iPhone leaves the last used picker focused, so let go of it to see if one opens after the tick.
+    if (document.activeElement instanceof HTMLSelectElement) document.activeElement.blur();
+    following.current = window.setTimeout(() => {
+      // Busy with something else by now: a panel is open, or reps in reserve are being picked.
+      if (document.querySelector('.stp-backdrop, .sheet-backdrop') || document.activeElement?.tagName === 'SELECT') return;
+      const to = supersetJump(current.current, entryId);
+      if (to) jumpTo(to.entryId, to.setId);
+    }, FOLLOW_MS);
+  };
+
   const completeSet = (entry: WorkoutEntry, set: LoggedSet, last: LastEntry) => {
     unlockAudio();
     const willBeDone = !set.done;
@@ -239,6 +258,7 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
     if (willBeDone) {
       const rest = restAfterSet(w, entry.id, set.id);
       if (rest > 0) startRest(rest, exerciseName(byId, entry.exerciseId));
+      followSuperset(entry.id);
     }
   };
 
@@ -558,6 +578,8 @@ function ActiveWorkout({ initial, onEnd }: { initial: Workout; onEnd: (finished:
 }
 
 const DOUBLE_TAP_MS = 700;
+/** From ticking a superset set to moving on to the next exercise. */
+const FOLLOW_MS = 450;
 
 function EntryCard({
   entry,
